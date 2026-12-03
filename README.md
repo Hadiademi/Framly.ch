@@ -1,6 +1,6 @@
 <div align="center">
 
-# Rintakez
+# Framly.ch
 
 **A two-sided photography marketplace for Switzerland.**
 
