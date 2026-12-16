@@ -31,6 +31,20 @@ test.describe("seo", () => {
     await expect(page).toHaveURL(/\/fr$/);
   });
 
+  test("the landing page has one H1 and the slogan as a small line", async ({ page }) => {
+    const expected = {
+      de: ["Fotograf:innen in der Schweiz finden", "Foto & Video. Direkt. Schweizweit."],
+      fr: ["Trouver des photographes en Suisse", "Photo & vidéo. En direct. Partout en Suisse."],
+      en: ["Find photographers in Switzerland", "Photo & video. Direct. Across Switzerland."],
+    };
+    for (const [locale, [h1, slogan]] of Object.entries(expected)) {
+      await page.goto(`/${locale}`);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(h1);
+      await expect(page.getByText(slogan, { exact: true })).toBeVisible();
+    }
+  });
+
   test("canton pages use the canton's own preposition and a search title", async ({ page }) => {
     await page.goto("/de/photographers/VS/wedding");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hochzeitsfotografen im Wallis");

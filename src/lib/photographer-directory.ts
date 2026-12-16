@@ -1,7 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { createPublicClient } from "@/lib/supabase/public";
 import { isListedPhotographer } from "@/lib/unlisted-photographers";
-import type { Plan } from "@/lib/billing/plans";
+import { TIER_RANK, type Plan } from "@/lib/billing/plans";
 
 /**
  * Shared directory dataset for the photographer directory.
@@ -154,4 +154,30 @@ export function applyDirectoryOverlay(
     .filter(
       (x) => !query || x.profile.display_name.toLowerCase().includes(query)
     );
+}
+
+/**
+ * Default directory ranking: paid tiers (standard/premium) placed above
+ * free/basic — the subscription placement perk — then top rated, with stable
+ * tiebreakers so unrated (avg 0) photographers don't shuffle arbitrarily:
+ * more reviews, then verified, then name.
+ */
+export function compareByDefaultRank(
+  a: Pick<
+    DirectoryEntry,
+    "effective_tier" | "rating" | "verification_status"
+  > & { profile: Pick<DirectoryEntry["profile"], "display_name"> },
+  b: Pick<
+    DirectoryEntry,
+    "effective_tier" | "rating" | "verification_status"
+  > & { profile: Pick<DirectoryEntry["profile"], "display_name"> }
+): number {
+  return (
+    TIER_RANK[b.effective_tier] - TIER_RANK[a.effective_tier] ||
+    b.rating.avg - a.rating.avg ||
+    b.rating.count - a.rating.count ||
+    Number(b.verification_status === "verified") -
+      Number(a.verification_status === "verified") ||
+    a.profile.display_name.localeCompare(b.profile.display_name)
+  );
 }

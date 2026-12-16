@@ -12,7 +12,8 @@ import { buildAlternates } from "@/lib/seo";
 import { NOINDEX, isLandingIndexable } from "@/lib/seo-indexing";
 import { isListedPhotographer } from "@/lib/unlisted-photographers";
 import { safeJsonLd } from "@/lib/json-ld";
-import { TIER_RANK, type Plan } from "@/lib/billing/plans";
+import type { Plan } from "@/lib/billing/plans";
+import { compareByDefaultRank } from "@/lib/photographer-directory";
 
 // NOTE ON THE FOLDER NAME: this route lives at `photographers/[id]/[type]`,
 // reusing the `id` segment name from the sibling `photographers/[id]/page.tsx`
@@ -110,16 +111,7 @@ async function getLandingData(canton: Canton, type: ShootType) {
       // so the snapshot mirrors what a visitor would see landing on the full
       // directory with these filters. This is the only ranking on this page
       // (no explicit sort param), so the tier term is unconditional.
-      list = list.sort((a, b) => {
-        return (
-          TIER_RANK[b.effective_tier] - TIER_RANK[a.effective_tier] ||
-          b.rating.avg - a.rating.avg ||
-          b.rating.count - a.rating.count ||
-          Number(b.verification_status === "verified") -
-            Number(a.verification_status === "verified") ||
-          a.profile.display_name.localeCompare(b.profile.display_name)
-        );
-      });
+      list = list.sort(compareByDefaultRank);
 
       const total = list.length;
       const pageItems = list.slice(0, SNAPSHOT_LIMIT);
