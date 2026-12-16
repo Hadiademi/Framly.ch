@@ -3,14 +3,10 @@ import { Link } from "@/i18n/navigation";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 
-/**
- * Header shown to anonymous visitors browsing the public marketplace (open
- * shoots, photographer directory & profiles). Logged-in users get <AppNav>
- * instead — see the (app) layout.
- */
-export async function PublicNav() {
+/** The browse links of the public header (shoots, directory, pricing). */
+export async function PublicBrowseLinks() {
   const t = await getTranslations("nav");
-  const browseLinks = (
+  return (
     <>
       <Link
         href="/shoots"
@@ -32,6 +28,15 @@ export async function PublicNav() {
       </Link>
     </>
   );
+}
+
+/**
+ * Header shown to anonymous visitors browsing the public marketplace (open
+ * shoots, photographer directory & profiles). Logged-in users get <AppNav>
+ * instead — see the (app) layout.
+ */
+export async function PublicNav() {
+  const t = await getTranslations("nav");
 
   return (
     <header className="border-b border-line">
@@ -45,7 +50,7 @@ export async function PublicNav() {
             Framly<span className="text-accent">.</span>
           </Link>
           <nav className="hidden items-center gap-5 text-sm sm:flex">
-            {browseLinks}
+            <PublicBrowseLinks />
           </nav>
           <div className="ml-auto flex items-center gap-2 sm:gap-4">
             <Link
@@ -72,7 +77,7 @@ export async function PublicNav() {
             overflow when locale labels (e.g. German) are wide at narrow
             widths, so the row never forces page-level horizontal scroll. */}
         <nav className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm sm:hidden">
-          {browseLinks}
+          <PublicBrowseLinks />
         </nav>
       </div>
     </header>

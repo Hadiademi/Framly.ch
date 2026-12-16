@@ -49,6 +49,7 @@ export default function NewShootForm({ userId }: { userId: string }) {
   const t = useTranslations("createShoot");
   const validationMessage = useValidationMessage();
   const tShoot = useTranslations("shoot");
+  const tHelp = useTranslations("clientHelp");
   const tErr = useTranslations("errors");
   const tCommon = useTranslations("common");
   const locale = useLocale();
@@ -263,6 +264,9 @@ export default function NewShootForm({ userId }: { userId: string }) {
       >
         {stepHeadings[step]}
       </h1>
+      <p data-testid="shoot-free-note" className="mt-3 text-sm text-mute">
+        {tHelp("freeNote")}
+      </p>
 
       {draftRestored && (
         <div

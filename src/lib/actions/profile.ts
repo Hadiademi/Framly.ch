@@ -289,6 +289,10 @@ export async function deleteAccount(): Promise<{ ok: true } | ErrResult> {
   const { error } = await admin.auth.admin.deleteUser(user.id);
   if (error) return { ok: false, error: dbError(error, "profile") };
 
+  // No card may keep linking to a profile that is gone.
+  revalidateTag("photographers-directory", { expire: 0 });
+  revalidateTag(`photographer:${user.id}`, { expire: 0 });
+
   // Tear down the now-orphaned session cookies.
   const supabase = await createClient();
   await supabase.auth.signOut();

@@ -109,6 +109,10 @@ export async function setUserSuspension(
     { reason: trimmedReason }
   );
 
+  // The directory and the landing page cache their photographers; a suspended
+  // one must be gone on the very next visit.
+  revalidateTag("photographers-directory", { expire: 0 });
+  revalidateTag(`photographer:${userId}`, { expire: 0 });
   revalidatePath("/[locale]/(admin)/admin", "page");
   return { ok: true };
 }

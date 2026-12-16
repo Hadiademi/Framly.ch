@@ -6,6 +6,7 @@ import { getSessionUser } from "@/lib/auth";
 import {
   getDirectoryBaseList,
   applyDirectoryOverlay,
+  compareByDefaultRank,
 } from "@/lib/photographer-directory";
 import { PhotographerFilters } from "@/components/photographer-filters";
 import { PhotographerCard } from "@/components/photographer-card";
@@ -14,7 +15,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { buildAlternates } from "@/lib/seo";
 import { PopularSearches } from "@/components/popular-searches";
 import { getActiveCantonTypeCombos } from "@/lib/photographer-landing-combos";
-import { TIER_RANK } from "@/lib/billing/plans";
 
 export const dynamic = "force-dynamic";
 
@@ -111,20 +111,10 @@ export default async function PhotographersDirectoryPage({
         new Date(a.profile.created_at).getTime()
       );
     }
-    // Default: paid tiers (standard/premium) placed above free/basic — the
-    // subscription placement perk — then top rated, with stable tiebreakers
-    // so unrated (avg 0) photographers don't shuffle arbitrarily — more
-    // reviews, then verified, then name. Only this default ranking is
-    // affected; price/newest sorts return earlier above and respect the
-    // viewer's explicit sort intent.
-    return (
-      TIER_RANK[b.effective_tier] - TIER_RANK[a.effective_tier] ||
-      b.rating.avg - a.rating.avg ||
-      b.rating.count - a.rating.count ||
-      Number(b.verification_status === "verified") -
-        Number(a.verification_status === "verified") ||
-      a.profile.display_name.localeCompare(b.profile.display_name)
-    );
+    // Default: the shared directory ranking (tier perk, rating, reviews,
+    // verified, name). price/newest sorts return earlier above and respect
+    // the viewer's explicit sort intent.
+    return compareByDefaultRank(a, b);
   });
 
   // Ranking (rating filter + sort + "saved only") spans tables, so it is

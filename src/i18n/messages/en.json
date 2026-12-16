@@ -12,6 +12,7 @@
     "landingDescription": "{h1}: compare profiles, portfolios and reviews, then post your shoot to receive quotes.",
     "pricingTitle": "Pricing — Framly",
     "pricingDescription": "Subscription plans for photographers on Framly.",
+    "contactDescription": "Questions about Framly, your account or a shoot? Send us an email. We usually reply within one business day.",
     "homeTitle": "Find a photographer in Switzerland – compare quotes | Framly"
   },
   "common": {
@@ -45,7 +46,7 @@
     "photographers": "Photographers",
     "messages": "Messages",
     "admin": "Admin",
-    "pricing": "Pricing",
+    "pricing": "For pros",
     "subscription": "Subscription"
   },
   "landing": {
@@ -58,12 +59,15 @@
     "photogEyebrow": "For photographers",
     "photogPricing": "See plans",
     "photogStep1": "Create your profile and portfolio",
-    "photogStep2": "Receive matching shoots — by region and specialty",
+    "photogStep2": "Receive matching shoots — by your cantons and by photo or video",
     "photogStep3": "Bid, win the job, keep 100%",
     "photogSubtitle": "Clients describe their shoot — you receive relevant requests from your region and send your offer in minutes.",
     "photogTitle": "Find work instead of chasing it.",
+    "photographersCta": "Browse all photographers",
+    "photographersTitle": "Photographers on Framly",
+    "slogan": "Photo & video. Direct. Across Switzerland.",
     "subtitle": "Describe your shoot and get offers from professional photographers and videographers in your area.",
-    "title": "Photo & video. Direct. Across Switzerland.",
+    "title": "Find photographers in Switzerland",
     "trust1": "Direct contact — no middleman on your shoot.",
     "trust2": "Reviews only after a completed booking — checked profiles carry the Verified badge.",
     "trust3": "Profile and shoot data stored in a database in Zurich."
@@ -157,7 +161,7 @@
     "greeting": "Hi, {name}.",
     "howItWorks": "How it works",
     "none": "Nothing here yet.",
-    "openEmptyIncomplete": "Add your cantons and specialties to your profile to see matching shoots.",
+    "openEmptyIncomplete": "Add cantons and specialties to your profile to see matching shoots and to be found by clients.",
     "openEmptyWaiting": "New shoots will appear here as they're published — you'll be notified.",
     "openShoots": "Open shoots",
     "seeAll": "See all",
@@ -682,7 +686,7 @@
     "agbUpdated": "Last updated: June 2026",
     "agbVersionNote": "Version: August 2026",
     "datenschutzTitle": "Privacy policy",
-    "dsContactPlaceholder": "For questions about data protection, contact us at info@framly.ch.",
+    "dsContactPlaceholder": "For questions about data protection, contact us at {email}.",
     "dsContactTitle": "Data protection contact",
     "dsCookies": "We use only technically necessary cookies for sign-in (session). No tracking or advertising cookies are set; the optional usage analytics (Plausible) works without cookies.",
     "dsCookiesTitle": "Cookies",
@@ -1121,6 +1125,11 @@
     "legalNote": "Operator details can be found in the legal notice.",
     "responseNote": "We usually reply within one business day.",
     "title": "Contact"
+  },
+  "clientHelp": {
+    "contactText": "We'll help you with your shoot.",
+    "contactTitle": "Prefer to ask a real person?",
+    "freeNote": "Posting a shoot and receiving offers is free."
   },
   "confirm": {
     "confirm": "Confirm",

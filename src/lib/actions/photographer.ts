@@ -395,6 +395,8 @@ export async function removePortfolioImage(
   if (deleteError) return { ok: false, error: dbError(deleteError, "photographer") };
 
   revalidateTag(`photographer:${user.id}`, "max");
+  // The landing page may be showing this picture; its file is deleted now.
+  revalidateTag("photographers-directory", { expire: 0 });
 
   return { ok: true };
 }

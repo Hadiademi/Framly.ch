@@ -61,16 +61,19 @@ export function PricingFaq() {
                 <span className="text-[15px] font-medium text-ink">{t(q)}</span>
                 <Toggle open={open} />
               </button>
-              {open && (
-                <p
-                  id={panelId}
-                  role="region"
-                  aria-labelledby={buttonId}
-                  className="pb-5 text-[14px] leading-relaxed text-mute"
-                >
-                  {t(a)}
-                </p>
-              )}
+              {/* Always rendered so every answer is in the server HTML; the
+                  `hidden` attribute closes it for sighted users and assistive
+                  tech. Keep display utilities off this element: they would
+                  override `hidden`. */}
+              <p
+                id={panelId}
+                role="region"
+                aria-labelledby={buttonId}
+                hidden={!open}
+                className="pb-5 text-[14px] leading-relaxed text-mute"
+              >
+                {t(a)}
+              </p>
             </div>
           );
         })}

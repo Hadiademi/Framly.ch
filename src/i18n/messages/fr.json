@@ -12,6 +12,7 @@
     "landingDescription": "{h1} : compare profils, portfolios et avis, puis publie ta demande pour recevoir des offres.",
     "pricingTitle": "Tarifs — Framly",
     "pricingDescription": "Formules d'abonnement pour les photographes sur Framly.",
+    "contactDescription": "Des questions sur Framly, ton compte ou une mission ? Écris-nous un e-mail. Nous répondons en général dans un délai d'un jour ouvrable.",
     "homeTitle": "Trouver un photographe en Suisse – comparer les offres | Framly"
   },
   "common": {
@@ -45,7 +46,7 @@
     "photographers": "Photographes",
     "messages": "Messages",
     "admin": "Admin",
-    "pricing": "Tarifs",
+    "pricing": "Pour les pros",
     "subscription": "Abonnement"
   },
   "landing": {
@@ -58,12 +59,15 @@
     "photogEyebrow": "Pour les photographes",
     "photogPricing": "Voir les plans",
     "photogStep1": "Créer ton profil et ton portfolio",
-    "photogStep2": "Recevoir les mandats qui te correspondent — par région et spécialité",
+    "photogStep2": "Recevoir les mandats qui te correspondent — selon tes cantons et le type : photo ou vidéo",
     "photogStep3": "Faire ton offre, gagner le mandat, garder 100%",
     "photogSubtitle": "Les client·e·s décrivent leur séance — tu reçois des demandes pertinentes de ta région et envoies ton offre en quelques minutes.",
     "photogTitle": "Trouver des mandats, sans chercher.",
+    "photographersCta": "Voir tous les photographes",
+    "photographersTitle": "Photographes sur Framly",
+    "slogan": "Photo & vidéo. En direct. Partout en Suisse.",
     "subtitle": "Décris ton projet et reçois des offres de photographes et vidéastes professionnels de ta région.",
-    "title": "Photo & vidéo. En direct. Partout en Suisse.",
+    "title": "Trouver des photographes en Suisse",
     "trust1": "Contact direct — sans intermédiaire sur ton shooting.",
     "trust2": "Des avis uniquement après une réservation terminée — les profils contrôlés portent le badge Vérifié.",
     "trust3": "Données de profil et de mission stockées dans une base de données à Zurich."
@@ -157,7 +161,7 @@
     "greeting": "Bonjour, {name}.",
     "howItWorks": "Comment ça marche",
     "none": "Rien pour l'instant.",
-    "openEmptyIncomplete": "Ajoute tes cantons et spécialités à ton profil pour voir les mandats pertinents.",
+    "openEmptyIncomplete": "Ajoute tes cantons et spécialités à ton profil pour voir les mandats pertinents et pour que les client·e·s te trouvent.",
     "openEmptyWaiting": "Les nouveaux mandats apparaîtront ici dès leur publication — tu seras notifié·e.",
     "openShoots": "Missions ouvertes",
     "seeAll": "Tout voir",
@@ -682,7 +686,7 @@
     "agbUpdated": "Mise à jour : juin 2026",
     "agbVersionNote": "Version : août 2026",
     "datenschutzTitle": "Politique de confidentialité",
-    "dsContactPlaceholder": "Pour toute question relative à la protection des données, contacte-nous à info@framly.ch.",
+    "dsContactPlaceholder": "Pour toute question relative à la protection des données, contacte-nous à {email}.",
     "dsContactTitle": "Contact protection des données",
     "dsCookies": "Nous utilisons uniquement des cookies techniquement nécessaires à la connexion (session). Aucun cookie de suivi ou publicitaire n’est utilisé ; la statistique d’usage optionnelle (Plausible) fonctionne sans cookies.",
     "dsCookiesTitle": "Cookies",
@@ -1121,6 +1125,11 @@
     "legalNote": "Les informations sur l'exploitant figurent dans les mentions légales.",
     "responseNote": "Nous répondons en général dans un délai d'un jour ouvrable.",
     "title": "Contact"
+  },
+  "clientHelp": {
+    "contactText": "Nous t'aidons pour ta mission.",
+    "contactTitle": "Tu préfères un contact direct ?",
+    "freeNote": "Créer une mission et recevoir des offres est gratuit."
   },
   "confirm": {
     "confirm": "Confirmer",

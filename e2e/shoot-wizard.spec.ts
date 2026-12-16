@@ -20,8 +20,13 @@ test.describe("new-shoot wizard", () => {
     const discard = page.getByTestId("shoot-draft-discard");
     if (await discard.isVisible().catch(() => false)) await discard.click();
 
+    // The free-of-charge note and the contact line are part of the form page.
+    await expect(page.getByTestId("shoot-free-note")).toBeVisible();
+    await expect(page.getByTestId("contact-help")).toBeVisible();
+
     await page.getByTestId("shoot-type-portrait").click();
     await page.getByTestId("shoot-next").click();
+    await expect(page.getByTestId("shoot-free-note")).toBeVisible();
 
     // Cantons are listed by name in the page's language, not by code.
     const canton = page.getByTestId("shoot-canton");
@@ -78,7 +83,10 @@ test.describe("new-shoot wizard", () => {
     await page.getByTestId("shoot-back").click();
     // A human double-click: two clicks on the same spot ~150 ms apart, so the
     // second one lands on whatever button is there by then.
+    // mouse.click() does not scroll, so bring the button into view first.
+    await page.getByTestId("shoot-next").scrollIntoViewIfNeeded();
     const box = (await page.getByTestId("shoot-next").boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
     const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
     await page.mouse.click(x, y);
     await page.waitForTimeout(150);

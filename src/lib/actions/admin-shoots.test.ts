@@ -17,7 +17,7 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient }));
 vi.mock("next/cache", () => ({ revalidatePath, revalidateTag }));
 vi.mock("@/lib/observability", () => ({ captureError }));
 
-import { deleteShoot, setShootSuspension } from "./admin";
+import { deleteShoot, setShootSuspension, setUserSuspension } from "./admin";
 
 const ADMIN = { id: "admin-1", is_admin: true, role: "client" };
 const SHOOT_ID = "8297718e-178f-48ed-8384-d5d3f9d11f31";
@@ -97,6 +97,17 @@ describe("setShootSuspension", () => {
   it("refuses non-admins", async () => {
     getProfile.mockResolvedValue({ id: "u1", is_admin: false });
     expect(await setShootSuspension(SHOOT_ID, true)).toEqual({ ok: false, error: "forbidden" });
+  });
+});
+
+describe("setUserSuspension", () => {
+  it("drops the person from the cached directory and landing page right away", async () => {
+    const from = vi.fn(() => builder({ data: { is_admin: false } }));
+    createAdminClient.mockReturnValue({ from });
+
+    expect(await setUserSuspension("photog-1", true, "Spam")).toEqual({ ok: true });
+    expect(revalidateTag).toHaveBeenCalledWith("photographers-directory", { expire: 0 });
+    expect(revalidateTag).toHaveBeenCalledWith("photographer:photog-1", { expire: 0 });
   });
 });
 

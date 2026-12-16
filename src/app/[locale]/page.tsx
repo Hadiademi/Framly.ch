@@ -14,6 +14,12 @@ import { unstable_cache } from "next/cache";
 import { buildAlternates } from "@/lib/seo";
 import { safeJsonLd } from "@/lib/json-ld";
 import { SkipToContent } from "@/components/skip-to-content";
+import { ContactHelp } from "@/components/contact-help";
+import { PublicBrowseLinks } from "@/components/public-nav";
+import { PhotographerCard } from "@/components/photographer-card";
+import { CoverImage } from "@/components/ui/cover-image";
+import { postShootHref } from "@/lib/post-shoot-href";
+import { getLandingPhotographers } from "@/lib/landing-photographers";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
@@ -48,8 +54,8 @@ export async function generateMetadata({
     getTranslations({ locale, namespace: "meta" }),
   ]);
   return {
-    // The hero headline (landing.title) is a slogan; the search title says
-    // what people search for, plus the brand.
+    // The hero headline (landing.title) says what the product is for; the
+    // search title adds what people search for, plus the brand.
     title: { absolute: tMeta("homeTitle") },
     description: t("subtitle"),
     alternates: buildAlternates(locale, "/"),
@@ -62,23 +68,29 @@ export default async function Home({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  const [t, tNav, tMarket, tHome, profile] = await Promise.all([
+  const [t, tNav, tMarket, tHome, tClient, tDir, tShoot, tReview, profile] = await Promise.all([
     getTranslations("landing"),
     getTranslations("nav"),
     getTranslations("marketplace"),
     getTranslations("home"),
+    getTranslations("clientHelp"),
+    getTranslations("directory"),
+    getTranslations("shoot"),
+    getTranslations("review"),
     getProfile(),
   ]);
 
   const shoots = await getLatestOpenShoots();
 
-  // Determine CTA link target based on auth state and role
-  const ctaHref =
-    !profile
-      ? "/register"
-      : profile.role === "client"
-        ? "/shoots/new"
-        : "/shoots";
+  const ctaHref = postShootHref(profile?.role);
+  // Clients and visitors get the "free" note and the contact line; a signed-in
+  // photographer cannot post shoots, so neither applies.
+  const showClientHelp = profile?.role !== "photographer";
+
+  // Photographers stand in for the shoots only when none is open.
+  const landingPhotographers =
+    shoots.length === 0 ? await getLandingPhotographers() : [];
+  const heroPhotographer = landingPhotographers[0] ?? null;
 
   const featured = shoots[0] ?? null;
 
@@ -129,49 +141,57 @@ export default async function Home({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
       />
-      <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-5">
-        <Link
-          href="/"
-          className="text-base font-medium tracking-tight sm:text-lg"
-        >
-          Framly<span className="text-accent">.</span>
-        </Link>
-        <div className="flex items-center gap-2 sm:gap-4">
-          <Link href="/pricing" className="text-sm hover:underline">
-            {tNav("pricing")}
+      <header className="mx-auto w-full max-w-6xl px-6 py-5">
+        <div className="flex items-center justify-between">
+          <Link
+            href="/"
+            className="text-base font-medium tracking-tight sm:text-lg"
+          >
+            Framly<span className="text-accent">.</span>
           </Link>
-          {profile ? (
-            <>
-              <Link href="/home" className="text-sm hover:underline">
-                {tNav("home")}
-              </Link>
-              <span className="text-sm text-mute">{profile.display_name}</span>
-            </>
-          ) : (
-            <>
-              <Link href="/login" className="text-sm hover:underline">
-                {tNav("login")}
-              </Link>
-              <Link
-                href="/register"
-                className="press bg-ink px-3 py-1.5 text-sm text-paper"
-              >
-                {tNav("register")}
-              </Link>
-            </>
-          )}
-          <span className="hidden sm:inline-flex">
-            <ThemeToggle />
-          </span>
-          <LocaleSwitcher persist={!!profile} />
+          <div className="flex items-center gap-2 sm:gap-4">
+            <Link href="/pricing" className="hidden text-sm hover:underline sm:inline">
+              {tNav("pricing")}
+            </Link>
+            {profile ? (
+              <>
+                <Link href="/home" className="text-sm hover:underline">
+                  {tNav("home")}
+                </Link>
+                <span className="text-sm text-mute">{profile.display_name}</span>
+              </>
+            ) : (
+              <>
+                <Link href="/login" className="text-sm hover:underline">
+                  {tNav("login")}
+                </Link>
+                <Link
+                  href="/register"
+                  className="press bg-ink px-3 py-1.5 text-sm text-paper"
+                >
+                  {tNav("register")}
+                </Link>
+              </>
+            )}
+            <span className="hidden sm:inline-flex">
+              <ThemeToggle />
+            </span>
+            <LocaleSwitcher persist={!!profile} />
+          </div>
         </div>
+        {/* Phones: the labels do not fit beside the sign-in buttons, so they
+            get the same second row as on the other public pages. */}
+        <nav className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm sm:hidden">
+          <PublicBrowseLinks />
+        </nav>
       </header>
       <div className="h-px bg-line" />
 
       <section id="main" className="mx-auto w-full max-w-6xl px-6 py-16 lg:py-24">
         <div className="grid items-center gap-12 lg:grid-cols-2 lg:gap-16">
           <div>
-            <h1 className="text-4xl font-medium tracking-tight md:text-5xl lg:text-6xl">
+            <p className="label text-mute">{t("slogan")}</p>
+            <h1 className="mt-3 text-4xl font-medium tracking-tight md:text-5xl lg:text-6xl">
               {t("title")}
             </h1>
             <p className="mt-5 max-w-md text-lg text-mute">{t("subtitle")}</p>
@@ -189,6 +209,14 @@ export default async function Home({
                 {tNav("photographers")} →
               </Link>
             </div>
+            {showClientHelp && (
+              <p
+                data-testid="landing-free-note"
+                className="mt-3 text-[13px] text-mute"
+              >
+                {tClient("freeNote")}
+              </p>
+            )}
           </div>
 
           {/* Featured editorial visual (desktop) — fills the frame, gives the
@@ -209,9 +237,31 @@ export default async function Home({
                 className="object-cover grayscale transition-[filter,transform] duration-500 group-hover:scale-[1.02] group-hover:grayscale-0"
               />
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-6">
-                <span className="label text-paper/80">{t("latestShoots")}</span>
-                <p className="mt-1 text-lg font-semibold text-paper">
+                <span className="label text-white/80">{t("latestShoots")}</span>
+                <p className="mt-1 text-lg font-semibold text-white">
                   {featured.title}
+                </p>
+              </div>
+            </Link>
+          ) : heroPhotographer ? (
+            <Link
+              href={`/photographers/${heroPhotographer.id}`}
+              className="press group relative hidden aspect-[4/5] overflow-hidden bg-chip lg:block"
+            >
+              {/* Lazy on purpose: this frame is display:none on phones, where
+                  an eager <img> would still download the full picture. */}
+              <CoverImage
+                src={heroPhotographer.coverUrl}
+                alt={heroPhotographer.name}
+                fallback={null}
+                className="h-full w-full object-cover grayscale transition-[filter,transform] duration-500 group-hover:scale-[1.02] group-hover:grayscale-0"
+              />
+              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-6">
+                <span className="label text-white/80">
+                  {t("photographersTitle")}
+                </span>
+                <p className="mt-1 text-lg font-semibold text-white">
+                  {heroPhotographer.name}
                 </p>
               </div>
             </Link>
@@ -255,6 +305,12 @@ export default async function Home({
           ))}
         </div>
       </section>
+
+      {showClientHelp && (
+        <section className="mx-auto w-full max-w-6xl px-6 py-10">
+          <ContactHelp />
+        </section>
+      )}
 
       {/* For photographers — the supply side finally gets addressed on the
           landing page (until now every word above spoke to clients only,
@@ -302,19 +358,17 @@ export default async function Home({
         </div>
       </section>
 
-      <section className="mx-auto w-full max-w-6xl px-6 py-16 pb-20">
-        <div className="flex items-center justify-between gap-4">
-          <h2 className="label text-mute">{t("latestShoots")}</h2>
-          <Link
-            href="/shoots"
-            className="label press text-mute hover:text-ink"
-          >
-            {tMarket("browseAll")} →
-          </Link>
-        </div>
-        {shoots.length === 0 ? (
-          <p className="mt-4 text-[15px] text-mute">{t("noShoots")}</p>
-        ) : (
+      {shoots.length > 0 ? (
+        <section className="mx-auto w-full max-w-6xl px-6 py-16 pb-20">
+          <div className="flex items-center justify-between gap-4">
+            <h2 className="label text-mute">{t("latestShoots")}</h2>
+            <Link
+              href="/shoots"
+              className="label press text-mute hover:text-ink"
+            >
+              {tMarket("browseAll")} →
+            </Link>
+          </div>
           <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {shoots.map((s) => (
               <Link key={s.id} href={`/shoots/${s.id}`} className="press block">
@@ -322,8 +376,64 @@ export default async function Home({
               </Link>
             ))}
           </div>
-        )}
-      </section>
+        </section>
+      ) : landingPhotographers.length > 0 ? (
+        <section className="mx-auto w-full max-w-6xl px-6 py-16 pb-20">
+          <div className="flex items-center justify-between gap-4">
+            <h2 className="label text-mute">{t("photographersTitle")}</h2>
+            <Link
+              href="/photographers"
+              className="label press text-mute hover:text-ink"
+            >
+              {t("photographersCta")} →
+            </Link>
+          </div>
+          <div className="mt-4 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+            {landingPhotographers.map((x, i) => (
+              // Full-width cards on phones: three are enough there.
+              <div key={x.id} className={i >= 3 ? "hidden sm:block" : undefined}>
+                <PhotographerCard
+                  verifiedLabel={tDir("verified")}
+                  newLabel={tReview("newBadge")}
+                  topPartnerLabel={tDir("topPartner")}
+                  data={{
+                    id: x.id,
+                    name: x.name,
+                    city: x.city,
+                    canton: x.canton,
+                    avatarUrl: x.avatarUrl,
+                    coverUrl: x.coverUrl,
+                    verified: x.verified,
+                    isTopPartner: x.isTopPartner,
+                    disciplineLabels: x.disciplines.map((d) =>
+                      tShoot(`disciplines.${d}`)
+                    ),
+                    specialtyLabels: x.specialties.map((s) =>
+                      tShoot(`types.${s}`)
+                    ),
+                    rating: x.rating,
+                    hourlyRate: x.hourlyRate,
+                    memberSinceYear: x.memberSinceYear,
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : (
+        <section className="mx-auto w-full max-w-6xl px-6 py-16 pb-20">
+          <div className="flex items-center justify-between gap-4">
+            <h2 className="label text-mute">{t("latestShoots")}</h2>
+            <Link
+              href="/shoots"
+              className="label press text-mute hover:text-ink"
+            >
+              {tMarket("browseAll")} →
+            </Link>
+          </div>
+          <p className="mt-4 text-[15px] text-mute">{t("noShoots")}</p>
+        </section>
+      )}
 
       <SiteFooter />
     </main>

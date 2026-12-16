@@ -13,12 +13,14 @@ const { createAdminClient } = vi.hoisted(() => ({ createAdminClient: vi.fn() }))
 const { getStripe } = vi.hoisted(() => ({ getStripe: vi.fn() }));
 const { createClient } = vi.hoisted(() => ({ createClient: vi.fn() }));
 const { captureError } = vi.hoisted(() => ({ captureError: vi.fn() }));
+const { revalidateTag } = vi.hoisted(() => ({ revalidateTag: vi.fn() }));
 
 vi.mock("@/lib/auth", () => ({ getSessionUser }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient }));
 vi.mock("@/lib/stripe", () => ({ getStripe }));
 vi.mock("@/lib/supabase/server", () => ({ createClient }));
 vi.mock("@/lib/observability", () => ({ captureError }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag }));
 
 import { deleteAccount } from "./profile";
 
@@ -167,6 +169,8 @@ describe("deleteAccount — Stripe cancel guard", () => {
 
     expect(result).toEqual({ ok: true });
     expect(admin.deleteUser).toHaveBeenCalledWith(USER.id);
+    // The cached directory and landing page must not keep linking to them.
+    expect(revalidateTag).toHaveBeenCalledWith("photographers-directory", { expire: 0 });
   });
 
   it("cancels the Stripe subscription then proceeds to delete on success", async () => {

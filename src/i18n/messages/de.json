@@ -12,6 +12,7 @@
     "landingDescription": "{h1} finden: Profile, Portfolios und Bewertungen vergleichen und dein Shooting veröffentlichen, um Offerten zu erhalten.",
     "pricingTitle": "Preise — Framly",
     "pricingDescription": "Abo-Pläne für Fotograf:innen auf Framly.",
+    "contactDescription": "Fragen zu Framly, zu deinem Konto oder zu einem Auftrag? Schreib uns eine E-Mail. Wir antworten in der Regel innerhalb eines Werktags.",
     "homeTitle": "Fotograf in der Schweiz finden – Offerten vergleichen | Framly"
   },
   "common": {
@@ -45,7 +46,7 @@
     "photographers": "Fotograf:innen",
     "messages": "Nachrichten",
     "admin": "Admin",
-    "pricing": "Preise",
+    "pricing": "Für Profis",
     "subscription": "Abo"
   },
   "landing": {
@@ -58,12 +59,15 @@
     "photogEyebrow": "Für Fotograf:innen",
     "photogPricing": "Pläne ansehen",
     "photogStep1": "Profil und Portfolio anlegen",
-    "photogStep2": "Passende Aufträge erhalten — nach Region und Spezialgebiet",
+    "photogStep2": "Passende Aufträge erhalten — nach deinen Kantonen und nach Foto oder Video",
     "photogStep3": "Angebot abgeben, Auftrag gewinnen, 100% behalten",
     "photogSubtitle": "Auftraggeber:innen beschreiben ihren Shoot — du erhältst passende Anfragen aus deiner Region und gibst dein Angebot in Minuten ab.",
     "photogTitle": "Aufträge finden statt suchen.",
+    "photographersCta": "Alle Fotograf:innen ansehen",
+    "photographersTitle": "Fotograf:innen auf Framly",
+    "slogan": "Foto & Video. Direkt. Schweizweit.",
     "subtitle": "Beschreibe deinen Shoot und erhalte Angebote von professionellen Fotograf:innen und Videograf:innen aus deiner Region.",
-    "title": "Foto & Video. Direkt. Schweizweit.",
+    "title": "Fotograf:innen in der Schweiz finden",
     "trust1": "Direkter Kontakt — kein Mittelsmann bei deinem Shooting.",
     "trust2": "Bewertungen nur nach abgeschlossener Buchung — geprüfte Profile tragen das Verifiziert-Badge.",
     "trust3": "Profil- und Auftragsdaten liegen in einer Datenbank in Zürich."
@@ -157,7 +161,7 @@
     "greeting": "Guten Tag, {name}.",
     "howItWorks": "So funktioniert's",
     "none": "Noch nichts hier.",
-    "openEmptyIncomplete": "Ergänze Kantone und Spezialgebiete in deinem Profil, um passende Aufträge zu sehen.",
+    "openEmptyIncomplete": "Ergänze Kantone und Spezialgebiete in deinem Profil, um passende Aufträge zu sehen und von Auftraggeber:innen gefunden zu werden.",
     "openEmptyWaiting": "Neue Aufträge erscheinen hier, sobald sie veröffentlicht werden — du wirst benachrichtigt.",
     "openShoots": "Offene Aufträge",
     "seeAll": "Alle ansehen",
@@ -682,7 +686,7 @@
     "agbUpdated": "Stand: Juni 2026",
     "agbVersionNote": "Stand: August 2026",
     "datenschutzTitle": "Datenschutzerklärung",
-    "dsContactPlaceholder": "Bei Fragen zum Datenschutz erreichst du uns unter info@framly.ch.",
+    "dsContactPlaceholder": "Bei Fragen zum Datenschutz erreichst du uns unter {email}.",
     "dsContactTitle": "Kontakt für Datenschutz",
     "dsCookies": "Wir verwenden ausschliesslich technisch notwendige Cookies für die Anmeldung (Session). Es werden keine Tracking- oder Werbe-Cookies gesetzt; die optionale Nutzungsstatistik (Plausible) funktioniert ohne Cookies.",
     "dsCookiesTitle": "Cookies",
@@ -1121,6 +1125,11 @@
     "legalNote": "Angaben zum Betreiber findest du im Impressum.",
     "responseNote": "Wir antworten in der Regel innerhalb eines Werktags.",
     "title": "Kontakt"
+  },
+  "clientHelp": {
+    "contactText": "Wir helfen dir bei deinem Auftrag.",
+    "contactTitle": "Lieber persönlich?",
+    "freeNote": "Auftrag erstellen und Angebote erhalten ist kostenlos."
   },
   "confirm": {
     "confirm": "Bestätigen",
