@@ -2,6 +2,7 @@
 
 import { createPublicClient } from "@/lib/supabase/public";
 import { escapeIlike } from "@/lib/search";
+import { isListedPhotographer } from "@/lib/unlisted-photographers";
 import { searchQuerySchema, SEARCH_GROUP_LIMIT } from "@/lib/validation/search";
 
 export interface SearchPhotographer {
@@ -59,7 +60,7 @@ export async function searchSuggestions(q: string): Promise<SearchSuggestions> {
   ]);
 
   return {
-    photographers: photographersRes.data ?? [],
+    photographers: (photographersRes.data ?? []).filter((p) => isListedPhotographer(p.id)),
     shoots: shootsRes.data ?? [],
   };
 }

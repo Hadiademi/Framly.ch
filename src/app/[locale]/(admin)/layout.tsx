@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { requireAdminProfile } from "@/lib/admin/guard";
 import { SkipToContent } from "@/components/skip-to-content";
 import { AdminSidebar } from "@/components/admin-sidebar";
@@ -5,6 +6,9 @@ import { AdminTopbar } from "@/components/admin-topbar";
 import { AdminDrawer } from "@/components/admin-drawer";
 import { fetchAdminCounts } from "@/lib/admin/fetch-counts";
 import { FeedbackProvider } from "@/components/ui/feedback-provider";
+import { NOINDEX } from "@/lib/seo-indexing";
+
+export const metadata: Metadata = { robots: NOINDEX };
 
 export const dynamic = "force-dynamic";
 

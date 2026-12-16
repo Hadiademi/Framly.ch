@@ -1,5 +1,9 @@
+import type { Metadata } from "next";
 import { getNotificationsPage } from "@/lib/actions/notifications";
 import { NotificationsList } from "@/components/notifications-list";
+import { NOINDEX } from "@/lib/seo-indexing";
+
+export const metadata: Metadata = { robots: NOINDEX };
 
 export const dynamic = "force-dynamic";
 

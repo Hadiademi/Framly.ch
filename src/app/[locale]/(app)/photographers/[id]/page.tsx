@@ -15,6 +15,8 @@ import { InvitePhotographerButton } from "@/components/invite-photographer-butto
 import { AvailabilityCalendar } from "@/components/availability-calendar";
 import { RecordProfileView } from "@/components/record-profile-view";
 import { buildAlternates } from "@/lib/seo";
+import { NOINDEX, isProfileIndexable } from "@/lib/seo-indexing";
+import { isListedPhotographer } from "@/lib/unlisted-photographers";
 import { safeJsonLd } from "@/lib/json-ld";
 import type { Plan } from "@/lib/billing/plans";
 import { cantonName } from "@/lib/canton-names";
@@ -32,8 +34,9 @@ export async function generateMetadata({
   const supabase = await createClient();
   const { data } = await supabase
     .from("profiles")
-    .select("display_name, role, city")
+    .select("display_name, role, city, bio, portfolio_images(id)")
     .eq("id", id)
+    .limit(1, { referencedTable: "portfolio_images" })
     .maybeSingle();
 
   if (!data || data.role !== "photographer") {
@@ -64,6 +67,16 @@ export async function generateMetadata({
     title: display_name,
     description: `${display_name} — ${role}${location}`,
     alternates: buildAlternates(locale, `/photographers/${id}`),
+    // An empty profile stays reachable but out of search results until the
+    // photographer adds a text or a photo. Unlisted accounts never appear there.
+    robots:
+      isListedPhotographer(id) &&
+      isProfileIndexable({
+        bio: data.bio,
+        portfolioCount: data.portfolio_images.length,
+      })
+        ? undefined
+        : NOINDEX,
   };
 }
 

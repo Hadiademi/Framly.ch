@@ -9,6 +9,7 @@ import { formatCHF, formatCHFRange, formatSwissDate } from "@/lib/format";
 import { getBidQuotaUsage } from "@/lib/billing/entitlements";
 import { shootImage } from "@/lib/shoot-image";
 import { buildAlternates } from "@/lib/seo";
+import { NOINDEX } from "@/lib/seo-indexing";
 import { ShootStepper, type StepperHint } from "@/components/shoot-stepper";
 import { SectionLabel } from "@/components/section-label";
 import { Avatar } from "@/components/ui/avatar";
@@ -63,6 +64,7 @@ export async function generateMetadata({
     return {
       title: tMeta("shootFallbackTitle"),
       alternates: buildAlternates(locale, `/shoots/${id}`),
+      robots: NOINDEX,
     };
   }
 
@@ -75,6 +77,9 @@ export async function generateMetadata({
       ? truncate(shoot.brief, BRIEF_DESCRIPTION_MAX_LENGTH)
       : undefined,
     alternates: buildAlternates(locale, `/shoots/${id}`),
+    // A shoot is a client's order (their title and brief): open to visitors,
+    // never a search result. Not in the sitemap either.
+    robots: NOINDEX,
   };
 }
 

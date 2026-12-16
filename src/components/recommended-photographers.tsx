@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { createClient } from "@/lib/supabase/server";
 import { createPublicClient } from "@/lib/supabase/public";
 import { PhotographerCard } from "@/components/photographer-card";
+import { isListedPhotographer } from "@/lib/unlisted-photographers";
 import type { Database } from "@/lib/supabase/database.types";
 import type { Plan } from "@/lib/billing/plans";
 
@@ -54,7 +55,7 @@ export async function RecommendedPhotographers({
 } = {}) {
   const supabase = await createClient();
 
-  const [{ data: photogs }, ratings] = await Promise.all([
+  const [{ data: candidates }, ratings] = await Promise.all([
     supabase
       .from("profiles")
       .select("id, display_name, city, canton, avatar_url, created_at")
@@ -67,7 +68,8 @@ export async function RecommendedPhotographers({
     getCachedPhotographerRatings(),
   ]);
 
-  if (!photogs || photogs.length === 0) return null;
+  const photogs = (candidates ?? []).filter((p) => isListedPhotographer(p.id));
+  if (photogs.length === 0) return null;
   type PhotogRow = (typeof photogs)[number];
 
   const ratingBy = new Map(
