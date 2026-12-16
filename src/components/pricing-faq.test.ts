@@ -13,7 +13,7 @@ function render(locale: keyof typeof MESSAGES) {
   return renderToStaticMarkup(
     createElement(
       NextIntlClientProvider,
-      { locale, messages: MESSAGES[locale] } as ComponentProps<typeof NextIntlClientProvider>,
+      { locale, messages: MESSAGES[locale] } as unknown as ComponentProps<typeof NextIntlClientProvider>,
       createElement(PricingFaq)
     )
   );
