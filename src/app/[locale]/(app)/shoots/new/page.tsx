@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getLocale } from "next-intl/server";
 import { redirect } from "@/i18n/navigation";
 import { getProfile } from "@/lib/auth";
+import { ContactHelp } from "@/components/contact-help";
 import NewShootForm from "./new-shoot-form";
 import { NOINDEX } from "@/lib/seo-indexing";
 
@@ -22,5 +23,10 @@ export default async function NewShootPage() {
     return null;
   }
 
-  return <NewShootForm userId={profile.id} />;
+  return (
+    <>
+      <NewShootForm userId={profile.id} />
+      <ContactHelp className="mx-auto mt-12 max-w-3xl border-t border-line pt-6" />
+    </>
+  );
 }

@@ -20,8 +20,13 @@ test.describe("new-shoot wizard", () => {
     const discard = page.getByTestId("shoot-draft-discard");
     if (await discard.isVisible().catch(() => false)) await discard.click();
 
+    // The free-of-charge note and the contact line are part of the form page.
+    await expect(page.getByTestId("shoot-free-note")).toBeVisible();
+    await expect(page.getByTestId("contact-help")).toBeVisible();
+
     await page.getByTestId("shoot-type-portrait").click();
     await page.getByTestId("shoot-next").click();
+    await expect(page.getByTestId("shoot-free-note")).toBeVisible();
 
     // Cantons are listed by name in the page's language, not by code.
     const canton = page.getByTestId("shoot-canton");

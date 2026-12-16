@@ -47,6 +47,48 @@ test.describe("seo", () => {
     await expect(page.locator('link[rel="alternate"][hreflang="fr"]')).toHaveCount(1);
   });
 
+  test("hreflang comes from the HTML only, with one x-default", async ({ page, request }) => {
+    const res = await request.get("/de");
+    expect(res.headers()["link"] ?? "").not.toContain("hreflang");
+
+    await page.goto("/de");
+    await expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).toHaveCount(1);
+    await expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).toHaveAttribute("href", /\/de$/);
+
+    await page.goto("/de/pricing");
+    await expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).toHaveCount(1);
+    await expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).toHaveAttribute("href", /\/de\/pricing$/);
+  });
+
+  test("the contact page has its own meta description", async ({ page }) => {
+    const description = async (path: string) => {
+      await page.goto(path);
+      return page.locator('meta[name="description"]').getAttribute("content");
+    };
+    const home = await description("/de");
+    const contact = await description("/de/contact");
+    expect(contact).toBeTruthy();
+    expect(contact).not.toBe(home);
+  });
+
+  test("every FAQ answer is in the raw pricing HTML and a closed one opens on click", async ({ page, request }) => {
+    const html = await (await request.get("/de/pricing")).text();
+    for (const n of [0, 1, 2, 3]) expect(html, `panel ${n}`).toContain(`id="pricing-faq-panel-${n}"`);
+
+    await page.goto("/de/pricing");
+    const panel = page.locator("#pricing-faq-panel-1");
+    await expect(panel).toBeHidden();
+    await page.locator("#pricing-faq-button-1").click();
+    await expect(panel).toBeVisible();
+  });
+
+  test("visitors see the client note on the pricing page", async ({ page }) => {
+    await page.goto("/de/pricing");
+    const note = page.getByTestId("pricing-client-note");
+    await expect(note).toBeVisible();
+    await expect(note.getByRole("link", { name: "Auftrag erstellen" })).toHaveAttribute("href", /\/register$/);
+  });
+
   // Review UI-04: logged-out visitors on the directory, shoot, profile,
   // canton and pricing pages had no footer, so no Impressum / Datenschutz /
   // AGB link on the pages search traffic lands on.

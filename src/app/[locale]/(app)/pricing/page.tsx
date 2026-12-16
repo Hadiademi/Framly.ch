@@ -7,6 +7,8 @@ import { hasYearlyPrices } from "@/lib/billing/plans";
 import { PricingCards, type PricingViewer } from "@/components/pricing-cards";
 import { PricingFaq } from "@/components/pricing-faq";
 import { buildAlternates } from "@/lib/seo";
+import { Link } from "@/i18n/navigation";
+import { postShootHref } from "@/lib/post-shoot-href";
 
 // Viewer-dependent CTA (anon/client/photographer, current plan, comp expiry)
 // — never statically cached.
@@ -47,14 +49,31 @@ async function resolveViewer(): Promise<PricingViewer> {
 }
 
 export default async function PricingPage() {
-  const [viewer, t] = await Promise.all([
+  const [viewer, t, tHelp, tLanding] = await Promise.all([
     resolveViewer(),
     getTranslations("billing"),
+    getTranslations("clientHelp"),
+    getTranslations("landing"),
   ]);
+  const showClientNote = viewer.kind === "anon" || viewer.kind === "client";
   const yearlyAvailable = hasYearlyPrices();
 
   return (
     <div className="mx-auto max-w-6xl">
+      {showClientNote && (
+        <p
+          data-testid="pricing-client-note"
+          className="mx-auto mb-10 flex max-w-2xl flex-wrap items-center justify-center gap-x-2 border-b border-line bg-surface px-4 py-1 text-center text-sm text-mute"
+        >
+          <span>{tHelp("freeNote")}</span>
+          <Link
+            href={postShootHref(viewer.kind === "client" ? "client" : null)}
+            className="press inline-flex min-h-[44px] items-center font-medium text-ink underline underline-offset-4 hover:text-accent"
+          >
+            {tLanding("cta")}
+          </Link>
+        </p>
+      )}
       <div className="mx-auto max-w-2xl text-center">
         <p className="label text-mute">{t("pricing.eyebrow")}</p>
         <h1 className="mt-3 text-4xl font-semibold tracking-tight text-ink sm:text-5xl lg:text-6xl">
