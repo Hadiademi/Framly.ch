@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
+import { CONTACT_EMAIL } from "@/lib/contact";
 import { buildAlternates } from "@/lib/seo";
 
-const EMAIL = "info@framly.ch";
 const PHONE_DISPLAY = "079 338 75 33";
 const PHONE_TEL = "+41793387533";
 
@@ -40,8 +40,8 @@ export default async function ImpressumPage() {
           <h2 className="label text-mute">{t("impressumContact")}</h2>
           <div className="space-y-1.5 rounded border border-line bg-surface px-4 py-4 text-sm text-ink">
             <p>
-              <a href={`mailto:${EMAIL}`} className="transition-colors hover:text-accent">
-                {EMAIL}
+              <a href={`mailto:${CONTACT_EMAIL}`} className="transition-colors hover:text-accent">
+                {CONTACT_EMAIL}
               </a>
             </p>
             <p>

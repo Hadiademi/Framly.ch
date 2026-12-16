@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
+import { CONTACT_EMAIL } from "@/lib/contact";
 import { buildAlternates } from "@/lib/seo";
 
 export async function generateMetadata({
@@ -9,9 +10,13 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  const t = await getTranslations({ locale, namespace: "contact" });
+  const [t, tMeta] = await Promise.all([
+    getTranslations({ locale, namespace: "contact" }),
+    getTranslations({ locale, namespace: "meta" }),
+  ]);
   return {
     title: t("title"),
+    description: tMeta("contactDescription"),
     alternates: buildAlternates(locale, "/contact"),
   };
 }
@@ -35,10 +40,10 @@ export default async function ContactPage() {
         <div className="mt-10 border border-line bg-surface p-6">
           <p className="label text-mute">{t("emailLabel")}</p>
           <a
-            href="mailto:info@framly.ch"
+            href={`mailto:${CONTACT_EMAIL}`}
             className="mt-1 inline-block text-xl font-medium text-ink underline underline-offset-4 hover:text-accent"
           >
-            info@framly.ch
+            {CONTACT_EMAIL}
           </a>
           <p className="mt-4 text-[14px] text-mute">{t("responseNote")}</p>
         </div>

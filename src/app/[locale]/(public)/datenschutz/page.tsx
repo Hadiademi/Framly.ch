@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
+import { CONTACT_EMAIL } from "@/lib/contact";
 import { buildAlternates } from "@/lib/seo";
 
 export async function generateMetadata({
@@ -69,7 +70,7 @@ export default async function DatenschutzPage() {
           {/* DPO / privacy contact placeholder — MUST be filled before public launch */}
           <div className="rounded border border-line bg-surface px-4 py-4">
             <p className="text-sm font-medium text-ink">
-              {t("dsContactPlaceholder")}
+              {t("dsContactPlaceholder", { email: CONTACT_EMAIL })}
             </p>
           </div>
         </section>
