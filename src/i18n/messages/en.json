@@ -161,7 +161,7 @@
     "greeting": "Hi, {name}.",
     "howItWorks": "How it works",
     "none": "Nothing here yet.",
-    "openEmptyIncomplete": "Add your cantons and specialties to your profile to see matching shoots.",
+    "openEmptyIncomplete": "Add cantons and specialties to your profile to see matching shoots and to be found by clients.",
     "openEmptyWaiting": "New shoots will appear here as they're published — you'll be notified.",
     "openShoots": "Open shoots",
     "seeAll": "See all",
@@ -1128,7 +1128,7 @@
   },
   "clientHelp": {
     "contactText": "We'll help you with your shoot.",
-    "contactTitle": "Prefer a personal contact?",
+    "contactTitle": "Prefer to ask a real person?",
     "freeNote": "Posting a shoot and receiving offers is free."
   },
   "confirm": {

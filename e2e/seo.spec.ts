@@ -74,6 +74,29 @@ test.describe("seo", () => {
     await expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).toHaveAttribute("href", /\/de\/pricing$/);
   });
 
+  test("the landing page tells clients it is free and offers a contact by email", async ({ page }) => {
+    await page.goto("/de");
+    await expect(page.getByTestId("landing-free-note")).toBeVisible();
+    const contact = page.getByTestId("contact-help");
+    await expect(contact).toBeVisible();
+    await expect(contact.locator('a[href^="mailto:"]')).toHaveCount(1);
+    await expect(contact.locator('a[href^="tel:"]')).toHaveCount(0);
+  });
+
+  test("the landing header stays on one line per row on a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    for (const locale of ["de", "fr", "en"]) {
+      await page.goto(`/${locale}`);
+      const pricing = page.locator(`header a[href="/${locale}/pricing"]:visible`);
+      await expect(pricing).toHaveCount(1);
+      expect((await pricing.boundingBox())!.height, locale).toBeLessThan(30);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+      );
+      expect(overflow, locale).toBeLessThanOrEqual(0);
+    }
+  });
+
   test("the contact page has its own meta description", async ({ page }) => {
     const description = async (path: string) => {
       await page.goto(path);

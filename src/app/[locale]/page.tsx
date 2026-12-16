@@ -15,6 +15,7 @@ import { buildAlternates } from "@/lib/seo";
 import { safeJsonLd } from "@/lib/json-ld";
 import { SkipToContent } from "@/components/skip-to-content";
 import { ContactHelp } from "@/components/contact-help";
+import { PublicBrowseLinks } from "@/components/public-nav";
 import { PhotographerCard } from "@/components/photographer-card";
 import { CoverImage } from "@/components/ui/cover-image";
 import { postShootHref } from "@/lib/post-shoot-href";
@@ -140,42 +141,49 @@ export default async function Home({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
       />
-      <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-5">
-        <Link
-          href="/"
-          className="text-base font-medium tracking-tight sm:text-lg"
-        >
-          Framly<span className="text-accent">.</span>
-        </Link>
-        <div className="flex items-center gap-2 sm:gap-4">
-          <Link href="/pricing" className="text-sm hover:underline">
-            {tNav("pricing")}
+      <header className="mx-auto w-full max-w-6xl px-6 py-5">
+        <div className="flex items-center justify-between">
+          <Link
+            href="/"
+            className="text-base font-medium tracking-tight sm:text-lg"
+          >
+            Framly<span className="text-accent">.</span>
           </Link>
-          {profile ? (
-            <>
-              <Link href="/home" className="text-sm hover:underline">
-                {tNav("home")}
-              </Link>
-              <span className="text-sm text-mute">{profile.display_name}</span>
-            </>
-          ) : (
-            <>
-              <Link href="/login" className="text-sm hover:underline">
-                {tNav("login")}
-              </Link>
-              <Link
-                href="/register"
-                className="press bg-ink px-3 py-1.5 text-sm text-paper"
-              >
-                {tNav("register")}
-              </Link>
-            </>
-          )}
-          <span className="hidden sm:inline-flex">
-            <ThemeToggle />
-          </span>
-          <LocaleSwitcher persist={!!profile} />
+          <div className="flex items-center gap-2 sm:gap-4">
+            <Link href="/pricing" className="hidden text-sm hover:underline sm:inline">
+              {tNav("pricing")}
+            </Link>
+            {profile ? (
+              <>
+                <Link href="/home" className="text-sm hover:underline">
+                  {tNav("home")}
+                </Link>
+                <span className="text-sm text-mute">{profile.display_name}</span>
+              </>
+            ) : (
+              <>
+                <Link href="/login" className="text-sm hover:underline">
+                  {tNav("login")}
+                </Link>
+                <Link
+                  href="/register"
+                  className="press bg-ink px-3 py-1.5 text-sm text-paper"
+                >
+                  {tNav("register")}
+                </Link>
+              </>
+            )}
+            <span className="hidden sm:inline-flex">
+              <ThemeToggle />
+            </span>
+            <LocaleSwitcher persist={!!profile} />
+          </div>
         </div>
+        {/* Phones: the labels do not fit beside the sign-in buttons, so they
+            get the same second row as on the other public pages. */}
+        <nav className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm sm:hidden">
+          <PublicBrowseLinks />
+        </nav>
       </header>
       <div className="h-px bg-line" />
 
@@ -229,8 +237,8 @@ export default async function Home({
                 className="object-cover grayscale transition-[filter,transform] duration-500 group-hover:scale-[1.02] group-hover:grayscale-0"
               />
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-6">
-                <span className="label text-paper/80">{t("latestShoots")}</span>
-                <p className="mt-1 text-lg font-semibold text-paper">
+                <span className="label text-white/80">{t("latestShoots")}</span>
+                <p className="mt-1 text-lg font-semibold text-white">
                   {featured.title}
                 </p>
               </div>
@@ -249,10 +257,10 @@ export default async function Home({
                 className="h-full w-full object-cover grayscale transition-[filter,transform] duration-500 group-hover:scale-[1.02] group-hover:grayscale-0"
               />
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-6">
-                <span className="label text-paper/80">
+                <span className="label text-white/80">
                   {t("photographersTitle")}
                 </span>
-                <p className="mt-1 text-lg font-semibold text-paper">
+                <p className="mt-1 text-lg font-semibold text-white">
                   {heroPhotographer.name}
                 </p>
               </div>
@@ -380,33 +388,35 @@ export default async function Home({
               {t("photographersCta")} →
             </Link>
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-3 lg:gap-x-6 lg:gap-y-10">
-            {landingPhotographers.map((x) => (
-              <PhotographerCard
-                key={x.id}
-                verifiedLabel={tDir("verified")}
-                newLabel={tReview("newBadge")}
-                topPartnerLabel={tDir("topPartner")}
-                data={{
-                  id: x.id,
-                  name: x.name,
-                  city: x.city,
-                  canton: x.canton,
-                  avatarUrl: x.avatarUrl,
-                  coverUrl: x.coverUrl,
-                  verified: x.verified,
-                  isTopPartner: x.isTopPartner,
-                  disciplineLabels: x.disciplines.map((d) =>
-                    tShoot(`disciplines.${d}`)
-                  ),
-                  specialtyLabels: x.specialties.map((s) =>
-                    tShoot(`types.${s}`)
-                  ),
-                  rating: x.rating,
-                  hourlyRate: x.hourlyRate,
-                  memberSinceYear: x.memberSinceYear,
-                }}
-              />
+          <div className="mt-4 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+            {landingPhotographers.map((x, i) => (
+              // Full-width cards on phones: three are enough there.
+              <div key={x.id} className={i >= 3 ? "hidden sm:block" : undefined}>
+                <PhotographerCard
+                  verifiedLabel={tDir("verified")}
+                  newLabel={tReview("newBadge")}
+                  topPartnerLabel={tDir("topPartner")}
+                  data={{
+                    id: x.id,
+                    name: x.name,
+                    city: x.city,
+                    canton: x.canton,
+                    avatarUrl: x.avatarUrl,
+                    coverUrl: x.coverUrl,
+                    verified: x.verified,
+                    isTopPartner: x.isTopPartner,
+                    disciplineLabels: x.disciplines.map((d) =>
+                      tShoot(`disciplines.${d}`)
+                    ),
+                    specialtyLabels: x.specialties.map((s) =>
+                      tShoot(`types.${s}`)
+                    ),
+                    rating: x.rating,
+                    hourlyRate: x.hourlyRate,
+                    memberSinceYear: x.memberSinceYear,
+                  }}
+                />
+              </div>
             ))}
           </div>
         </section>

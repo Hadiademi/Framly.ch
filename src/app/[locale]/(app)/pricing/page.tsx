@@ -63,7 +63,7 @@ export default async function PricingPage() {
       {showClientNote && (
         <p
           data-testid="pricing-client-note"
-          className="mx-auto mb-10 flex max-w-2xl flex-wrap items-center justify-center gap-x-2 border-b border-line bg-surface px-4 py-1 text-center text-sm text-mute"
+          className="mx-auto mb-10 flex max-w-2xl flex-wrap items-center justify-center gap-x-2 border-b border-line bg-surface px-4 py-2 text-center text-sm text-mute"
         >
           <span>{tHelp("freeNote")}</span>
           <Link
