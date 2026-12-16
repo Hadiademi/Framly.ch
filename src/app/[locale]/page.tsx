@@ -240,10 +240,11 @@ export default async function Home({
               href={`/photographers/${heroPhotographer.id}`}
               className="press group relative hidden aspect-[4/5] overflow-hidden bg-chip lg:block"
             >
+              {/* Lazy on purpose: this frame is display:none on phones, where
+                  an eager <img> would still download the full picture. */}
               <CoverImage
                 src={heroPhotographer.coverUrl}
                 alt={heroPhotographer.name}
-                priority
                 fallback={null}
                 className="h-full w-full object-cover grayscale transition-[filter,transform] duration-500 group-hover:scale-[1.02] group-hover:grayscale-0"
               />
