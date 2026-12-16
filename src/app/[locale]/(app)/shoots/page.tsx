@@ -12,6 +12,8 @@ import { PageHeading } from "@/components/section-label";
 import { Pagination } from "@/components/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { buildAlternates } from "@/lib/seo";
+import { hasPublicOpenShoots } from "@/lib/open-shoots";
+import { NOINDEX } from "@/lib/seo-indexing";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +30,8 @@ export async function generateMetadata({
     title: t("shootsTitle"),
     description: t("shootsDescription"),
     alternates: buildAlternates(locale, "/shoots"),
+    // An empty list is not a search result; indexable again with the next shoot.
+    robots: (await hasPublicOpenShoots()) ? undefined : NOINDEX,
   };
 }
 

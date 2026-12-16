@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { redirect, Link } from "@/i18n/navigation";
 import { getProfile } from "@/lib/auth";
@@ -9,6 +10,9 @@ import { getPublicShootCoverUrlsCached } from "@/lib/shoot-cover-cached";
 import { acceptanceRate } from "@/lib/bid-stats";
 import { MyBidsList, type MyBidRow } from "@/components/my-bids-list";
 import type { Database } from "@/lib/supabase/database.types";
+import { NOINDEX } from "@/lib/seo-indexing";
+
+export const metadata: Metadata = { robots: NOINDEX };
 
 export const dynamic = "force-dynamic";
 

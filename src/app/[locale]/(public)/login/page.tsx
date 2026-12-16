@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { getTranslations, getLocale } from "next-intl/server";
 import { redirect } from "@/i18n/navigation";
 import { Link } from "@/i18n/navigation";
@@ -8,6 +9,9 @@ import {
   GOOGLE_AUTH_ENABLED,
 } from "@/components/google-button";
 import LoginForm from "./login-form";
+import { NOINDEX } from "@/lib/seo-indexing";
+
+export const metadata: Metadata = { robots: NOINDEX };
 
 export default async function LoginPage({
   searchParams,

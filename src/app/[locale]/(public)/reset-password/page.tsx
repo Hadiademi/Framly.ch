@@ -1,7 +1,11 @@
+import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { AuthShell } from "@/components/auth-shell";
 import ResetPasswordForm from "./reset-password-form";
+import { NOINDEX } from "@/lib/seo-indexing";
+
+export const metadata: Metadata = { robots: NOINDEX };
 
 export default async function ResetPasswordPage() {
   const t = await getTranslations("auth");

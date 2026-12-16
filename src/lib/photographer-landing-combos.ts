@@ -1,6 +1,7 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { createPublicClient } from "@/lib/supabase/public";
+import { isListedPhotographer } from "@/lib/unlisted-photographers";
 import type { CANTONS, SHOOT_TYPES } from "@/lib/validation/photographer";
 
 type Canton = (typeof CANTONS)[number];
@@ -40,7 +41,7 @@ export const getActiveCantonTypeCombos = unstable_cache(
 
     const counts = new Map<string, number>();
     for (const row of details ?? []) {
-      if (!activeIds.has(row.profile_id)) continue;
+      if (!activeIds.has(row.profile_id) || !isListedPhotographer(row.profile_id)) continue;
       for (const canton of row.coverage_cantons ?? []) {
         for (const type of row.specialties ?? []) {
           const key = `${canton}/${type}`;

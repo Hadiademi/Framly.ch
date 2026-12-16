@@ -1,5 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { createPublicClient } from "@/lib/supabase/public";
+import { isListedPhotographer } from "@/lib/unlisted-photographers";
 import type { Plan } from "@/lib/billing/plans";
 
 /**
@@ -116,7 +117,7 @@ export function getDirectoryBaseList({
           return profile ? { ...d, profile, rating, effective_tier } : null;
         })
         .filter((x): x is NonNullable<typeof x> => x !== null)
-        .filter((x) => !x.profile.is_suspended);
+        .filter((x) => !x.profile.is_suspended && isListedPhotographer(x.profile_id));
     },
     [
       "photographers-directory",

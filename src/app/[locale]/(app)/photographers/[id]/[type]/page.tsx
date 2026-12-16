@@ -9,6 +9,8 @@ import { cantonLocative } from "@/lib/canton-names";
 import { PhotographerCard } from "@/components/photographer-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { buildAlternates } from "@/lib/seo";
+import { NOINDEX, isLandingIndexable } from "@/lib/seo-indexing";
+import { isListedPhotographer } from "@/lib/unlisted-photographers";
 import { safeJsonLd } from "@/lib/json-ld";
 import { TIER_RANK, type Plan } from "@/lib/billing/plans";
 
@@ -100,7 +102,7 @@ async function getLandingData(canton: Canton, type: ShootType) {
           return profile ? { ...d, profile, rating, effective_tier } : null;
         })
         .filter((x): x is NonNullable<typeof x> => x !== null)
-        .filter((x) => !x.profile.is_suspended);
+        .filter((x) => !x.profile.is_suspended && isListedPhotographer(x.profile_id));
 
       // Paid tiers (standard/premium) placed above free/basic — the
       // subscription placement perk — then the same ranking as the directory
@@ -194,11 +196,11 @@ export async function generateMetadata({
     title: t("landingTitle", { h1 }),
     description: t("landingDescription", { h1 }),
     alternates: buildAlternates(locale, `/photographers/${canton}/${type}`),
-    // Thin-content guard: a combo with zero matching photographers has
-    // nothing unique to say beyond the generic template, so keep it out of
-    // the index (still followable, and still fully rendered with a helpful
-    // empty state + links) until it has real listings.
-    robots: total === 0 ? { index: false, follow: true } : undefined,
+    // Thin-content guard: a combo with no or a single matching photographer
+    // has nothing unique to say beyond the generic template, so keep it out of
+    // the index (still followable, and still fully rendered) until it has
+    // enough listings to compare.
+    robots: isLandingIndexable(total) ? undefined : NOINDEX,
   };
 }
 

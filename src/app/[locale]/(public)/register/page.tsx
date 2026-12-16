@@ -1,9 +1,13 @@
+import type { Metadata } from "next";
 import { getTranslations, getLocale } from "next-intl/server";
 import { redirect } from "@/i18n/navigation";
 import { Link } from "@/i18n/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { AuthShell } from "@/components/auth-shell";
 import RegisterForm from "./register-form";
+import { NOINDEX } from "@/lib/seo-indexing";
+
+export const metadata: Metadata = { robots: NOINDEX };
 
 export default async function RegisterPage() {
   const locale = await getLocale();

@@ -1,5 +1,14 @@
 // Precondition: run `npx supabase db reset` for clean seed state.
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
+import { SEED, login } from "./helpers";
+
+async function robotsMeta(page: Page) {
+  return (
+    await page
+      .locator('meta[name="robots"]')
+      .evaluateAll((els) => els.map((e) => e.getAttribute("content") ?? ""))
+  ).join(" | ");
+}
 
 // Technical SEO guards (no sign-in needed).
 test.describe("seo", () => {
@@ -55,5 +64,75 @@ test.describe("seo", () => {
     const xml = await (await request.get("/sitemap.xml")).text();
     expect(xml).toContain("/de/contact</loc>");
     expect(xml).toContain("/fr/contact</loc>");
+  });
+
+  test("sign-in pages are not indexable and not in the sitemap", async ({ page, request }) => {
+    for (const path of ["/de/login", "/de/register", "/de/forgot-password", "/de/reset-password"]) {
+      await page.goto(path);
+      expect(await robotsMeta(page), path).toContain("noindex");
+    }
+    const xml = await (await request.get("/sitemap.xml")).text();
+    expect(xml).not.toMatch(/\/(login|register)<\/loc>/);
+  });
+
+  // noindex only works if the crawler may fetch the page: a robots.txt block
+  // would hide the tag and the bare URL could still be listed.
+  test("account pages are not indexable and not blocked in robots.txt", async ({ page, request }) => {
+    const robotsTxt = await (await request.get("/robots.txt")).text();
+    expect(robotsTxt).not.toMatch(/Disallow: \/\*\//);
+    expect(robotsTxt).toContain("Disallow: /auth/");
+
+    // A visitor (and Googlebot) never gets past the sign-in page.
+    for (const path of ["/de/home", "/de/shoots/new", "/de/notifications"]) {
+      await page.goto(path);
+      expect(await robotsMeta(page), path).toContain("noindex");
+    }
+    await login(page, SEED.admin.email, SEED.admin.password);
+    for (const path of ["/de/profile", "/de/messages", "/de/notifications", "/de/admin", "/de/admin/users"]) {
+      await page.goto(path);
+      expect(await robotsMeta(page), path).toContain("noindex");
+    }
+  });
+
+  test("a client's shoot is open to visitors but never indexable or in the sitemap", async ({ page, request }) => {
+    await page.goto("/de/shoots");
+    const href = await page
+      .getByTestId("browse-list")
+      .locator('a[href*="/shoots/"]')
+      .first()
+      .getAttribute("href");
+    const response = await page.goto(href!);
+    expect(response?.status()).toBe(200);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    expect(await robotsMeta(page)).toContain("noindex");
+
+    const xml = await (await request.get("/sitemap.xml")).text();
+    expect(xml).not.toMatch(/\/shoots\/[^<]+<\/loc>/);
+  });
+
+  test("canton pages without enough photographers are not indexable", async ({ page, request }) => {
+    const xml = await (await request.get("/sitemap.xml")).text();
+    const listed = [...xml.matchAll(/\/de\/photographers\/([A-Z]{2}\/[a-z]+)<\/loc>/g)].map((m) => m[1]);
+    const all = ["ZH", "BE", "BS", "UR", "JU", "AI"].flatMap((c) =>
+      ["wedding", "portrait", "commercial", "sport"].map((t) => `${c}/${t}`)
+    );
+    // The sitemap and the page's own meta must always agree.
+    for (const combo of all) {
+      await page.goto(`/de/photographers/${combo}`);
+      const noindex = (await robotsMeta(page)).includes("noindex");
+      expect(noindex, combo).toBe(!listed.includes(combo));
+    }
+  });
+
+  test("the pages meant for search stay indexable", async ({ page, request }) => {
+    for (const path of ["/de", "/de/pricing", "/de/contact", "/de/photographers", "/de/shoots"]) {
+      await page.goto(path);
+      expect(await robotsMeta(page), path).not.toContain("noindex");
+    }
+    const xml = await (await request.get("/sitemap.xml")).text();
+    const profile = xml.match(/\/de\/photographers\/[0-9a-f-]{36}(?=<\/loc>)/)?.[0];
+    expect(profile).toBeTruthy();
+    await page.goto(profile!);
+    expect(await robotsMeta(page), profile).not.toContain("noindex");
   });
 });

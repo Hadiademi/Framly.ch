@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { getLocale, getTranslations, getFormatter } from "next-intl/server";
 import { redirect, Link } from "@/i18n/navigation";
 import { getSessionUser } from "@/lib/auth";
@@ -29,6 +30,9 @@ import { scoreProfileCompleteness } from "@/lib/profile-completeness";
 import { effectivePlan, getBidQuotaUsage } from "@/lib/billing/entitlements";
 import type { Plan } from "@/lib/billing/plans";
 import { resolveLinks } from "@/lib/links";
+import { NOINDEX } from "@/lib/seo-indexing";
+
+export const metadata: Metadata = { robots: NOINDEX };
 
 export const dynamic = "force-dynamic";
 
