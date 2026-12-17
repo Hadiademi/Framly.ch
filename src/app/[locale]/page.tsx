@@ -19,7 +19,11 @@ import { PublicBrowseLinks } from "@/components/public-nav";
 import { PhotographerCard } from "@/components/photographer-card";
 import { CoverImage } from "@/components/ui/cover-image";
 import { postShootHref } from "@/lib/post-shoot-href";
-import { getLandingPhotographers } from "@/lib/landing-photographers";
+import {
+  LANDING_CARDS,
+  getLandingPhotographers,
+  pickOfTheDay,
+} from "@/lib/landing-photographers";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
@@ -90,7 +94,8 @@ export default async function Home({
   // Photographers stand in for the shoots only when none is open.
   const landingPhotographers =
     shoots.length === 0 ? await getLandingPhotographers() : [];
-  const heroPhotographer = landingPhotographers[0] ?? null;
+  // The big picture goes round everyone with a photo, one person a day.
+  const heroPhotographer = pickOfTheDay(landingPhotographers, new Date());
 
   const featured = shoots[0] ?? null;
 
@@ -389,7 +394,7 @@ export default async function Home({
             </Link>
           </div>
           <div className="mt-4 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-            {landingPhotographers.map((x, i) => (
+            {landingPhotographers.slice(0, LANDING_CARDS).map((x, i) => (
               // Full-width cards on phones: three are enough there.
               <div key={x.id} className={i >= 3 ? "hidden sm:block" : undefined}>
                 <PhotographerCard
