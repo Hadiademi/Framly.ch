@@ -33,6 +33,13 @@ vi.mock("next-intl/server", async () => {
   };
 });
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+const { sendNewShootNotice } = vi.hoisted(() => ({ sendNewShootNotice: vi.fn() }));
+vi.mock("@/lib/emails/new-shoot-notice", () => ({ sendNewShootNotice }));
+// Run the after() callback right away so the test can observe it.
+const { after } = vi.hoisted(() => ({
+  after: vi.fn((cb: () => unknown) => void cb()),
+}));
+vi.mock("next/server", () => ({ after }));
 vi.mock("@/lib/observability", () => ({ captureError: vi.fn() }));
 
 import { acceptBidAction, cancelShootAction, createShootAction, updateShootAction } from "./shoots";
@@ -191,5 +198,51 @@ describe("automatic title", () => {
     createClient.mockResolvedValue({ from: vi.fn(() => ({ update })) });
     await updateShootAction("s1", { ...openShoot, title: "" });
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ title: "Hochzeit in Zermatt" }));
+  });
+});
+
+describe("new order notice", () => {
+  function setup() {
+    rateLimit.mockResolvedValue(true);
+    getSessionUser.mockResolvedValue({ id: "client-1", email: "anna@example.ch" });
+    getProfile.mockResolvedValue({ role: "client", display_name: "Anna Muster" });
+    const insert = vi.fn(() => ({
+      select: () => ({ single: vi.fn().mockResolvedValue({ data: { id: "s1" }, error: null }) }),
+    }));
+    createClient.mockResolvedValue({ from: vi.fn(() => ({ insert })) });
+  }
+
+  it("schedules the notice after the response with the inserted data", async () => {
+    setup();
+    await expect(createShootAction({ ...openShoot, budgetUnclear: false, budgetMinChf: 800, budgetMaxChf: 1200 })).resolves.toEqual({ ok: true, id: "s1" });
+    expect(after).toHaveBeenCalledTimes(1);
+    expect(sendNewShootNotice).toHaveBeenCalledWith({
+      shootId: "s1",
+      title: "Hochzeit in Zermatt",
+      type: "wedding",
+      discipline: "photo",
+      city: "Zermatt",
+      canton: "VS",
+      shootDate: "2099-08-14",
+      durationHours: 10,
+      budgetMin: 800,
+      budgetMax: 1200,
+      clientName: "Anna Muster",
+      clientEmail: "anna@example.ch",
+    });
+  });
+
+  it("passes null budgets for an open budget", async () => {
+    setup();
+    await createShootAction(openShoot);
+    expect(sendNewShootNotice).toHaveBeenCalledWith(
+      expect.objectContaining({ budgetMin: null, budgetMax: null })
+    );
+  });
+
+  it("does not change the result when the notice throws", async () => {
+    setup();
+    sendNewShootNotice.mockRejectedValue(new Error("boom"));
+    await expect(createShootAction(openShoot)).resolves.toEqual({ ok: true, id: "s1" });
   });
 });

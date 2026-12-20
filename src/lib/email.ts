@@ -119,7 +119,7 @@ export async function notifyEmail(opts: {
   }
 }
 
-async function sendEmail(
+export async function sendEmail(
   to: string,
   subject: string,
   html: string,

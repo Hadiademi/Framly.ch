@@ -2,6 +2,7 @@
 
 import { dbError, isDbRefusal } from "@/lib/action-error";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser, getProfile } from "@/lib/auth";
 import { createShootSchema } from "@/lib/validation/shoot";
@@ -10,6 +11,8 @@ import { rateLimit } from "@/lib/rate-limit";
 import { isAllowedImage } from "@/lib/uploads";
 import { getLocale, getTranslations } from "next-intl/server";
 import { resolveShootTitle } from "@/lib/shoot-title";
+import { sendNewShootNotice } from "@/lib/emails/new-shoot-notice";
+import { captureError } from "@/lib/observability";
 
 type ErrResult = { ok: false; error: string };
 
@@ -89,11 +92,12 @@ export async function createShootAction(
 
   const v = parsed.data;
   const supabase = await createClient();
+  const title = await shootTitle(v);
   const { data, error } = await supabase
     .from("shoots")
     .insert({
       client_id: user.id,
-      title: await shootTitle(v),
+      title,
       type: v.type,
       discipline: v.discipline,
       brief: v.brief,
@@ -112,6 +116,29 @@ export async function createShootAction(
 
   revalidatePath("/[locale]/(app)/my-shoots", "page");
   revalidatePath("/[locale]/(app)/home", "page");
+
+  // Internal heads-up to the team; best-effort, after the response.
+  const budgetOpen = v.budgetUnclear;
+  after(async () => {
+    try {
+      await sendNewShootNotice({
+        shootId: data.id,
+        title,
+        type: v.type,
+        discipline: v.discipline,
+        city: v.locationCity,
+        canton: v.canton,
+        shootDate: v.shootDate,
+        durationHours: v.durationHours,
+        budgetMin: budgetOpen ? null : (v.budgetMinChf ?? null),
+        budgetMax: budgetOpen ? null : (v.budgetMaxChf ?? null),
+        clientName: profile.display_name,
+        clientEmail: user.email ?? "",
+      });
+    } catch (err) {
+      captureError(err, { scope: "email.new_shoot_notice" });
+    }
+  });
 
   return { ok: true, id: data.id };
 }
