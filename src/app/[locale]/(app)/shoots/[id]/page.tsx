@@ -480,6 +480,7 @@ export default async function ShootDetailPage({
         <BidSheet
           shootId={id}
           budgetRange={budgetRange}
+          budgetOpen={shoot.budget_min_chf === null}
           clientName={clientProfile?.display_name ?? null}
           quota={{ used, limit: Number.isFinite(limit) ? limit : null }}
         />
