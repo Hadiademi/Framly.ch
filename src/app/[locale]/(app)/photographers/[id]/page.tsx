@@ -22,6 +22,7 @@ import type { Plan } from "@/lib/billing/plans";
 import { cantonName } from "@/lib/canton-names";
 import { resolveLinks } from "@/lib/links";
 import { ProfileLinkList } from "@/components/profile-links";
+import { postShootHref } from "@/lib/post-shoot-href";
 
 export const dynamic = "force-dynamic";
 
@@ -444,8 +445,8 @@ export default async function PhotographerProfilePage({
                 <SaveButton photographerId={profile.id} initialSaved={isSaved} />
               )}
               {/* "Post a shoot" only makes sense for clients; photographers
-                  viewing a peer shouldn't be bounced to /shoots/new, and anons
-                  get a sign-in CTA instead of a silent login redirect. */}
+                  viewing a peer get nothing. Visitors go straight to the
+                  order form and sign up at its end. */}
               {viewer?.role === "client" ? (
                 <InvitePhotographerButton
                   photographerId={profile.id}
@@ -454,10 +455,11 @@ export default async function PhotographerProfilePage({
                 />
               ) : !viewer ? (
                 <Link
-                  href="/login"
+                  href={postShootHref(null)}
+                  data-testid="profile-post-shoot"
                   className="press bg-ink px-5 py-3 text-center text-sm font-medium text-paper"
                 >
-                  {tMarket("loginToPost")}
+                  {tMarket("postShoot")}
                 </Link>
               ) : null}
               <div className="pt-1">

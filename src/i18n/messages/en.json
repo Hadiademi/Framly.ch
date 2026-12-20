@@ -222,6 +222,7 @@
     "stepType": "Type of shoot",
     "stepWhere": "Where and when",
     "stepDetails": "Details and budget",
+    "stepAccount": "Account",
     "autoTitle": "{type} in {city}",
     "titleOptionalHint": "Can stay empty, we create a title for you.",
     "fieldTitle": "Title",
@@ -246,6 +247,31 @@
     "saveChanges": "Save changes",
     "draftRestored": "Draft restored",
     "discardDraft": "Discard"
+  },
+  "shootAccount": {
+    "intro": "Almost done. We send you a 6-digit code by email. It confirms your address, so the photographers’ offers reach you safely.",
+    "name": "Your name",
+    "sendCode": "Send code",
+    "codeSentTo": "We sent a 6-digit code to <strong>{email}</strong>. It is valid for 1 hour.",
+    "spamHint": "Nothing yet? Check your spam folder too.",
+    "codeLabel": "Code from the email",
+    "verify": "Confirm",
+    "resend": "Send the code again",
+    "resendIn": "Send the code again ({seconds} s)",
+    "resent": "We sent you a new code. Please use the newest one.",
+    "changeEmail": "Change email",
+    "codeFormat": "Please enter the 6-digit code from the email.",
+    "sendLimit": "Too many codes were requested just now. Please try again in a few minutes or write to us at <mail>{email}</mail>. What you entered is kept.",
+    "resendLimit": "Please wait a moment before asking for a new code. The code we already sent you still works.",
+    "verifyLimit": "Too many attempts. Please wait a few minutes, then try again.",
+    "passwordIntro": "Now choose a password. You will use it to sign in later and compare the offers.",
+    "passwordRejected": "That password can’t be used. Please choose another one with at least 8 characters.",
+    "publish": "Publish shoot",
+    "ready": "You are signed in. Your shoot is ready to publish.",
+    "publishing": "Publishing your shoot …",
+    "photographerTitle": "You are signed in as a photographer",
+    "photographerText": "Only clients post shoots. With your photographer account you can browse shoots and send offers.",
+    "photographerLink": "Browse open shoots"
   },
   "shoot": {
     "budgetOpen": "Budget open",
@@ -1035,7 +1061,7 @@
   },
   "marketplace": {
     "loginToBid": "Log in to place a bid",
-    "loginToPost": "Log in to post a shoot",
+    "postShoot": "Post a shoot",
     "browseAll": "Browse all shoots"
   },
   "account": {

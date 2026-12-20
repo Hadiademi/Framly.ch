@@ -123,7 +123,8 @@ test.describe("seo", () => {
     await page.goto("/de/pricing");
     const note = page.getByTestId("pricing-client-note");
     await expect(note).toBeVisible();
-    await expect(note.getByRole("link", { name: "Auftrag erstellen" })).toHaveAttribute("href", /\/register$/);
+    // Visitors go straight to the order form and sign up at its end.
+    await expect(note.getByRole("link", { name: "Auftrag erstellen" })).toHaveAttribute("href", /\/shoots\/new$/);
   });
 
   // Review UI-04: logged-out visitors on the directory, shoot, profile,
@@ -161,7 +162,8 @@ test.describe("seo", () => {
     expect(robotsTxt).not.toMatch(/Disallow: \/\*\//);
     expect(robotsTxt).toContain("Disallow: /auth/");
 
-    // A visitor (and Googlebot) never gets past the sign-in page.
+    // A visitor (and Googlebot) never gets past the sign-in page; the order
+    // form is open to visitors but stays noindex.
     for (const path of ["/de/home", "/de/shoots/new", "/de/notifications"]) {
       await page.goto(path);
       expect(await robotsMeta(page), path).toContain("noindex");

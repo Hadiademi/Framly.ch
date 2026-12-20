@@ -21,8 +21,14 @@ import {
   serializeDraft,
 } from "@/lib/shoot-draft";
 import { cantonOptions } from "@/lib/canton-names";
+import { PhotographerCannotPost } from "@/components/photographer-cannot-post";
+import AccountStep, { type VerifiedAccount } from "./account-step";
+import PasswordStep from "./password-step";
 
-const STEP_COUNT = 3;
+// Type, where and when, details. Visitors (and an account that still owes its
+// first password) get a 4th step, "Konto", after them.
+const FORM_STEP_COUNT = 3;
+const ACCOUNT_STEP = FORM_STEP_COUNT;
 const MAX_REF_IMAGES = 6;
 const DRAFT_SAVE_DELAY = 500;
 
@@ -47,8 +53,22 @@ const STEP_FIELDS: Array<Array<keyof CreateShootInput>> = [
 const inputClass =
   "w-full border border-line bg-surface px-4 py-3 text-base text-ink placeholder:text-mute-2 transition-colors focus:border-ink focus:outline-none";
 
-export default function NewShootForm({ userId }: { userId: string }) {
+/**
+ * Where the visitor stands on the account step: still has to confirm the
+ * email code, turned out to be a photographer, owes the first password, or
+ * may publish.
+ */
+type AccountState = "visitor" | "photographer" | "needsPassword" | "ready";
+
+type NewShootFormProps = {
+  userId: string | null;
+  needsPassword: boolean;
+  googleEnabled: boolean;
+};
+
+export default function NewShootForm({ userId, needsPassword }: NewShootFormProps) {
   const t = useTranslations("createShoot");
+  const tAccount = useTranslations("shootAccount");
   const validationMessage = useValidationMessage();
   const tShoot = useTranslations("shoot");
   const tHelp = useTranslations("clientHelp");
@@ -56,7 +76,24 @@ export default function NewShootForm({ userId }: { userId: string }) {
   const tCommon = useTranslations("common");
   const locale = useLocale();
   const router = useRouter();
+  // The props describe who opened the form. A correct email code signs the
+  // visitor in and Next re-renders the page with new props; the form keeps
+  // going on its own state, so the draft key and the steps stay as they were.
+  const [initialUserId] = useState(userId);
+  const [account, setAccount] = useState<AccountState>(
+    userId === null ? "visitor" : needsPassword ? "needsPassword" : "ready"
+  );
+  const [hasAccountStep, setHasAccountStep] = useState(account !== "ready");
+  const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
+  const [accountOpened, setAccountOpened] = useState(false);
+  const stepCount = hasAccountStep ? FORM_STEP_COUNT + 1 : FORM_STEP_COUNT;
   const [step, setStep] = useState(0);
+  // Without the account step the details step publishes; with it, it leads
+  // on, and the account step publishes once the account may.
+  const canAdvance = step < stepCount - 1;
+  const canPublishHere = hasAccountStep
+    ? step === ACCOUNT_STEP && account === "ready"
+    : step === FORM_STEP_COUNT - 1;
   const [serverError, setServerError] = useState<string | null>(null);
   const [draftRestored, setDraftRestored] = useState(false);
   // Reference images are held in memory and uploaded after the shoot is created
@@ -69,8 +106,10 @@ export default function NewShootForm({ userId }: { userId: string }) {
   const trackForm = useShootFormTracking();
   const focusHeadingOnStep = useRef(false);
   function goToStep(next: number) {
+    const target = Math.max(0, Math.min(stepCount - 1, next));
+    if (target === ACCOUNT_STEP) setAccountOpened(true);
     focusHeadingOnStep.current = true;
-    setStep(Math.max(0, Math.min(STEP_COUNT - 1, next)));
+    setStep(target);
   }
   useEffect(() => {
     if (!focusHeadingOnStep.current) return;
@@ -79,8 +118,11 @@ export default function NewShootForm({ userId }: { userId: string }) {
   }, [step]);
 
   // Count how far people get: once per visit per step (the hook dedupes).
+  // The account step reports its own events.
   useEffect(() => {
-    trackForm(`step_${step + 1}` as "step_1" | "step_2" | "step_3");
+    if (step < FORM_STEP_COUNT) {
+      trackForm(`step_${step + 1}` as "step_1" | "step_2" | "step_3");
+    }
   }, [step, trackForm]);
 
   function addRefFiles(files: FileList | null) {
@@ -130,7 +172,8 @@ export default function NewShootForm({ userId }: { userId: string }) {
   // All form values, reactive — drives the debounced autosave below.
   const watchedValues = useWatch({ control });
 
-  const key = draftKey(userId);
+  // Visitors keep one draft per device under the "anon" key.
+  const key = draftKey(initialUserId ?? "anon");
 
   // Restore a saved draft once on mount.
   useEffect(() => {
@@ -165,7 +208,11 @@ export default function NewShootForm({ userId }: { userId: string }) {
       try {
         const values = getValues();
         if (isMeaningfulDraft(values)) {
-          localStorage.setItem(key, serializeDraft(values, step));
+          // A reload on the account step comes back to the details step.
+          localStorage.setItem(
+            key,
+            serializeDraft(values, Math.min(step, FORM_STEP_COUNT - 1))
+          );
         }
       } catch {
         // Storage unavailable (private mode / quota) — autosave is best-effort.
@@ -198,13 +245,26 @@ export default function NewShootForm({ userId }: { userId: string }) {
     if (first !== -1 && first !== step) goToStep(first);
   }
 
+  // One publish at a time, and none after a success (the page is already on
+  // its way to the new shoot): a double click must never create two shoots.
+  const publishing = useRef(false);
+  const published = useRef(false);
+
   async function onSubmit(values: CreateShootInput) {
     setServerError(null);
     const result = await createShootAction(values);
     if (!result.ok) {
       setServerError(tErr(errorKey(result.error)));
+      if (result.error === "needs_password") {
+        // The account still owes its first password: show that step.
+        setHasAccountStep(true);
+        setAccount("needsPassword");
+        focusHeadingOnStep.current = true;
+        setStep(ACCOUNT_STEP);
+      }
       return;
     }
+    published.current = true;
     track("post_shoot");
     trackForm("published");
     // The shoot exists now — drop the saved draft so the next visit is clean.
@@ -237,17 +297,56 @@ export default function NewShootForm({ userId }: { userId: string }) {
     router.refresh();
   }
 
-  const stepHeadings = [t("stepType"), t("stepWhere"), t("stepDetails")];
+  async function publish() {
+    if (publishing.current || published.current) return;
+    publishing.current = true;
+    try {
+      await handleSubmit(onSubmit, onInvalid)();
+    } catch {
+      // The request itself failed (connection lost); the draft is kept.
+      setServerError(tErr("generic"));
+    } finally {
+      publishing.current = false;
+    }
+  }
+
+  async function onVerified({ role, needsPassword, email }: VerifiedAccount) {
+    setServerError(null);
+    if (role === "photographer") {
+      // Signed in now, but only clients post. The draft stays.
+      setAccount("photographer");
+      return;
+    }
+    setVerifiedEmail(email);
+    if (needsPassword) {
+      setAccount("needsPassword");
+      return;
+    }
+    setAccount("ready");
+    await publish();
+  }
+
+  async function onPasswordSet() {
+    setAccount("ready");
+    await publish();
+  }
+
+  const stepHeadings = [
+    t("stepType"),
+    t("stepWhere"),
+    t("stepDetails"),
+    t("stepAccount"),
+  ];
 
   return (
     <div className="mx-auto max-w-3xl">
       {/* Progress bar + close */}
       <div className="flex items-center gap-6">
         <span className="label tabular shrink-0 text-mute">
-          {String(step + 1).padStart(2, "0")} / {String(STEP_COUNT).padStart(2, "0")}
+          {String(step + 1).padStart(2, "0")} / {String(stepCount).padStart(2, "0")}
         </span>
         <div className="flex flex-1 gap-1.5">
-          {Array.from({ length: STEP_COUNT }).map((_, i) => (
+          {Array.from({ length: stepCount }).map((_, i) => (
             <span
               key={i}
               className={`h-px flex-1 transition-colors ${
@@ -257,7 +356,7 @@ export default function NewShootForm({ userId }: { userId: string }) {
           ))}
         </div>
         <Link
-          href="/home"
+          href={initialUserId ? "/home" : "/"}
           aria-label={t("back")}
           className="press shrink-0 text-mute hover:text-ink"
         >
@@ -296,6 +395,35 @@ export default function NewShootForm({ userId }: { userId: string }) {
         </div>
       )}
 
+      {/* ── Account step (visitors; accounts that owe their first password).
+          Above the shoot <form>, not in it: it has forms of its own. The
+          shoot form below then holds only the error and Back / Publish.
+          Once opened, the visitor's part stays mounted (hidden on the other
+          steps), so going Back to fix a detail keeps the name, the email
+          and the code already sent. ── */}
+      {account === "visitor" && accountOpened && (
+        <div hidden={step !== ACCOUNT_STEP} className="mt-10">
+          <AccountStep onVerified={onVerified} />
+        </div>
+      )}
+      {step === ACCOUNT_STEP && account !== "visitor" && (
+        <div className="mt-10 flex flex-col gap-5">
+          {account === "photographer" && <PhotographerCannotPost headingLevel="h2" />}
+          {account === "needsPassword" && (
+            <PasswordStep
+              email={verifiedEmail}
+              publishing={isSubmitting}
+              onPasswordSet={onPasswordSet}
+            />
+          )}
+          {account === "ready" && (
+            <p role="status" className="text-[15px] leading-relaxed text-mute">
+              {isSubmitting ? tAccount("publishing") : tAccount("ready")}
+            </p>
+          )}
+        </div>
+      )}
+
       {/* <form> is not in the rule's interactive-elements list, but the onKeyDown
           below only customizes the Enter key's already-native form behaviour
           (advance instead of submit) and doesn't add or remove any keyboard
@@ -303,14 +431,11 @@ export default function NewShootForm({ userId }: { userId: string }) {
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
       <form
         onSubmit={(e) => {
-          // Only the last step may submit. Anything else (a click whose
+          // Only a publishing step may submit. Anything else (a click whose
           // default action lands after the step flipped, a stray Enter) is
           // swallowed, so advancing can never publish or validate early.
-          if (step < STEP_COUNT - 1) {
-            e.preventDefault();
-            return;
-          }
-          return handleSubmit(onSubmit, onInvalid)(e);
+          e.preventDefault();
+          if (canPublishHere) void publish();
         }}
         onKeyDown={(e) => {
           // Enter in a field advances the step (matching the last step's
@@ -320,7 +445,7 @@ export default function NewShootForm({ userId }: { userId: string }) {
           if (
             e.key === "Enter" &&
             !e.shiftKey &&
-            step < STEP_COUNT - 1 &&
+            canAdvance &&
             tag !== "TEXTAREA" &&
             tag !== "BUTTON"
           ) {
@@ -329,7 +454,7 @@ export default function NewShootForm({ userId }: { userId: string }) {
           }
         }}
         noValidate
-        className="mt-10 flex flex-col gap-5"
+        className={`${step === ACCOUNT_STEP ? "mt-5" : "mt-10"} flex flex-col gap-5`}
       >
         {/* ── Step 0: Type of shoot — editorial option rows ── */}
         {step === 0 && (
@@ -556,7 +681,7 @@ export default function NewShootForm({ userId }: { userId: string }) {
             {t("back")}
           </button>
 
-          {step < STEP_COUNT - 1 ? (
+          {canAdvance ? (
             <button
               key="next"
               type="button"
@@ -575,7 +700,7 @@ export default function NewShootForm({ userId }: { userId: string }) {
                 <path d="M5 12h14M13 6l6 6-6 6" />
               </svg>
             </button>
-          ) : (
+          ) : canPublishHere ? (
             <button
               key="submit"
               type="submit"
@@ -595,7 +720,7 @@ export default function NewShootForm({ userId }: { userId: string }) {
                 </svg>
               )}
             </button>
-          )}
+          ) : null}
         </div>
       </form>
     </div>

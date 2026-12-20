@@ -222,6 +222,7 @@
     "stepType": "Art des Shootings",
     "stepWhere": "Wo und wann",
     "stepDetails": "Details und Budget",
+    "stepAccount": "Konto",
     "autoTitle": "{type} in {city}",
     "titleOptionalHint": "Kann leer bleiben, wir erstellen einen Titel für dich.",
     "fieldTitle": "Titel",
@@ -246,6 +247,31 @@
     "saveChanges": "Änderungen speichern",
     "draftRestored": "Entwurf wiederhergestellt",
     "discardDraft": "Entwurf verwerfen"
+  },
+  "shootAccount": {
+    "intro": "Fast geschafft. Wir senden dir einen 6-stelligen Code per E-Mail. Damit bestätigst du deine Adresse, und die Angebote der Fotograf:innen kommen sicher bei dir an.",
+    "name": "Dein Name",
+    "sendCode": "Code senden",
+    "codeSentTo": "Wir haben einen 6-stelligen Code an <strong>{email}</strong> gesendet. Er gilt 1 Stunde.",
+    "spamHint": "Nichts erhalten? Schau auch im Spam-Ordner nach.",
+    "codeLabel": "Code aus der E-Mail",
+    "verify": "Bestätigen",
+    "resend": "Code erneut senden",
+    "resendIn": "Code erneut senden ({seconds} s)",
+    "resent": "Wir haben dir einen neuen Code gesendet. Bitte verwende den neuesten.",
+    "changeEmail": "E-Mail ändern",
+    "codeFormat": "Bitte gib den 6-stelligen Code aus der E-Mail ein.",
+    "sendLimit": "Gerade wurden zu viele Codes angefordert. Bitte versuche es in ein paar Minuten erneut oder schreib uns an <mail>{email}</mail>. Deine Angaben bleiben gespeichert.",
+    "resendLimit": "Bitte warte noch einen Moment, bevor du einen neuen Code anforderst. Der Code, den wir dir geschickt haben, gilt weiterhin.",
+    "verifyLimit": "Zu viele Versuche. Bitte warte ein paar Minuten und versuche es dann erneut.",
+    "passwordIntro": "Lege jetzt noch ein Passwort fest. Damit meldest du dich später an, um die Angebote zu vergleichen.",
+    "passwordRejected": "Dieses Passwort geht leider nicht. Bitte wähle ein anderes mit mindestens 8 Zeichen.",
+    "publish": "Auftrag veröffentlichen",
+    "ready": "Du bist angemeldet. Dein Auftrag ist bereit zum Veröffentlichen.",
+    "publishing": "Dein Auftrag wird veröffentlicht …",
+    "photographerTitle": "Du bist als Fotograf:in angemeldet",
+    "photographerText": "Aufträge erstellen nur Kund:innen. Mit deinem Fotografen-Konto kannst du Aufträge ansehen und Angebote senden.",
+    "photographerLink": "Offene Aufträge ansehen"
   },
   "shoot": {
     "budgetOpen": "Budget offen",
@@ -1035,7 +1061,7 @@
   },
   "marketplace": {
     "loginToBid": "Anmelden, um ein Angebot abzugeben",
-    "loginToPost": "Anmelden, um einen Auftrag zu posten",
+    "postShoot": "Auftrag erstellen",
     "browseAll": "Alle Aufträge ansehen"
   },
   "account": {

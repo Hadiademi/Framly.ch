@@ -222,6 +222,7 @@
     "stepType": "Type de séance",
     "stepWhere": "Où et quand",
     "stepDetails": "Détails et budget",
+    "stepAccount": "Compte",
     "autoTitle": "{type} à {city}",
     "titleOptionalHint": "Peut rester vide, nous créons un titre pour vous.",
     "fieldTitle": "Titre",
@@ -246,6 +247,31 @@
     "saveChanges": "Enregistrer les modifications",
     "draftRestored": "Brouillon restauré",
     "discardDraft": "Supprimer le brouillon"
+  },
+  "shootAccount": {
+    "intro": "Presque fini. Nous t’envoyons un code à 6 chiffres par e-mail. Il confirme ton adresse, pour que les offres des photographes te parviennent sûrement.",
+    "name": "Ton nom",
+    "sendCode": "Envoyer le code",
+    "codeSentTo": "Nous avons envoyé un code à 6 chiffres à <strong>{email}</strong>. Il est valable 1 heure.",
+    "spamHint": "Rien reçu ? Regarde aussi dans tes spams.",
+    "codeLabel": "Code reçu par e-mail",
+    "verify": "Confirmer",
+    "resend": "Renvoyer le code",
+    "resendIn": "Renvoyer le code ({seconds} s)",
+    "resent": "Nous t’avons envoyé un nouveau code. Utilise le plus récent.",
+    "changeEmail": "Modifier l’e-mail",
+    "codeFormat": "Saisis le code à 6 chiffres reçu par e-mail.",
+    "sendLimit": "Trop de codes ont été demandés. Réessaie dans quelques minutes ou écris-nous à <mail>{email}</mail>. Tes informations restent enregistrées.",
+    "resendLimit": "Attends encore un instant avant de demander un nouveau code. Le code que nous t’avons envoyé reste valable.",
+    "verifyLimit": "Trop de tentatives. Attends quelques minutes, puis réessaie.",
+    "passwordIntro": "Choisis encore un mot de passe. Il te servira à te connecter plus tard pour comparer les offres.",
+    "passwordRejected": "Ce mot de passe ne convient pas. Choisis-en un autre d’au moins 8 caractères.",
+    "publish": "Publier la mission",
+    "ready": "Tu es connecté·e. Ta mission est prête à être publiée.",
+    "publishing": "Publication de ta mission …",
+    "photographerTitle": "Tu es connecté·e en tant que photographe",
+    "photographerText": "Seul·es les client·es créent des missions. Avec ton compte photographe, tu peux consulter les missions et envoyer des offres.",
+    "photographerLink": "Voir les missions ouvertes"
   },
   "shoot": {
     "budgetOpen": "Budget ouvert",
@@ -1035,7 +1061,7 @@
   },
   "marketplace": {
     "loginToBid": "Connecte-toi pour faire une offre",
-    "loginToPost": "Connecte-toi pour publier une demande",
+    "postShoot": "Créer une mission",
     "browseAll": "Voir toutes les demandes"
   },
   "account": {

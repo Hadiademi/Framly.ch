@@ -16,34 +16,14 @@ export default async function AppLayout({
   const profile = await getProfile();
 
   // Anonymous visitors may browse the public marketplace pages in this group
-  // (open shoots, shoot detail, photographer directory). Private pages
-  // (home, my-shoots, my-bids, profile, onboarding, messages, admin, shoots/new)
-  // are gated by middleware, so an anon request never reaches them here.
-  if (!profile) {
-    return (
-      <FeedbackProvider hasTabBar={false}>
-        <div className="min-h-screen bg-paper">
-          <SkipToContent />
-          <PublicNav />
-          <div
-            id="main"
-            className="mx-auto max-w-7xl px-5 py-10 pb-24 sm:px-8 lg:pb-10"
-          >
-            {children}
-          </div>
-          {/* Search traffic lands on these pages (directory, profiles, canton
-              pages, pricing), so Impressum / Datenschutz / AGB must be
-              reachable here too. No mobile tab bar for visitors, so no
-              extra bottom padding. */}
-          <SiteFooter />
-        </div>
-      </FeedbackProvider>
-    );
-  }
+  // (open shoots, shoot detail, photographer directory) and fill in the order
+  // form (shoots/new). Private pages (home, my-shoots, my-bids, profile,
+  // onboarding, messages, admin) are gated by middleware, so an anon request
+  // never reaches them here.
 
   // Resolve avatar (stored path or external URL) to a public URL for the nav.
   let avatarUrl: string | null = null;
-  if (profile.avatar_url) {
+  if (profile?.avatar_url) {
     const raw = profile.avatar_url;
     if (raw.startsWith("http://") || raw.startsWith("https://")) {
       avatarUrl = raw;
@@ -55,25 +35,33 @@ export default async function AppLayout({
   }
 
   let suspendedBanner: string | null = null;
-  if (profile.is_suspended) {
+  if (profile?.is_suspended) {
     const t = await getTranslations("account");
     suspendedBanner = profile.suspension_reason
       ? `${t("suspendedBanner")} ${profile.suspension_reason}`
       : t("suspendedBanner");
   }
 
+  // One tree shape for visitors and signed-in users: only the slots differ,
+  // never the position of {children}. Signing in from the order form (email
+  // code) re-renders this layout through the server action; a different
+  // shape would remount the page and wipe the form the visitor filled in.
   return (
-    <FeedbackProvider>
-      <FlashToast />
+    <FeedbackProvider hasTabBar={!!profile}>
+      {profile ? <FlashToast /> : null}
       <div className="min-h-screen bg-paper">
         <SkipToContent />
-        <AppNav
-          role={profile.role as "client" | "photographer"}
-          displayName={profile.display_name ?? ""}
-          userId={profile.id}
-          avatarUrl={avatarUrl}
-          isAdmin={profile.is_admin}
-        />
+        {profile ? (
+          <AppNav
+            role={profile.role as "client" | "photographer"}
+            displayName={profile.display_name ?? ""}
+            userId={profile.id}
+            avatarUrl={avatarUrl}
+            isAdmin={profile.is_admin}
+          />
+        ) : (
+          <PublicNav />
+        )}
         {suspendedBanner ? (
           <div
             role="alert"
@@ -88,10 +76,18 @@ export default async function AppLayout({
         >
           {children}
         </div>
-        {/* pb clears the fixed mobile tab bar so the legal links stay tappable. */}
-        <div className="pb-20 lg:pb-0">
+        {profile ? (
+          // pb clears the fixed mobile tab bar so the legal links stay tappable.
+          <div className="pb-20 lg:pb-0">
+            <SiteFooter />
+          </div>
+        ) : (
+          // Search traffic lands on these pages (directory, profiles, canton
+          // pages, pricing), so Impressum / Datenschutz / AGB must be
+          // reachable here too. No mobile tab bar for visitors, so no extra
+          // bottom padding.
           <SiteFooter />
-        </div>
+        )}
       </div>
     </FeedbackProvider>
   );
