@@ -12,19 +12,20 @@ export const LANDING_CARDS = 6;
 
 /**
  * Pure selection for the landing page: directory default ranking, only
- * photographers with a real picture (cover_path, else their first portfolio
- * image). Does not mutate `entries`.
+ * photographers with at least one portfolio photo, shown with their first one
+ * (the same photo their profile opens with; they choose it by reordering).
+ * The cover is ignored on purpose: covers are often wide banners or logos
+ * that crop badly in the landing frames. Does not mutate `entries`.
  */
 export function selectLandingPhotographers(
   entries: readonly DirectoryEntry[],
   firstPortfolioBy: ReadonlyMap<string, string>
-): { entry: DirectoryEntry; coverPath: string }[] {
-  const out: { entry: DirectoryEntry; coverPath: string }[] = [];
+): { entry: DirectoryEntry; photoPath: string }[] {
+  const out: { entry: DirectoryEntry; photoPath: string }[] = [];
   for (const entry of [...entries].sort(compareByDefaultRank)) {
-    const coverPath =
-      entry.cover_path ?? firstPortfolioBy.get(entry.profile_id) ?? null;
-    if (!coverPath) continue;
-    out.push({ entry, coverPath });
+    const photoPath = firstPortfolioBy.get(entry.profile_id);
+    if (!photoPath) continue;
+    out.push({ entry, photoPath });
   }
   return out;
 }
@@ -46,7 +47,7 @@ export function pickOfTheDay<T extends { id: string }>(
 }
 
 /**
- * The listed photographers with a picture, best ranked first, for the landing
+ * The listed photographers with a portfolio photo, best ranked first, for the landing
  * page when no shoot is open. Cached at the data layer under the directory tag, so the
  * existing directory invalidation reaches it too.
  */
@@ -77,13 +78,13 @@ export const getLandingPhotographers = unstable_cache(
       return supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl;
     }
 
-    return selectLandingPhotographers(list, firstPortfolioBy).map(({ entry: x, coverPath }) => ({
+    return selectLandingPhotographers(list, firstPortfolioBy).map(({ entry: x, photoPath }) => ({
       id: x.profile_id,
       name: x.profile.display_name,
       city: x.profile.city as string | null,
       canton: x.profile.canton as string | null,
       avatarUrl: publicUrl("avatars", x.profile.avatar_url),
-      coverUrl: publicUrl("portfolio", coverPath),
+      coverUrl: publicUrl("portfolio", photoPath),
       verified: x.verification_status === "verified",
       isTopPartner: x.effective_tier === "premium",
       disciplines: x.disciplines ?? [],

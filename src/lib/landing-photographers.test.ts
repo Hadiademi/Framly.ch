@@ -34,44 +34,35 @@ function entry(
 }
 
 describe("selectLandingPhotographers", () => {
+  const photos = (...ids: string[]) =>
+    new Map(ids.map((id) => [id, `${id}-first.jpg`] as [string, string]));
+
   it("keeps the directory's default ranking", () => {
     const list = [
-      entry("a", { cover: "a.jpg" }),
-      entry("b", { cover: "b.jpg", tier: "premium" }),
-      entry("c", { cover: "c.jpg", avg: 4.5 }),
+      entry("a"),
+      entry("b", { tier: "premium" }),
+      entry("c", { avg: 4.5 }),
     ];
-    const out = selectLandingPhotographers(list, new Map());
+    const out = selectLandingPhotographers(list, photos("a", "b", "c"));
     expect(out.map((x) => x.entry.profile_id)).toEqual(["b", "c", "a"]);
   });
 
-  it("skips photographers without any picture", () => {
-    const list = [entry("a"), entry("b", { cover: "b.jpg" }), entry("c")];
-    const out = selectLandingPhotographers(
-      list,
-      new Map([["c", "c-first.jpg"]])
-    );
-    expect(out.map((x) => x.entry.profile_id)).toEqual(["b", "c"]);
+  it("uses the first portfolio photo, not the cover", () => {
+    const list = [entry("a", { cover: "banner.jpg" }), entry("b")];
+    const out = selectLandingPhotographers(list, photos("a", "b"));
+    expect(out.map((x) => x.photoPath)).toEqual(["a-first.jpg", "b-first.jpg"]);
   });
 
-  it("prefers cover_path over the first portfolio image", () => {
-    const list = [entry("a", { cover: "cover.jpg" }), entry("b")];
-    const out = selectLandingPhotographers(
-      list,
-      new Map([
-        ["a", "portfolio-a.jpg"],
-        ["b", "portfolio-b.jpg"],
-      ])
-    );
-    expect(out.map((x) => x.coverPath)).toEqual(["cover.jpg", "portfolio-b.jpg"]);
+  it("skips photographers without portfolio photos, even with a cover", () => {
+    const list = [entry("a", { cover: "banner.jpg" }), entry("b"), entry("c")];
+    const out = selectLandingPhotographers(list, photos("c"));
+    expect(out.map((x) => x.entry.profile_id)).toEqual(["c"]);
   });
 
   it("does not mutate the input array", () => {
-    const list = [
-      entry("a", { cover: "a.jpg" }),
-      entry("b", { cover: "b.jpg", tier: "premium" }),
-    ];
+    const list = [entry("a"), entry("b", { tier: "premium" })];
     const copy = [...list];
-    selectLandingPhotographers(list, new Map());
+    selectLandingPhotographers(list, photos("a", "b"));
     expect(list).toEqual(copy);
     expect(list.map((x) => x.profile_id)).toEqual(["a", "b"]);
   });
