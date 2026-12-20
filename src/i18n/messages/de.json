@@ -1004,7 +1004,22 @@
     "roleLabel": {
       "photographer": "Fotograf:in",
       "client": "Auftraggeber:in"
-    }
+    },
+    "formFunnelTitle": "Auftragsformular",
+    "formFunnelDays7": "Letzte 7 Tage",
+    "formFunnelDays30": "Letzte 30 Tage",
+    "formFunnelEvent": "Schritt",
+    "formFunnelVisitors": "Besucher",
+    "formFunnelClients": "Kunden",
+    "formFunnelPercent": "% vom Vorschritt",
+    "formEvent_step_1": "Schritt 1 gesehen",
+    "formEvent_step_2": "Schritt 2 gesehen",
+    "formEvent_step_3": "Schritt 3 gesehen",
+    "formEvent_account": "Konto-Schritt gesehen",
+    "formEvent_code_sent": "Code gesendet",
+    "formEvent_code_ok": "Code bestätigt",
+    "formEvent_password": "Passwort gesetzt",
+    "formEvent_published": "Auftrag veröffentlicht"
   },
   "pagination": {
     "label": "Seitennavigation",

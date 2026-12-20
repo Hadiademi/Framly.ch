@@ -9,6 +9,7 @@ import { useRouter, Link } from "@/i18n/navigation";
 import { createShootSchema, type CreateShootInput } from "@/lib/validation/shoot";
 import { SHOOT_TYPES, DISCIPLINES } from "@/lib/validation/photographer";
 import { createShootAction, addShootImage } from "@/lib/actions/shoots";
+import { useShootFormTracking } from "@/lib/use-shoot-form-tracking";
 import { errorKey } from "@/lib/error-messages";
 import { track } from "@/lib/track";
 import { downscaleImage } from "@/lib/image-downscale";
@@ -64,6 +65,7 @@ export default function NewShootForm({ userId }: { userId: string }) {
   // buttons that triggered them are replaced, so focus would otherwise drop
   // to <body>.
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const trackForm = useShootFormTracking();
   const focusHeadingOnStep = useRef(false);
   function goToStep(next: number) {
     focusHeadingOnStep.current = true;
@@ -74,6 +76,11 @@ export default function NewShootForm({ userId }: { userId: string }) {
     focusHeadingOnStep.current = false;
     headingRef.current?.focus();
   }, [step]);
+
+  // Count how far people get: once per visit per step (the hook dedupes).
+  useEffect(() => {
+    trackForm(`step_${step + 1}` as "step_1" | "step_2" | "step_3");
+  }, [step, trackForm]);
 
   function addRefFiles(files: FileList | null) {
     if (!files) return;
@@ -196,6 +203,7 @@ export default function NewShootForm({ userId }: { userId: string }) {
       return;
     }
     track("post_shoot");
+    trackForm("published");
     // The shoot exists now — drop the saved draft so the next visit is clean.
     try {
       localStorage.removeItem(key);

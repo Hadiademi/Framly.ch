@@ -765,6 +765,33 @@ export type Database = {
           },
         ]
       }
+      shoot_form_events: {
+        Row: {
+          created_at: string
+          event: string
+          id: number
+          locale: string
+          signed_in: boolean
+          visit_id: string
+        }
+        Insert: {
+          created_at?: string
+          event: string
+          id?: never
+          locale: string
+          signed_in: boolean
+          visit_id: string
+        }
+        Update: {
+          created_at?: string
+          event?: string
+          id?: never
+          locale?: string
+          signed_in?: boolean
+          visit_id?: string
+        }
+        Relationships: []
+      }
       shoot_images: {
         Row: {
           created_at: string

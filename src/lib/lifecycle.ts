@@ -386,6 +386,18 @@ async function scanExpiredShoots(admin: AdminClient): Promise<number> {
   return data ?? 0;
 }
 
+/** Order-form tracking rows older than 180 days are deleted. */
+export async function purgeShootFormEvents(admin: AdminClient): Promise<number> {
+  const cutoff = new Date(Date.now() - 180 * 86_400_000).toISOString();
+  const { data, error } = await admin
+    .from("shoot_form_events")
+    .delete()
+    .lt("created_at", cutoff)
+    .select("id");
+  if (error) throw error;
+  return data?.length ?? 0;
+}
+
 /**
  * Run all lifecycle scans and enqueue outbox rows (or, for expired shoots,
  * in-app notifications) for newly-eligible subjects. No-op without a configured service role (same graceful
@@ -398,6 +410,7 @@ export async function runLifecycleScans(): Promise<{
   reviewRequest: number;
   shootMatchDigest: number;
   expiredShoots: number;
+  formEventsPurged: number;
 }> {
   const results = {
     onboardingReminder: 0,
@@ -405,6 +418,7 @@ export async function runLifecycleScans(): Promise<{
     reviewRequest: 0,
     shootMatchDigest: 0,
     expiredShoots: 0,
+    formEventsPurged: 0,
   };
   const admin = createAdminClient();
   if (!admin) return results;
@@ -437,6 +451,12 @@ export async function runLifecycleScans(): Promise<{
     results.expiredShoots = await scanExpiredShoots(admin);
   } catch (err) {
     captureError(err, { scope: "lifecycle.expired_shoots" });
+  }
+
+  try {
+    results.formEventsPurged = await purgeShootFormEvents(admin);
+  } catch (err) {
+    captureError(err, { scope: "lifecycle.form_events_purge" });
   }
 
   return results;

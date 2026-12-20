@@ -1004,7 +1004,22 @@
     "roleLabel": {
       "photographer": "Photographe",
       "client": "Client·e"
-    }
+    },
+    "formFunnelTitle": "Formulaire de commande",
+    "formFunnelDays7": "7 derniers jours",
+    "formFunnelDays30": "30 derniers jours",
+    "formFunnelEvent": "Étape",
+    "formFunnelVisitors": "Visiteurs",
+    "formFunnelClients": "Clients",
+    "formFunnelPercent": "% de l'étape précédente",
+    "formEvent_step_1": "Étape 1 vue",
+    "formEvent_step_2": "Étape 2 vue",
+    "formEvent_step_3": "Étape 3 vue",
+    "formEvent_account": "Étape compte vue",
+    "formEvent_code_sent": "Code envoyé",
+    "formEvent_code_ok": "Code confirmé",
+    "formEvent_password": "Mot de passe défini",
+    "formEvent_published": "Commande publiée"
   },
   "pagination": {
     "label": "Pagination",
