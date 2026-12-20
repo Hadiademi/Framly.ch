@@ -222,6 +222,8 @@
     "stepType": "Type of shoot",
     "stepWhere": "Where and when",
     "stepDetails": "Details and budget",
+    "autoTitle": "{type} in {city}",
+    "titleOptionalHint": "Can stay empty, we create a title for you.",
     "fieldTitle": "Title",
     "fieldBrief": "Brief",
     "briefPlaceholder": "Describe the flow, style and expectations.",

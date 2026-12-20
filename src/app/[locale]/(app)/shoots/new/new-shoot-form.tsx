@@ -447,6 +447,7 @@ export default function NewShootForm({ userId }: { userId: string }) {
           <div className="flex flex-col gap-5">
             <div className="flex flex-col gap-1.5">
               <label htmlFor="shoot-title" className="label text-mute">{t("fieldTitle")}</label>
+        <p className="text-[13px] text-mute">{t("titleOptionalHint")}</p>
               <input id="shoot-title" data-testid="shoot-title" type="text" {...register("title")} className={inputClass} />
               {errors.title && <p className="text-[13px] text-accent break-words">{validationMessage(errors.title)}</p>}
             </div>

@@ -8,6 +8,8 @@ import { createShootSchema } from "@/lib/validation/shoot";
 import { notifyEmail, type EmailKind } from "@/lib/email";
 import { rateLimit } from "@/lib/rate-limit";
 import { isAllowedImage } from "@/lib/uploads";
+import { getLocale, getTranslations } from "next-intl/server";
+import { resolveShootTitle } from "@/lib/shoot-title";
 
 type ErrResult = { ok: false; error: string };
 
@@ -38,6 +40,20 @@ async function emailBidOutcome(
 }
 
 const MAX_SHOOT_IMAGES = 6;
+
+/** Title as typed, or "<type> in <city>" in the poster's language. */
+async function shootTitle(v: { title?: string; type: string; locationCity: string }) {
+  if (v.title?.trim()) return resolveShootTitle(v.title, "");
+  const locale = await getLocale();
+  const t = await getTranslations({ locale });
+  return resolveShootTitle(
+    v.title,
+    t("createShoot.autoTitle", {
+      type: t(`shoot.types.${v.type}`),
+      city: v.locationCity.trim(),
+    })
+  );
+}
 
 function imageExt(file: File): string {
   const rawExt = file.name.includes(".")
@@ -77,7 +93,7 @@ export async function createShootAction(
     .from("shoots")
     .insert({
       client_id: user.id,
-      title: v.title,
+      title: await shootTitle(v),
       type: v.type,
       discipline: v.discipline,
       brief: v.brief,
@@ -120,7 +136,7 @@ export async function updateShootAction(
   const { data, error } = await supabase
     .from("shoots")
     .update({
-      title: v.title,
+      title: await shootTitle(v),
       type: v.type,
       discipline: v.discipline,
       brief: v.brief,

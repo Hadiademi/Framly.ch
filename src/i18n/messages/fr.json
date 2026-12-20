@@ -222,6 +222,8 @@
     "stepType": "Type de séance",
     "stepWhere": "Où et quand",
     "stepDetails": "Détails et budget",
+    "autoTitle": "{type} à {city}",
+    "titleOptionalHint": "Peut rester vide, nous créons un titre pour vous.",
     "fieldTitle": "Titre",
     "fieldBrief": "Briefing",
     "briefPlaceholder": "Décris le déroulé, le style et les attentes.",

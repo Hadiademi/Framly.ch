@@ -222,6 +222,8 @@
     "stepType": "Art des Shootings",
     "stepWhere": "Wo und wann",
     "stepDetails": "Details und Budget",
+    "autoTitle": "{type} in {city}",
+    "titleOptionalHint": "Kann leer bleiben, wir erstellen einen Titel für dich.",
     "fieldTitle": "Titel",
     "fieldBrief": "Briefing",
     "briefPlaceholder": "Beschreibe Ablauf, Stil und Erwartungen.",

@@ -14,6 +14,24 @@ vi.mock("@/lib/auth", () => ({ getSessionUser, getProfile }));
 vi.mock("@/lib/supabase/server", () => ({ createClient }));
 vi.mock("@/lib/email", () => ({ notifyEmail }));
 vi.mock("@/lib/rate-limit", () => ({ rateLimit }));
+const { getLocale } = vi.hoisted(() => ({ getLocale: vi.fn() }));
+vi.mock("next-intl/server", async () => {
+  const messages = {
+    de: (await import("../../i18n/messages/de.json")).default,
+    fr: (await import("../../i18n/messages/fr.json")).default,
+    en: (await import("../../i18n/messages/en.json")).default,
+  } as Record<string, unknown>;
+  return {
+    getLocale,
+    getTranslations: async ({ locale }: { locale: string }) =>
+      (key: string, vars: Record<string, string> = {}) => {
+        const raw = key
+          .split(".")
+          .reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], messages[locale]) as string;
+        return raw.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
+      },
+  };
+});
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/observability", () => ({ captureError: vi.fn() }));
 
@@ -28,6 +46,7 @@ function fakeUpdate(result: { data: unknown; error: unknown }) {
 beforeEach(() => {
   vi.clearAllMocks();
   getSessionUser.mockResolvedValue({ id: "client-1" });
+  getLocale.mockResolvedValue("de");
 });
 
 describe("cancelShootAction", () => {
@@ -134,5 +153,43 @@ describe("open budget", () => {
     expect(update).toHaveBeenCalledWith(
       expect.objectContaining({ budget_min_chf: null, budget_max_chf: null })
     );
+  });
+});
+
+describe("automatic title", () => {
+  function fakeInsert() {
+    rateLimit.mockResolvedValue(true);
+    getProfile.mockResolvedValue({ role: "client" });
+    const insert = vi.fn(() => ({
+      select: () => ({ single: vi.fn().mockResolvedValue({ data: { id: "s1" }, error: null }) }),
+    }));
+    createClient.mockResolvedValue({ from: vi.fn(() => ({ insert })) });
+    return insert;
+  }
+
+  it.each([
+    ["de", "Hochzeit in Zermatt"],
+    ["fr", "Mariage à Zermatt"],
+    ["en", "Wedding in Zermatt"],
+  ])("createShootAction builds the title in %s", async (locale, expected) => {
+    getLocale.mockResolvedValue(locale);
+    const insert = fakeInsert();
+    await createShootAction({ ...openShoot, title: "", locationCity: " Zermatt " });
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ title: expected }));
+  });
+
+  it("createShootAction keeps a typed title", async () => {
+    const insert = fakeInsert();
+    await createShootAction({ ...openShoot, title: " Mein Shoot " });
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ title: "Mein Shoot" }));
+  });
+
+  it("updateShootAction builds the title when emptied", async () => {
+    const update = vi.fn();
+    const chain = { eq: vi.fn(() => chain), select: vi.fn().mockResolvedValue({ data: [{ id: "s1" }], error: null }) };
+    update.mockReturnValue(chain);
+    createClient.mockResolvedValue({ from: vi.fn(() => ({ update })) });
+    await updateShootAction("s1", { ...openShoot, title: "" });
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ title: "Hochzeit in Zermatt" }));
   });
 });

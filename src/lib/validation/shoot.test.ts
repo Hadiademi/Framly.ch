@@ -27,6 +27,19 @@ describe("createShootSchema", () => {
     expect(r.success).toBe(false);
   });
 
+  it("accepts an empty and a missing title", () => {
+    expect(createShootSchema.safeParse({ ...valid, title: "" }).success).toBe(true);
+    expect(createShootSchema.safeParse({ ...valid, title: "   " }).success).toBe(true);
+    const { title: _t, ...rest } = valid;
+    void _t;
+    expect(createShootSchema.safeParse(rest).success).toBe(true);
+  });
+
+  it("trims a given title", () => {
+    const r = createShootSchema.safeParse({ ...valid, title: "  Mein Shoot " });
+    expect(r.success && r.data.title).toBe("Mein Shoot");
+  });
+
   it("rejects brief shorter than 10 chars", () => {
     const r = createShootSchema.safeParse({ ...valid, brief: "Too short" });
     expect(r.success).toBe(false);

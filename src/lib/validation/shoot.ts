@@ -8,9 +8,15 @@ const optionalBudget = z.preprocess(
   z.coerce.number().int().positive().max(1000000).optional()
 );
 
+// A blank title is allowed: the server then builds one from type and city.
+const optionalTitle = z.preprocess(
+  (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+  z.string().trim().min(3).max(120).optional()
+);
+
 export const createShootSchema = z
   .object({
-    title: z.string().min(3).max(120),
+    title: optionalTitle,
     type: z.enum(SHOOT_TYPES),
     discipline: z.enum(DISCIPLINES),
     brief: z.string().min(10).max(4000),

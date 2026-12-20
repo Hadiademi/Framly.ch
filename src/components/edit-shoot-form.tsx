@@ -100,6 +100,7 @@ export function EditShootForm({
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor="e-title" className="label text-mute">{t("fieldTitle")}</label>
+        <p className="text-[13px] text-mute">{t("titleOptionalHint")}</p>
         <input id="e-title" {...register("title")} className={inputClass} />
         {errors.title && <p className="text-[13px] text-accent break-words">{validationMessage(errors.title)}</p>}
       </div>
