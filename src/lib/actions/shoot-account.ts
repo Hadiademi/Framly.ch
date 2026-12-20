@@ -31,14 +31,23 @@ import {
 //    the initial password is set through the user's own session.
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>;
-type AccountState = { user_id: string; confirmed: boolean } | null;
+type AccountState = {
+  user_id: string;
+  confirmed: boolean;
+  needs_password: boolean;
+} | null;
 
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
 const QUARTER_HOUR = 900_000;
 
+/**
+ * Never shown to anyone. The fixed suffix covers every character class, so
+ * the password passes any Supabase password policy (production settings may
+ * be stricter than local) whatever the random part happens to contain.
+ */
 function randomPassword(): string {
-  return randomBytes(32).toString("base64url"); // 43 chars, never shown
+  return `${randomBytes(32).toString("base64url")}aA1!`; // 47 chars
 }
 
 async function accountState(admin: Admin, email: string): Promise<AccountState> {
@@ -76,6 +85,11 @@ async function secureNewAccount(
     if (!state) throw error;
   }
   if (state.confirmed) return;
+  // Already ours (a resend): replacing the password again would delete the
+  // code that is already in the visitor's inbox and reset GoTrue's per-user
+  // send interval. Skipping it keeps that code valid; a resend inside the
+  // interval then gets GoTrue's 429 (limit_reached) instead of a new code.
+  if (state.needs_password) return;
   const { error } = await admin.auth.admin.updateUserById(state.user_id, {
     password: randomPassword(),
     app_metadata: { needs_password: true },
@@ -136,7 +150,7 @@ export async function sendShootCode(raw: unknown): Promise<SendShootCodeResult> 
 
 export type VerifyShootCodeResult =
   | { ok: true; role: "client" | "photographer"; needsPassword: boolean }
-  | { ok: false; error: "invalid_input" | "limit_reached" | "invalid_code" };
+  | { ok: false; error: "invalid_input" | "limit_reached" | "invalid_code" | "generic" };
 
 /** Check the code; on success the visitor is signed in (session cookies). */
 export async function verifyShootCode(raw: unknown): Promise<VerifyShootCodeResult> {
@@ -162,14 +176,30 @@ export async function verifyShootCode(raw: unknown): Promise<VerifyShootCodeResu
     return { ok: false, error: "invalid_code" };
   }
 
+  // The role picks the next screen (password step, publish or the
+  // photographer message), so it is never guessed: service role first, then
+  // the visitor's own session (signed in by verifyOtp above).
+  let role: string | null = null;
   const admin = createAdminClient();
-  const { data: profile } = admin
-    ? await admin.from("profiles").select("role").eq("id", data.user.id).maybeSingle()
-    : { data: null };
+  if (admin) {
+    const { data: profile, error: profileError } = await admin
+      .from("profiles")
+      .select("role")
+      .eq("id", data.user.id)
+      .maybeSingle();
+    if (!profileError) role = profile?.role ?? null;
+  }
+  if (!role) {
+    const { data: own } = await supabase.rpc("current_profile");
+    role = own?.role ?? null;
+  }
+  if (role !== "client" && role !== "photographer") {
+    captureError(new Error("role unreadable after verify"), { scope: "shoot-account.verify" });
+    return { ok: false, error: "generic" };
+  }
   return {
     ok: true,
-    // createShootAction checks the role again; this only picks the next screen.
-    role: profile?.role === "photographer" ? "photographer" : "client",
+    role,
     needsPassword: data.user.app_metadata?.needs_password === true,
   };
 }

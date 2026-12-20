@@ -1120,6 +1120,7 @@ export type Database = {
         Args: { p_email: string }
         Returns: {
           confirmed: boolean
+          needs_password: boolean
           user_id: string
         }[]
       }

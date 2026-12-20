@@ -20,6 +20,15 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient }));
 vi.mock("@/lib/rate-limit", () => ({ rateLimit }));
 vi.mock("@/lib/auth", () => ({ getSessionUser }));
 vi.mock("@/lib/observability", () => ({ captureError }));
+// Lets a test force the worst case of the random source (all zero bytes).
+const { forcedBytes } = vi.hoisted(() => ({ forcedBytes: { current: null as Buffer | null } }));
+vi.mock("node:crypto", async (importOriginal) => {
+  const real = await importOriginal<typeof import("node:crypto")>();
+  return {
+    ...real,
+    randomBytes: (n: number) => forcedBytes.current ?? real.randomBytes(n),
+  };
+});
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ "x-forwarded-for": "1.2.3.4, 5.6.7.8" }),
 }));
@@ -33,7 +42,10 @@ const auth = {
   updateUser: vi.fn(),
 };
 let profileRow: unknown = null;
-const maybeSingle = vi.fn(async () => ({ data: profileRow, error: null }));
+let profileError: unknown = null;
+const maybeSingle = vi.fn(async () => ({ data: profileRow, error: profileError }));
+// current_profile() through the user's own (just signed-in) session
+const serverRpc = vi.fn();
 const profileQuery = { select: vi.fn(() => profileQuery), eq: vi.fn(() => profileQuery), maybeSingle };
 const admin = {
   rpc: vi.fn(),
@@ -41,9 +53,13 @@ const admin = {
   auth: { admin: { createUser: vi.fn(), updateUserById: vi.fn() } },
 };
 
-function accountState(...rows: Array<{ user_id: string; confirmed: boolean } | null>) {
+type StateRow = { user_id: string; confirmed: boolean; needs_password?: boolean };
+function accountState(...rows: Array<StateRow | null>) {
   for (const row of rows)
-    admin.rpc.mockResolvedValueOnce({ data: row ? [row] : [], error: null });
+    admin.rpc.mockResolvedValueOnce({
+      data: row ? [{ needs_password: false, ...row }] : [],
+      error: null,
+    });
 }
 
 const input = {
@@ -63,8 +79,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   calls.length = 0;
   profileRow = null;
+  profileError = null;
+  forcedBytes.current = null;
   rateLimit.mockResolvedValue(true);
-  createClient.mockResolvedValue({ auth });
+  createClient.mockResolvedValue({ auth, rpc: serverRpc });
+  serverRpc.mockResolvedValue({ data: null, error: { message: "no session" } });
   createAdminClient.mockReturnValue(admin);
   getSessionUser.mockResolvedValue(null);
   admin.rpc.mockResolvedValue({ data: [], error: null });
@@ -145,6 +164,33 @@ describe("sendShootCode", () => {
     expect(password.length).toBeGreaterThanOrEqual(32);
     expect(admin.auth.admin.createUser).not.toHaveBeenCalled();
     expect(calls).toEqual(["updateUserById", "signInWithOtp"]);
+  });
+
+  it("resend to an unconfirmed account that already has our password: no admin change", async () => {
+    // Replacing the password again would delete the code already sent, and
+    // GoTrue's per-user send interval may then refuse the new one.
+    accountState({ user_id: "u9", confirmed: false, needs_password: true });
+    await expect(sendShootCode(input)).resolves.toEqual({ ok: true });
+    expect(admin.auth.admin.updateUserById).not.toHaveBeenCalled();
+    expect(admin.auth.admin.createUser).not.toHaveBeenCalled();
+    expect(calls).toEqual(["signInWithOtp"]);
+  });
+
+  it("random passwords contain lower, upper, digit and symbol (any password policy)", async () => {
+    // Even when the random bytes give a single character class ("AAAA…").
+    forcedBytes.current = Buffer.alloc(32);
+    accountState(null, { user_id: "u9", confirmed: false });
+    await sendShootCode(input);
+    await sendShootCode(input);
+    const created = admin.auth.admin.createUser.mock.calls[0][0].password as string;
+    const replaced = admin.auth.admin.updateUserById.mock.calls[0][1].password as string;
+    for (const pw of [created, replaced]) {
+      expect(pw).toMatch(/[a-z]/);
+      expect(pw).toMatch(/[A-Z]/);
+      expect(pw).toMatch(/[0-9]/);
+      expect(pw).toMatch(/[^A-Za-z0-9]/);
+      expect(pw.length).toBeLessThanOrEqual(72);
+    }
   });
 
   it("uses a fresh random password on every send", async () => {
@@ -293,6 +339,49 @@ describe("verifyShootCode", () => {
     });
     expect(admin.from).toHaveBeenCalledWith("profiles");
     expect(profileQuery.eq).toHaveBeenCalledWith("id", "u1");
+    expect(serverRpc).not.toHaveBeenCalled();
+  });
+
+  it("without an admin client, reads the role through the new session", async () => {
+    ok({});
+    createAdminClient.mockReturnValue(null);
+    serverRpc.mockResolvedValueOnce({ data: { id: "u1", role: "photographer" }, error: null });
+    await expect(verifyShootCode({ email: "a@b.ch", code: "123456" })).resolves.toEqual({
+      ok: true,
+      role: "photographer",
+      needsPassword: false,
+    });
+    expect(serverRpc).toHaveBeenCalledWith("current_profile");
+  });
+
+  it("when the admin profile read fails, reads the role through the new session", async () => {
+    ok({ needs_password: true });
+    profileError = { message: "boom" };
+    serverRpc.mockResolvedValueOnce({ data: { id: "u1", role: "photographer" }, error: null });
+    await expect(verifyShootCode({ email: "a@b.ch", code: "123456" })).resolves.toEqual({
+      ok: true,
+      role: "photographer",
+      needsPassword: true,
+    });
+  });
+
+  it("never guesses the role: both reads fail → generic", async () => {
+    ok({});
+    createAdminClient.mockReturnValue(null);
+    await expect(verifyShootCode({ email: "a@b.ch", code: "123456" })).resolves.toEqual({
+      ok: false,
+      error: "generic",
+    });
+  });
+
+  it("a missing profile row is not guessed either", async () => {
+    ok({});
+    profileRow = null;
+    serverRpc.mockResolvedValueOnce({ data: null, error: null });
+    await expect(verifyShootCode({ email: "a@b.ch", code: "123456" })).resolves.toEqual({
+      ok: false,
+      error: "generic",
+    });
   });
 
   it("a photographer without the flag", async () => {
