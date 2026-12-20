@@ -19,6 +19,7 @@ export const DRAFT_FIELDS = [
   "durationHours",
   "title",
   "brief",
+  "budgetUnclear",
   "budgetMinChf",
   "budgetMaxChf",
 ] as const;
@@ -35,7 +36,7 @@ export interface ShootDraft {
 // Form-level defaults (see the useForm defaultValues). A value equal to its
 // default doesn't count as user intent, so an untouched form never produces a
 // draft on load.
-const DEFAULTS: ShootDraftValues = { discipline: "photo", durationHours: 4 };
+const DEFAULTS: ShootDraftValues = { discipline: "photo", durationHours: 4, budgetUnclear: false };
 
 export function draftKey(userId: string): string {
   return `rintakez:shoot-draft:${userId}`;

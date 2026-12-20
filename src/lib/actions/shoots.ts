@@ -86,8 +86,8 @@ export async function createShootAction(
       canton: v.canton,
       shoot_date: v.shootDate,
       duration_hours: v.durationHours,
-      budget_min_chf: v.budgetMinChf,
-      budget_max_chf: v.budgetMaxChf,
+      budget_min_chf: v.budgetUnclear ? null : (v.budgetMinChf ?? null),
+      budget_max_chf: v.budgetUnclear ? null : (v.budgetMaxChf ?? null),
     })
     .select("id")
     .single();
@@ -129,8 +129,8 @@ export async function updateShootAction(
       canton: v.canton,
       shoot_date: v.shootDate,
       duration_hours: v.durationHours,
-      budget_min_chf: v.budgetMinChf,
-      budget_max_chf: v.budgetMaxChf,
+      budget_min_chf: v.budgetUnclear ? null : (v.budgetMinChf ?? null),
+      budget_max_chf: v.budgetUnclear ? null : (v.budgetMaxChf ?? null),
     })
     .eq("id", shootId)
     .eq("client_id", user.id)

@@ -232,6 +232,7 @@
     "fieldDuration": "Dauer (Stunden)",
     "fieldBudgetMin": "Budget von (CHF)",
     "fieldBudgetMax": "Budget bis (CHF)",
+    "budgetUnclear": "Noch unklar",
     "next": "Weiter",
     "back": "Zurück",
     "submit": "Veröffentlichen",
@@ -245,6 +246,7 @@
     "discardDraft": "Entwurf verwerfen"
   },
   "shoot": {
+    "budgetOpen": "Budget offen",
     "date": "Datum",
     "location": "Ort",
     "duration": "Dauer",

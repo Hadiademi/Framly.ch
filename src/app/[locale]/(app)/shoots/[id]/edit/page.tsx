@@ -47,8 +47,9 @@ export default async function EditShootPage({
     canton: shoot.canton,
     shootDate: shoot.shoot_date,
     durationHours: shoot.duration_hours,
-    budgetMinChf: shoot.budget_min_chf,
-    budgetMaxChf: shoot.budget_max_chf,
+    budgetUnclear: shoot.budget_min_chf === null,
+    budgetMinChf: shoot.budget_min_chf ?? undefined,
+    budgetMaxChf: shoot.budget_max_chf ?? undefined,
   };
 
   return (

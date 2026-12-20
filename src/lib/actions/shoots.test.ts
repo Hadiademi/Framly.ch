@@ -7,14 +7,17 @@ const { getSessionUser } = vi.hoisted(() => ({ getSessionUser: vi.fn() }));
 const { createClient } = vi.hoisted(() => ({ createClient: vi.fn() }));
 const { notifyEmail } = vi.hoisted(() => ({ notifyEmail: vi.fn() }));
 
-vi.mock("@/lib/auth", () => ({ getSessionUser, getProfile: vi.fn() }));
+const { getProfile } = vi.hoisted(() => ({ getProfile: vi.fn() }));
+const { rateLimit } = vi.hoisted(() => ({ rateLimit: vi.fn() }));
+
+vi.mock("@/lib/auth", () => ({ getSessionUser, getProfile }));
 vi.mock("@/lib/supabase/server", () => ({ createClient }));
 vi.mock("@/lib/email", () => ({ notifyEmail }));
-vi.mock("@/lib/rate-limit", () => ({ rateLimit: vi.fn() }));
+vi.mock("@/lib/rate-limit", () => ({ rateLimit }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/observability", () => ({ captureError: vi.fn() }));
 
-import { acceptBidAction, cancelShootAction } from "./shoots";
+import { acceptBidAction, cancelShootAction, createShootAction, updateShootAction } from "./shoots";
 
 function fakeUpdate(result: { data: unknown; error: unknown }) {
   const select = vi.fn().mockResolvedValue(result);
@@ -76,5 +79,60 @@ describe("acceptBidAction", () => {
   it("still reports success when the conversation can't be found", async () => {
     fakeAccept({ bids: { photographer_id: "photog-1", shoot_id: "shoot-1" } });
     await expect(acceptBidAction("bid-1")).resolves.toEqual({ ok: true, conversationId: null });
+  });
+});
+
+// "Noch unklar": an open budget is stored as null/null, never as stale numbers.
+const openShoot = {
+  title: "Hochzeit in Zermatt",
+  type: "wedding",
+  discipline: "photo",
+  brief: "Dokumentarischer Stil im Detail beschrieben.",
+  locationCity: "Zermatt",
+  locationPostcode: "3920",
+  canton: "VS",
+  shootDate: "2099-08-14",
+  durationHours: 10,
+  budgetUnclear: true,
+  budgetMinChf: Number.NaN,
+  budgetMaxChf: undefined,
+};
+
+describe("open budget", () => {
+  it("createShootAction inserts null budgets", async () => {
+    rateLimit.mockResolvedValue(true);
+    getProfile.mockResolvedValue({ role: "client" });
+    const insert = vi.fn(() => ({
+      select: () => ({ single: vi.fn().mockResolvedValue({ data: { id: "s1" }, error: null }) }),
+    }));
+    createClient.mockResolvedValue({ from: vi.fn(() => ({ insert })) });
+    await expect(createShootAction(openShoot)).resolves.toEqual({ ok: true, id: "s1" });
+    expect(insert).toHaveBeenCalledWith(
+      expect.objectContaining({ budget_min_chf: null, budget_max_chf: null })
+    );
+  });
+
+  it("createShootAction drops stale numbers when budgetUnclear is set", async () => {
+    rateLimit.mockResolvedValue(true);
+    getProfile.mockResolvedValue({ role: "client" });
+    const insert = vi.fn(() => ({
+      select: () => ({ single: vi.fn().mockResolvedValue({ data: { id: "s1" }, error: null }) }),
+    }));
+    createClient.mockResolvedValue({ from: vi.fn(() => ({ insert })) });
+    await createShootAction({ ...openShoot, budgetMinChf: 100, budgetMaxChf: 200 });
+    expect(insert).toHaveBeenCalledWith(
+      expect.objectContaining({ budget_min_chf: null, budget_max_chf: null })
+    );
+  });
+
+  it("updateShootAction writes null budgets", async () => {
+    const update = vi.fn();
+    const chain = { eq: vi.fn(() => chain), select: vi.fn().mockResolvedValue({ data: [{ id: "s1" }], error: null }) };
+    update.mockReturnValue(chain);
+    createClient.mockResolvedValue({ from: vi.fn(() => ({ update })) });
+    await expect(updateShootAction("s1", openShoot)).resolves.toEqual({ ok: true });
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({ budget_min_chf: null, budget_max_chf: null })
+    );
   });
 });

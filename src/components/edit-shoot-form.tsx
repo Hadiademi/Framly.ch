@@ -37,6 +37,7 @@ export function EditShootForm({
     register,
     handleSubmit,
     setValue,
+    clearErrors,
     control,
     formState: { errors, isSubmitting },
   } = useForm<CreateShootInput>({
@@ -46,6 +47,7 @@ export function EditShootForm({
   });
 
   const discipline = useWatch({ control, name: "discipline" });
+  const budgetUnclear = useWatch({ control, name: "budgetUnclear" });
 
   async function onSubmit(values: CreateShootInput) {
     setServerError(null);
@@ -140,6 +142,25 @@ export function EditShootForm({
         </div>
       </div>
 
+      <label className="flex items-center gap-3 text-[15px] text-ink">
+        <input
+          type="checkbox"
+          data-testid="shoot-budget-unclear"
+          className="h-5 w-5 accent-ink"
+          {...register("budgetUnclear", {
+            onChange: (e) => {
+              if (e.target.checked) {
+                setValue("budgetMinChf", undefined);
+                setValue("budgetMaxChf", undefined);
+                clearErrors(["budgetMinChf", "budgetMaxChf"]);
+              }
+            },
+          })}
+        />
+        {t("budgetUnclear")}
+      </label>
+
+      {!budgetUnclear && (
       <div className="grid gap-5 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
           <label htmlFor="e-bmin" className="label text-mute">{t("fieldBudgetMin")}</label>
@@ -152,6 +173,7 @@ export function EditShootForm({
           {errors.budgetMaxChf && <p className="text-[13px] text-accent break-words">{validationMessage(errors.budgetMaxChf)}</p>}
         </div>
       </div>
+      )}
 
       {serverError && <p className="text-[14px] text-accent">{serverError}</p>}
 

@@ -13,6 +13,14 @@ describe("draftKey", () => {
   });
 });
 
+describe("budgetUnclear in drafts", () => {
+  it("persists budgetUnclear but an untouched false is not a draft", () => {
+    expect(pickDraftValues({ budgetUnclear: true })).toEqual({ budgetUnclear: true });
+    expect(isMeaningfulDraft({ budgetUnclear: false })).toBe(false);
+    expect(isMeaningfulDraft({ budgetUnclear: true })).toBe(true);
+  });
+});
+
 describe("pickDraftValues", () => {
   it("keeps only persistable fields and drops unknown keys", () => {
     const picked = pickDraftValues({

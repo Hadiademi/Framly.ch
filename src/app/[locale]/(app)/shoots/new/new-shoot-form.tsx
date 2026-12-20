@@ -31,13 +31,14 @@ const DEFAULT_VALUES: Partial<CreateShootInput> = {
   type: undefined,
   discipline: "photo",
   durationHours: 4,
+  budgetUnclear: false,
 };
 
 // Fields per step — used for per-step validation gating
 const STEP_FIELDS: Array<Array<keyof CreateShootInput>> = [
   ["discipline", "type"],
   ["locationCity", "locationPostcode", "canton", "shootDate", "durationHours"],
-  ["title", "brief", "budgetMinChf", "budgetMaxChf"],
+  ["title", "brief", "budgetUnclear", "budgetMinChf", "budgetMaxChf"],
 ];
 
 // `text-base` (16px) is explicit here so touch keyboards never trigger iOS's
@@ -114,6 +115,7 @@ export default function NewShootForm({ userId }: { userId: string }) {
     trigger,
     reset,
     getValues,
+    clearErrors,
     formState: { errors, isSubmitting },
   } = useForm<CreateShootInput>({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -122,6 +124,7 @@ export default function NewShootForm({ userId }: { userId: string }) {
     mode: "onTouched",
   });
 
+  const budgetUnclear = useWatch({ control, name: "budgetUnclear" });
   const selectedType = useWatch({ control, name: "type" });
   const selectedDiscipline = useWatch({ control, name: "discipline" });
   // All form values, reactive — drives the debounced autosave below.
@@ -454,6 +457,26 @@ export default function NewShootForm({ userId }: { userId: string }) {
               {errors.brief && <p className="text-[13px] text-accent break-words">{validationMessage(errors.brief)}</p>}
             </div>
 
+            <label className="flex items-center gap-3 text-[15px] text-ink">
+              <input
+                type="checkbox"
+                data-testid="shoot-budget-unclear"
+                className="h-5 w-5 accent-ink"
+                {...register("budgetUnclear", {
+                  onChange: (e) => {
+                    if (e.target.checked) {
+                      setValue("budgetMinChf", undefined);
+                      setValue("budgetMaxChf", undefined);
+                      clearErrors(["budgetMinChf", "budgetMaxChf"]);
+                    }
+                  },
+                })}
+              />
+              {t("budgetUnclear")}
+            </label>
+
+            {!budgetUnclear && (
+              <>
             <div className="flex flex-col gap-1.5">
               <label htmlFor="shoot-budget-min" className="label text-mute">{t("fieldBudgetMin")}</label>
               <input id="shoot-budget-min" data-testid="shoot-budget-min" type="number" min={1} {...register("budgetMinChf", { valueAsNumber: true })} className={inputClass} />
@@ -465,6 +488,8 @@ export default function NewShootForm({ userId }: { userId: string }) {
               <input id="shoot-budget-max" data-testid="shoot-budget-max" type="number" min={1} {...register("budgetMaxChf", { valueAsNumber: true })} className={inputClass} />
               {errors.budgetMaxChf && <p className="text-[13px] text-accent break-words">{validationMessage(errors.budgetMaxChf)}</p>}
             </div>
+              </>
+            )}
 
             {/* Reference images — optional */}
             <div className="flex flex-col gap-2">

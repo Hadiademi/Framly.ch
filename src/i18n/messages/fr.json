@@ -232,6 +232,7 @@
     "fieldDuration": "Durée (heures)",
     "fieldBudgetMin": "Budget de (CHF)",
     "fieldBudgetMax": "Budget à (CHF)",
+    "budgetUnclear": "Pas encore défini",
     "next": "Suivant",
     "back": "Retour",
     "submit": "Publier",
@@ -245,6 +246,7 @@
     "discardDraft": "Supprimer le brouillon"
   },
   "shoot": {
+    "budgetOpen": "Budget ouvert",
     "date": "Date",
     "location": "Lieu",
     "duration": "Durée",

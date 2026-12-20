@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { CANTONS, DISCIPLINES, SHOOT_TYPES } from "./photographer";
 
+// An emptied <input type="number" valueAsNumber> arrives as NaN; treat it as
+// "not provided" so an open budget (budgetUnclear) can leave both blank.
+const optionalBudget = z.preprocess(
+  (v) => (v === "" || v === null || (typeof v === "number" && Number.isNaN(v)) ? undefined : v),
+  z.coerce.number().int().positive().max(1000000).optional()
+);
+
 export const createShootSchema = z
   .object({
     title: z.string().min(3).max(120),
@@ -19,12 +26,24 @@ export const createShootSchema = z
       return !Number.isNaN(parsed.getTime()) && parsed >= today;
     }, "v:dateMustBeFuture"),
     durationHours: z.coerce.number().int().min(1).max(24),
-    budgetMinChf: z.coerce.number().int().positive().max(1000000),
-    budgetMaxChf: z.coerce.number().int().positive().max(1000000),
+    // "Noch unklar": the client leaves the budget open; both numbers are then
+    // ignored (the actions store null/null).
+    budgetUnclear: z.boolean().default(false),
+    budgetMinChf: optionalBudget,
+    budgetMaxChf: optionalBudget,
   })
-  .refine((v) => v.budgetMaxChf >= v.budgetMinChf, {
-    path: ["budgetMaxChf"],
-    message: "v:budgetRange",
+  .superRefine((v, ctx) => {
+    if (v.budgetUnclear) return;
+    if (v.budgetMinChf === undefined)
+      ctx.addIssue({ code: "custom", path: ["budgetMinChf"], message: "v:required" });
+    if (v.budgetMaxChf === undefined)
+      ctx.addIssue({ code: "custom", path: ["budgetMaxChf"], message: "v:required" });
+    if (
+      v.budgetMinChf !== undefined &&
+      v.budgetMaxChf !== undefined &&
+      v.budgetMaxChf < v.budgetMinChf
+    )
+      ctx.addIssue({ code: "custom", path: ["budgetMaxChf"], message: "v:budgetRange" });
   });
 
 export type CreateShootInput = z.infer<typeof createShootSchema>;

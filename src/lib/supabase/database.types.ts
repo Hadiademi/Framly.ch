@@ -874,8 +874,8 @@ export type Database = {
         Row: {
           accepted_bid_id: string | null
           brief: string
-          budget_max_chf: number
-          budget_min_chf: number
+          budget_max_chf: number | null
+          budget_min_chf: number | null
           cancellation_reason: string | null
           canton: Database["public"]["Enums"]["canton"]
           client_id: string
@@ -896,8 +896,8 @@ export type Database = {
         Insert: {
           accepted_bid_id?: string | null
           brief: string
-          budget_max_chf: number
-          budget_min_chf: number
+          budget_max_chf: number | null
+          budget_min_chf: number | null
           cancellation_reason?: string | null
           canton: Database["public"]["Enums"]["canton"]
           client_id: string
@@ -918,8 +918,8 @@ export type Database = {
         Update: {
           accepted_bid_id?: string | null
           brief?: string
-          budget_max_chf?: number
-          budget_min_chf?: number
+          budget_max_chf?: number | null
+          budget_min_chf?: number | null
           cancellation_reason?: string | null
           canton?: Database["public"]["Enums"]["canton"]
           client_id?: string
