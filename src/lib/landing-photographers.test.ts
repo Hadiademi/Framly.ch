@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DirectoryEntry } from "@/lib/photographer-directory";
-import { selectLandingPhotographers } from "@/lib/landing-photographers";
+import { pickOfTheDay, selectLandingPhotographers } from "@/lib/landing-photographers";
 
 function entry(
   id: string,
@@ -34,58 +34,64 @@ function entry(
 }
 
 describe("selectLandingPhotographers", () => {
+  const photos = (...ids: string[]) =>
+    new Map(ids.map((id) => [id, `${id}-first.jpg`] as [string, string]));
+
   it("keeps the directory's default ranking", () => {
     const list = [
-      entry("a", { cover: "a.jpg" }),
-      entry("b", { cover: "b.jpg", tier: "premium" }),
-      entry("c", { cover: "c.jpg", avg: 4.5 }),
+      entry("a"),
+      entry("b", { tier: "premium" }),
+      entry("c", { avg: 4.5 }),
     ];
-    const out = selectLandingPhotographers(list, new Map(), 6);
+    const out = selectLandingPhotographers(list, photos("a", "b", "c"));
     expect(out.map((x) => x.entry.profile_id)).toEqual(["b", "c", "a"]);
   });
 
-  it("skips photographers without any picture", () => {
-    const list = [entry("a"), entry("b", { cover: "b.jpg" }), entry("c")];
-    const out = selectLandingPhotographers(
-      list,
-      new Map([["c", "c-first.jpg"]]),
-      6
-    );
-    expect(out.map((x) => x.entry.profile_id)).toEqual(["b", "c"]);
+  it("uses the first portfolio photo, not the cover", () => {
+    const list = [entry("a", { cover: "banner.jpg" }), entry("b")];
+    const out = selectLandingPhotographers(list, photos("a", "b"));
+    expect(out.map((x) => x.photoPath)).toEqual(["a-first.jpg", "b-first.jpg"]);
   });
 
-  it("prefers cover_path over the first portfolio image", () => {
-    const list = [entry("a", { cover: "cover.jpg" }), entry("b")];
-    const out = selectLandingPhotographers(
-      list,
-      new Map([
-        ["a", "portfolio-a.jpg"],
-        ["b", "portfolio-b.jpg"],
-      ]),
-      6
-    );
-    expect(out.map((x) => x.coverPath)).toEqual(["cover.jpg", "portfolio-b.jpg"]);
-  });
-
-  it("applies the limit after dropping the picture-less ones", () => {
-    const list = [
-      entry("a"),
-      entry("b", { cover: "b.jpg" }),
-      entry("c", { cover: "c.jpg" }),
-      entry("d", { cover: "d.jpg" }),
-    ];
-    const out = selectLandingPhotographers(list, new Map(), 2);
-    expect(out.map((x) => x.entry.profile_id)).toEqual(["b", "c"]);
+  it("skips photographers without portfolio photos, even with a cover", () => {
+    const list = [entry("a", { cover: "banner.jpg" }), entry("b"), entry("c")];
+    const out = selectLandingPhotographers(list, photos("c"));
+    expect(out.map((x) => x.entry.profile_id)).toEqual(["c"]);
   });
 
   it("does not mutate the input array", () => {
-    const list = [
-      entry("a", { cover: "a.jpg" }),
-      entry("b", { cover: "b.jpg", tier: "premium" }),
-    ];
+    const list = [entry("a"), entry("b", { tier: "premium" })];
     const copy = [...list];
-    selectLandingPhotographers(list, new Map(), 6);
+    selectLandingPhotographers(list, photos("a", "b"));
     expect(list).toEqual(copy);
     expect(list.map((x) => x.profile_id)).toEqual(["a", "b"]);
+  });
+});
+
+describe("pickOfTheDay", () => {
+  const list = [{ id: "c" }, { id: "a" }, { id: "b" }];
+  const day = (n: number) => new Date(Date.UTC(2026, 11, 17 + n, 12));
+
+  it("gives everyone one day before anyone gets a second", () => {
+    const round = [0, 1, 2].map((n) => pickOfTheDay(list, day(n))!.id);
+    expect([...round].sort()).toEqual(["a", "b", "c"]);
+    expect(pickOfTheDay(list, day(3))!.id).toBe(round[0]);
+  });
+
+  it("stays the same all day and changes at midnight in Zurich", () => {
+    const first = pickOfTheDay(list, new Date("2026-12-16T23:00:00Z")); // 00:00 Zurich
+    expect(pickOfTheDay(list, new Date("2026-12-17T22:59:59Z"))).toBe(first); // 23:59:59
+    expect(pickOfTheDay(list, new Date("2026-12-17T23:00:00Z"))).not.toBe(first);
+  });
+
+  it("does not depend on the ranking and leaves the list alone", () => {
+    const ranked = [{ id: "b" }, { id: "c" }, { id: "a" }];
+    expect(pickOfTheDay(ranked, day(0))!.id).toBe(pickOfTheDay(list, day(0))!.id);
+    expect(list.map((x) => x.id)).toEqual(["c", "a", "b"]);
+  });
+
+  it("copes with nobody and with one person", () => {
+    expect(pickOfTheDay([], day(0))).toBeNull();
+    expect(pickOfTheDay([{ id: "a" }], day(5))!.id).toBe("a");
   });
 });
