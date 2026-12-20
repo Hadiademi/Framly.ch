@@ -87,6 +87,10 @@ export async function createShootAction(
   const profile = await getProfile();
   if (!profile || profile.role !== "client")
     return { ok: false, error: "forbidden" };
+  // Signed up through the order form's email code and has not set a password
+  // yet (src/lib/actions/shoot-account.ts): the password step comes first.
+  if (user.app_metadata?.needs_password === true)
+    return { ok: false, error: "needs_password" };
   if (!(await rateLimit(`shoot:${user.id}`, 10, 3_600_000)))
     return { ok: false, error: "limit_reached" };
 

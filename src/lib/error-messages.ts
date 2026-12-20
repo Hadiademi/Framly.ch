@@ -38,6 +38,10 @@ const KNOWN = new Set([
   "storage_cleanup_failed",
   // Admin moderation: a booked or disputed shoot can only be suspended.
   "shoot_not_deletable",
+  // Order form without an account: wrong/expired email code, and publishing
+  // before the first password is set.
+  "invalid_code",
+  "needs_password",
 ]);
 
 /** Map an action error string to a stable i18n key under the `errors` namespace.

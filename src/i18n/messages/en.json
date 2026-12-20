@@ -639,7 +639,9 @@
     "invalid_link": "That doesn’t look like a link. Example: www.your-site.ch or @instagram",
     "invalid_link_label": "The name can be at most 40 characters.",
     "invalid_rate": "Please enter a whole amount in CHF, e.g. 150.",
-    "shoot_not_deletable": "A booked shoot or one with a dispute can’t be deleted – suspend it instead."
+    "shoot_not_deletable": "A booked shoot or one with a dispute can’t be deleted – suspend it instead.",
+    "invalid_code": "That code is wrong or has expired. Check it or request a new one.",
+    "needs_password": "Please set a password first."
   },
   "validation": {
     "required": "Please fill in this field.",

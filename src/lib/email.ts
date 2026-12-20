@@ -16,6 +16,14 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 const MAX_ATTEMPTS = 5;
 const SEND_TIMEOUT_MS = 8000;
 
+// The welcome email waits until the address is confirmed (an order-form
+// visitor may type someone else's email: that person gets only the code
+// email). Parked rows stay pending with this marker for up to 7 days, then are
+// closed as skipped. No reserved PostgREST characters (, . : ( )) in it: it is
+// used inside an `or` filter.
+const WELCOME_WAITING = "waiting for confirmation";
+const WELCOME_WAIT_MS = 7 * 24 * 60 * 60 * 1000;
+
 export type EmailKind =
   | "bid_received"
   | "bid_accepted"
@@ -545,14 +553,30 @@ export async function drainEmailOutbox(
   if (!admin) return { processed: 0, sent: 0, failed: 0, skipped: true };
   if (!RESEND_API_KEY) return { processed: 0, sent: 0, failed: 0, skipped: true };
 
-  const { data: rows } = await admin
-    .from("email_outbox")
-    .select("id, recipient_id, kind, shoot_id, shoot_title, attempts")
-    .eq("status", "pending")
-    .order("created_at", { ascending: true })
-    .limit(limit);
+  const columns =
+    "id, recipient_id, kind, shoot_id, shoot_title, attempts, created_at, last_error";
+  // Two batches: parked welcome rows (unconfirmed address) are re-checked in
+  // their own batch, so a pile of never-confirmed signups can never fill the
+  // main batch and hold up every other email.
+  const [{ data: fresh }, { data: parked }] = await Promise.all([
+    admin
+      .from("email_outbox")
+      .select(columns)
+      .eq("status", "pending")
+      .or(`last_error.is.null,last_error.neq.${WELCOME_WAITING}`)
+      .order("created_at", { ascending: true })
+      .limit(limit),
+    admin
+      .from("email_outbox")
+      .select(columns)
+      .eq("status", "pending")
+      .eq("last_error", WELCOME_WAITING)
+      .order("created_at", { ascending: true })
+      .limit(limit),
+  ]);
+  const rows = [...(fresh ?? []), ...(parked ?? [])];
 
-  if (!rows || rows.length === 0)
+  if (rows.length === 0)
     return { processed: 0, sent: 0, failed: 0, skipped: false };
 
   let sent = 0;
@@ -565,6 +589,23 @@ export async function drainEmailOutbox(
       );
       const email = userRes?.user?.email;
       if (!email) throw new Error("recipient has no email");
+
+      if (row.kind === "welcome" && !userRes.user?.email_confirmed_at) {
+        const age = Date.now() - new Date(row.created_at).getTime();
+        if (age < WELCOME_WAIT_MS) {
+          if (row.last_error !== WELCOME_WAITING)
+            await admin
+              .from("email_outbox")
+              .update({ last_error: WELCOME_WAITING })
+              .eq("id", row.id);
+        } else {
+          await admin
+            .from("email_outbox")
+            .update({ status: "sent", sent_at: new Date().toISOString(), last_error: "skipped: unconfirmed" })
+            .eq("id", row.id);
+        }
+        continue;
+      }
 
       const { data: profile } = await admin
         .from("profiles")
@@ -614,7 +655,12 @@ export async function drainEmailOutbox(
 
       await admin
         .from("email_outbox")
-        .update({ status: "sent", sent_at: new Date().toISOString() })
+        .update({
+          status: "sent",
+          sent_at: new Date().toISOString(),
+          // a welcome that waited for confirmation no longer waits
+          ...(row.last_error === WELCOME_WAITING ? { last_error: null } : {}),
+        })
         .eq("id", row.id);
       sent++;
     } catch (err) {

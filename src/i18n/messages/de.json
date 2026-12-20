@@ -639,7 +639,9 @@
     "invalid_link": "Das sieht nicht wie ein Link aus. Beispiel: www.deine-website.ch oder @instagram",
     "invalid_link_label": "Die Bezeichnung darf höchstens 40 Zeichen lang sein.",
     "invalid_rate": "Bitte gib einen ganzen Betrag in CHF ein, z. B. 150.",
-    "shoot_not_deletable": "Gebuchte Aufträge oder Aufträge mit Streitfall können nicht gelöscht werden – sperre sie stattdessen."
+    "shoot_not_deletable": "Gebuchte Aufträge oder Aufträge mit Streitfall können nicht gelöscht werden – sperre sie stattdessen.",
+    "invalid_code": "Der Code stimmt nicht oder ist abgelaufen. Bitte prüfe ihn oder fordere einen neuen an.",
+    "needs_password": "Bitte lege zuerst ein Passwort fest."
   },
   "validation": {
     "required": "Bitte ausfüllen.",

@@ -639,7 +639,9 @@
     "invalid_link": "Ce n’est pas un lien valide. Exemple : www.ton-site.ch ou @instagram",
     "invalid_link_label": "Le nom ne doit pas dépasser 40 caractères.",
     "invalid_rate": "Indique un montant entier en CHF, p. ex. 150.",
-    "shoot_not_deletable": "Une demande réservée ou faisant l’objet d’un litige ne peut pas être supprimée – suspends-la plutôt."
+    "shoot_not_deletable": "Une demande réservée ou faisant l’objet d’un litige ne peut pas être supprimée – suspends-la plutôt.",
+    "invalid_code": "Ce code est incorrect ou a expiré. Vérifie-le ou demandes-en un nouveau.",
+    "needs_password": "Définis d’abord un mot de passe."
   },
   "validation": {
     "required": "Ce champ est obligatoire.",

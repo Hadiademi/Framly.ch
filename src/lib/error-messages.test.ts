@@ -15,6 +15,11 @@ describe("errorKey", () => {
     expect(errorKey("quota_reached")).toBe("quota_reached");
   });
 
+  it("keeps the email-code errors (order form without an account)", () => {
+    expect(errorKey("invalid_code")).toBe("invalid_code");
+    expect(errorKey("needs_password")).toBe("needs_password");
+  });
+
   it("collapses raw DB error to generic", () => {
     expect(
       errorKey('duplicate key value violates unique constraint "x"')

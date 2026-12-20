@@ -1,0 +1,415 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { TERMS_VERSION } from "@/lib/legal";
+
+// Order form without an account: the email code. Verified against local
+// GoTrue v2.197 (task-5 report): a password change through the admin API
+// deletes the code that was just sent and every session of the user, so the
+// password and flag are set BEFORE the code is sent, and the initial password
+// is set through the user's own session.
+const { createClient, createAdminClient, rateLimit, getSessionUser, captureError } =
+  vi.hoisted(() => ({
+    createClient: vi.fn(),
+    createAdminClient: vi.fn(),
+    rateLimit: vi.fn(),
+    getSessionUser: vi.fn(),
+    captureError: vi.fn(),
+  }));
+
+vi.mock("@/lib/supabase/server", () => ({ createClient }));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient }));
+vi.mock("@/lib/rate-limit", () => ({ rateLimit }));
+vi.mock("@/lib/auth", () => ({ getSessionUser }));
+vi.mock("@/lib/observability", () => ({ captureError }));
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "x-forwarded-for": "1.2.3.4, 5.6.7.8" }),
+}));
+
+import { sendShootCode, setInitialPassword, verifyShootCode } from "./shoot-account";
+
+const calls: string[] = [];
+const auth = {
+  signInWithOtp: vi.fn(),
+  verifyOtp: vi.fn(),
+  updateUser: vi.fn(),
+};
+let profileRow: unknown = null;
+const maybeSingle = vi.fn(async () => ({ data: profileRow, error: null }));
+const profileQuery = { select: vi.fn(() => profileQuery), eq: vi.fn(() => profileQuery), maybeSingle };
+const admin = {
+  rpc: vi.fn(),
+  from: vi.fn(() => profileQuery),
+  auth: { admin: { createUser: vi.fn(), updateUserById: vi.fn() } },
+};
+
+function accountState(...rows: Array<{ user_id: string; confirmed: boolean } | null>) {
+  for (const row of rows)
+    admin.rpc.mockResolvedValueOnce({ data: row ? [row] : [], error: null });
+}
+
+const input = {
+  email: "  Anna@Example.CH ",
+  displayName: "Anna Muster",
+  acceptTerms: true,
+  locale: "de",
+};
+const META = {
+  role: "client",
+  display_name: "Anna Muster",
+  locale: "de",
+  terms_version: TERMS_VERSION,
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  calls.length = 0;
+  profileRow = null;
+  rateLimit.mockResolvedValue(true);
+  createClient.mockResolvedValue({ auth });
+  createAdminClient.mockReturnValue(admin);
+  getSessionUser.mockResolvedValue(null);
+  admin.rpc.mockResolvedValue({ data: [], error: null });
+  auth.signInWithOtp.mockImplementation(async () => {
+    calls.push("signInWithOtp");
+    return { data: {}, error: null };
+  });
+  auth.updateUser.mockImplementation(async () => {
+    calls.push("updateUser");
+    return { data: { user: {} }, error: null };
+  });
+  admin.auth.admin.createUser.mockImplementation(async () => {
+    calls.push("createUser");
+    return { data: { user: { id: "new-1" } }, error: null };
+  });
+  admin.auth.admin.updateUserById.mockImplementation(async () => {
+    calls.push("updateUserById");
+    return { data: { user: {} }, error: null };
+  });
+});
+
+describe("sendShootCode", () => {
+  it("rejects invalid input without any call", async () => {
+    await expect(sendShootCode({ ...input, acceptTerms: false })).resolves.toEqual({
+      ok: false,
+      error: "invalid_input",
+    });
+    expect(auth.signInWithOtp).not.toHaveBeenCalled();
+    expect(rateLimit).not.toHaveBeenCalled();
+  });
+
+  it("answers a filled honeypot like a real send and does nothing", async () => {
+    await expect(sendShootCode({ ...input, website: "http://spam.example" })).resolves.toEqual({
+      ok: true,
+    });
+    expect(auth.signInWithOtp).not.toHaveBeenCalled();
+    expect(admin.rpc).not.toHaveBeenCalled();
+    expect(admin.auth.admin.createUser).not.toHaveBeenCalled();
+    expect(admin.auth.admin.updateUserById).not.toHaveBeenCalled();
+  });
+
+  it("sends the code to the normalised email with client metadata", async () => {
+    accountState({ user_id: "u1", confirmed: true });
+    await expect(sendShootCode(input)).resolves.toEqual({ ok: true });
+    expect(admin.rpc).toHaveBeenCalledWith("auth_email_account_state", {
+      p_email: "anna@example.ch",
+    });
+    expect(auth.signInWithOtp).toHaveBeenCalledWith({
+      email: "anna@example.ch",
+      options: { shouldCreateUser: true, data: META },
+    });
+  });
+
+  it("new email: creates the account with a random password and the flag, then sends", async () => {
+    accountState(null);
+    await sendShootCode(input);
+    expect(admin.auth.admin.createUser).toHaveBeenCalledWith({
+      email: "anna@example.ch",
+      password: expect.any(String),
+      email_confirm: false,
+      user_metadata: META,
+      app_metadata: { needs_password: true },
+    });
+    const { password } = admin.auth.admin.createUser.mock.calls[0][0];
+    expect(password.length).toBeGreaterThanOrEqual(32);
+    expect(admin.auth.admin.updateUserById).not.toHaveBeenCalled();
+    expect(calls).toEqual(["createUser", "signInWithOtp"]);
+  });
+
+  it("unconfirmed email: replaces the password and sets the flag before sending", async () => {
+    accountState({ user_id: "u9", confirmed: false });
+    await sendShootCode(input);
+    expect(admin.auth.admin.updateUserById).toHaveBeenCalledWith("u9", {
+      password: expect.any(String),
+      app_metadata: { needs_password: true },
+    });
+    const { password } = admin.auth.admin.updateUserById.mock.calls[0][1];
+    expect(password.length).toBeGreaterThanOrEqual(32);
+    expect(admin.auth.admin.createUser).not.toHaveBeenCalled();
+    expect(calls).toEqual(["updateUserById", "signInWithOtp"]);
+  });
+
+  it("uses a fresh random password on every send", async () => {
+    accountState({ user_id: "u9", confirmed: false }, { user_id: "u9", confirmed: false });
+    await sendShootCode(input);
+    await sendShootCode(input);
+    const [a, b] = admin.auth.admin.updateUserById.mock.calls.map((c) => c[1].password);
+    expect(a).not.toBe(b);
+  });
+
+  it("confirmed email: no admin change, just the code", async () => {
+    accountState({ user_id: "u1", confirmed: true });
+    await sendShootCode(input);
+    expect(admin.auth.admin.createUser).not.toHaveBeenCalled();
+    expect(admin.auth.admin.updateUserById).not.toHaveBeenCalled();
+    expect(calls).toEqual(["signInWithOtp"]);
+  });
+
+  it("account created in the meantime: reads the state again and secures it", async () => {
+    accountState(null, { user_id: "u7", confirmed: false });
+    admin.auth.admin.createUser.mockResolvedValueOnce({
+      data: { user: null },
+      error: { status: 422, code: "email_exists", message: "exists" },
+    });
+    await expect(sendShootCode(input)).resolves.toEqual({ ok: true });
+    expect(admin.auth.admin.updateUserById).toHaveBeenCalledWith("u7", {
+      password: expect.any(String),
+      app_metadata: { needs_password: true },
+    });
+    expect(auth.signInWithOtp).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["no admin client", () => createAdminClient.mockReturnValue(null)],
+    ["the state lookup fails", () => admin.rpc.mockResolvedValueOnce({ data: null, error: { message: "x" } })],
+    [
+      "creating the account fails",
+      () => {
+        accountState(null);
+        admin.auth.admin.createUser.mockResolvedValueOnce({ data: { user: null }, error: { status: 500, message: "x" } });
+      },
+    ],
+    [
+      "replacing the password fails",
+      () => {
+        accountState({ user_id: "u9", confirmed: false });
+        admin.auth.admin.updateUserById.mockResolvedValueOnce({ data: { user: null }, error: { status: 500, message: "x" } });
+      },
+    ],
+  ])("never sends a code when %s, and gives no account hint", async (_n, arrange) => {
+    arrange();
+    await expect(sendShootCode(input)).resolves.toEqual({ ok: true });
+    expect(auth.signInWithOtp).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["otp-ip:1.2.3.4", 5, 3_600_000],
+    ["otp-ip-day:1.2.3.4", 20, 86_400_000],
+    ["otp-email:anna@example.ch", 5, 3_600_000],
+  ])("limit %s (%i per %i ms) → limit_reached", async (key, limit, windowMs) => {
+    rateLimit.mockImplementation(async (k: string) => k !== key);
+    await expect(sendShootCode(input)).resolves.toEqual({ ok: false, error: "limit_reached" });
+    expect(rateLimit).toHaveBeenCalledWith(key, limit, windowMs);
+    expect(auth.signInWithOtp).not.toHaveBeenCalled();
+    expect(admin.rpc).not.toHaveBeenCalled();
+  });
+
+  it("maps a Supabase 429 to limit_reached", async () => {
+    accountState({ user_id: "u1", confirmed: true });
+    auth.signInWithOtp.mockResolvedValueOnce({
+      data: {},
+      error: { status: 429, code: "over_email_send_rate_limit", message: "x" },
+    });
+    await expect(sendShootCode(input)).resolves.toEqual({ ok: false, error: "limit_reached" });
+  });
+
+  it("hides any other Supabase error behind ok", async () => {
+    accountState({ user_id: "u1", confirmed: true });
+    auth.signInWithOtp.mockResolvedValueOnce({
+      data: {},
+      error: { status: 422, code: "otp_disabled", message: "x" },
+    });
+    await expect(sendShootCode(input)).resolves.toEqual({ ok: true });
+  });
+});
+
+describe("verifyShootCode", () => {
+  const ok = (appMeta: Record<string, unknown>) =>
+    auth.verifyOtp.mockResolvedValueOnce({
+      data: { user: { id: "u1", app_metadata: appMeta }, session: {} },
+      error: null,
+    });
+
+  it("rejects a code that is not 6 digits", async () => {
+    await expect(verifyShootCode({ email: "a@b.ch", code: "12345" })).resolves.toEqual({
+      ok: false,
+      error: "invalid_input",
+    });
+    expect(auth.verifyOtp).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["otp-verify:anna@example.ch", 10, 900_000],
+    ["otp-verify-ip:1.2.3.4", 30, 900_000],
+  ])("limit %s (%i per %i ms) → limit_reached", async (key, limit, windowMs) => {
+    rateLimit.mockImplementation(async (k: string) => k !== key);
+    await expect(
+      verifyShootCode({ email: " Anna@Example.ch", code: "123456" })
+    ).resolves.toEqual({ ok: false, error: "limit_reached" });
+    expect(rateLimit).toHaveBeenCalledWith(key, limit, windowMs);
+    expect(auth.verifyOtp).not.toHaveBeenCalled();
+  });
+
+  it("a wrong or expired code → invalid_code", async () => {
+    auth.verifyOtp.mockResolvedValueOnce({
+      data: { user: null, session: null },
+      error: { status: 403, code: "otp_expired", message: "x" },
+    });
+    await expect(verifyShootCode({ email: "a@b.ch", code: "123456" })).resolves.toEqual({
+      ok: false,
+      error: "invalid_code",
+    });
+  });
+
+  it("a Supabase 429 → limit_reached", async () => {
+    auth.verifyOtp.mockResolvedValueOnce({
+      data: { user: null, session: null },
+      error: { status: 429, code: "over_request_rate_limit", message: "x" },
+    });
+    await expect(verifyShootCode({ email: "a@b.ch", code: "123456" })).resolves.toEqual({
+      ok: false,
+      error: "limit_reached",
+    });
+  });
+
+  it("returns the role from profiles and the needs_password flag", async () => {
+    ok({ provider: "email", needs_password: true });
+    profileRow = { role: "client" };
+    await expect(
+      verifyShootCode({ email: " Anna@Example.CH", code: "012345" })
+    ).resolves.toEqual({ ok: true, role: "client", needsPassword: true });
+    expect(auth.verifyOtp).toHaveBeenCalledWith({
+      email: "anna@example.ch",
+      token: "012345",
+      type: "email",
+    });
+    expect(admin.from).toHaveBeenCalledWith("profiles");
+    expect(profileQuery.eq).toHaveBeenCalledWith("id", "u1");
+  });
+
+  it("a photographer without the flag", async () => {
+    ok({ provider: "email" });
+    profileRow = { role: "photographer" };
+    await expect(verifyShootCode({ email: "a@b.ch", code: "123456" })).resolves.toEqual({
+      ok: true,
+      role: "photographer",
+      needsPassword: false,
+    });
+  });
+
+  it("only a literal true counts as the flag", async () => {
+    ok({ needs_password: "true" });
+    profileRow = { role: "client" };
+    await expect(verifyShootCode({ email: "a@b.ch", code: "123456" })).resolves.toMatchObject({
+      needsPassword: false,
+    });
+  });
+});
+
+describe("setInitialPassword", () => {
+  const flagged = { id: "u1", app_metadata: { provider: "email", needs_password: true } };
+
+  it("rejects a short password", async () => {
+    getSessionUser.mockResolvedValue(flagged);
+    await expect(setInitialPassword({ password: "1234567" })).resolves.toEqual({
+      ok: false,
+      error: "invalid_input",
+    });
+  });
+
+  it("requires a session", async () => {
+    await expect(setInitialPassword({ password: "password123" })).resolves.toEqual({
+      ok: false,
+      error: "unauthorized",
+    });
+  });
+
+  it("refuses users without the flag", async () => {
+    getSessionUser.mockResolvedValue({ id: "u1", app_metadata: { provider: "email" } });
+    await expect(setInitialPassword({ password: "password123" })).resolves.toEqual({
+      ok: false,
+      error: "forbidden",
+    });
+    expect(auth.updateUser).not.toHaveBeenCalled();
+    expect(admin.auth.admin.updateUserById).not.toHaveBeenCalled();
+  });
+
+  it("sets the password through the user's own session, then clears the flag", async () => {
+    getSessionUser.mockResolvedValue(flagged);
+    await expect(setInitialPassword({ password: "password123" })).resolves.toEqual({ ok: true });
+    expect(auth.updateUser).toHaveBeenCalledWith({ password: "password123" });
+    // An admin password change would end the session the user just got.
+    expect(admin.auth.admin.updateUserById).toHaveBeenCalledWith("u1", {
+      app_metadata: { needs_password: false },
+    });
+    expect(calls).toEqual(["updateUser", "updateUserById"]);
+  });
+
+  it("keeps the flag when the password could not be set", async () => {
+    getSessionUser.mockResolvedValue(flagged);
+    auth.updateUser.mockResolvedValueOnce({
+      data: { user: null },
+      error: { status: 500, code: "unexpected_failure", message: "x" },
+    });
+    await expect(setInitialPassword({ password: "password123" })).resolves.toEqual({
+      ok: false,
+      error: "generic",
+    });
+    expect(admin.auth.admin.updateUserById).not.toHaveBeenCalled();
+  });
+
+  it("a password Supabase finds too weak → invalid_input, flag kept", async () => {
+    getSessionUser.mockResolvedValue(flagged);
+    auth.updateUser.mockResolvedValueOnce({
+      data: { user: null },
+      error: { status: 422, code: "weak_password", message: "x" },
+    });
+    await expect(setInitialPassword({ password: "password123" })).resolves.toEqual({
+      ok: false,
+      error: "invalid_input",
+    });
+    expect(admin.auth.admin.updateUserById).not.toHaveBeenCalled();
+  });
+
+  it("a retry with the same password still clears the flag", async () => {
+    getSessionUser.mockResolvedValue(flagged);
+    auth.updateUser.mockResolvedValueOnce({
+      data: { user: null },
+      error: { status: 422, code: "same_password", message: "x" },
+    });
+    await expect(setInitialPassword({ password: "password123" })).resolves.toEqual({ ok: true });
+    expect(admin.auth.admin.updateUserById).toHaveBeenCalledWith("u1", {
+      app_metadata: { needs_password: false },
+    });
+  });
+
+  it("fails without touching the password when there is no admin client", async () => {
+    getSessionUser.mockResolvedValue(flagged);
+    createAdminClient.mockReturnValue(null);
+    await expect(setInitialPassword({ password: "password123" })).resolves.toEqual({
+      ok: false,
+      error: "generic",
+    });
+    expect(auth.updateUser).not.toHaveBeenCalled();
+  });
+
+  it("reports a failed flag update", async () => {
+    getSessionUser.mockResolvedValue(flagged);
+    admin.auth.admin.updateUserById.mockResolvedValueOnce({
+      data: { user: null },
+      error: { status: 500, message: "x" },
+    });
+    await expect(setInitialPassword({ password: "password123" })).resolves.toEqual({
+      ok: false,
+      error: "generic",
+    });
+  });
+});

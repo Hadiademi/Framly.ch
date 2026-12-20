@@ -246,3 +246,29 @@ describe("new order notice", () => {
     await expect(createShootAction(openShoot)).resolves.toEqual({ ok: true, id: "s1" });
   });
 });
+
+// A visitor who signed up with the email code has no password yet; the order
+// waits until the password step cleared app_metadata.needs_password.
+describe("needs_password", () => {
+  it("createShootAction refuses while the flag is set, without inserting", async () => {
+    rateLimit.mockResolvedValue(true);
+    getSessionUser.mockResolvedValue({ id: "client-1", app_metadata: { needs_password: true } });
+    getProfile.mockResolvedValue({ role: "client", display_name: "Anna" });
+    const insert = vi.fn();
+    createClient.mockResolvedValue({ from: vi.fn(() => ({ insert })) });
+    await expect(createShootAction(openShoot)).resolves.toEqual({ ok: false, error: "needs_password" });
+    expect(insert).not.toHaveBeenCalled();
+    expect(rateLimit).not.toHaveBeenCalled();
+  });
+
+  it("createShootAction publishes once the flag is cleared", async () => {
+    rateLimit.mockResolvedValue(true);
+    getSessionUser.mockResolvedValue({ id: "client-1", app_metadata: { needs_password: false } });
+    getProfile.mockResolvedValue({ role: "client", display_name: "Anna" });
+    const insert = vi.fn(() => ({
+      select: () => ({ single: vi.fn().mockResolvedValue({ data: { id: "s1" }, error: null }) }),
+    }));
+    createClient.mockResolvedValue({ from: vi.fn(() => ({ insert })) });
+    await expect(createShootAction(openShoot)).resolves.toEqual({ ok: true, id: "s1" });
+  });
+});
