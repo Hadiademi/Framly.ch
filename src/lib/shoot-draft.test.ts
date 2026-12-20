@@ -1,11 +1,45 @@
 import { describe, expect, it } from "vitest";
 import {
+  ANON_DRAFT_KEY,
+  adoptAnonDraft,
+  browserDraftStorage,
   draftKey,
   deserializeDraft,
   isMeaningfulDraft,
+  openDraft,
+  openingStep,
+  pendingCodeSentAt,
   pickDraftValues,
+  readAnonDraft,
   serializeDraft,
+  writeDraft,
+  type ShootDraft,
 } from "./shoot-draft";
+
+const HOUR = 3_600_000;
+const NOW = Date.UTC(2026, 11, 21, 12, 0, 0);
+
+/** In-memory stand-in for localStorage. */
+function fakeStorage(entries: Record<string, string> = {}) {
+  const map = new Map(Object.entries(entries));
+  return {
+    map,
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => void map.set(key, value),
+    removeItem: (key: string) => void map.delete(key),
+  };
+}
+
+function draft(overrides: Partial<ShootDraft> = {}): ShootDraft {
+  return {
+    values: { type: "wedding", locationCity: "Bern", title: "Hochzeit" },
+    step: 3,
+    savedAt: NOW,
+    photoCount: 1,
+    account: { name: "Anna", email: "anna@example.ch", codeSentAt: NOW - 60_000 },
+    ...overrides,
+  };
+}
 
 describe("draftKey", () => {
   it("namespaces the key per user id", () => {
@@ -84,19 +118,36 @@ describe("isMeaningfulDraft", () => {
 });
 
 describe("serializeDraft / deserializeDraft round-trip", () => {
-  it("round-trips values and step through storage", () => {
-    const raw = serializeDraft(
-      { title: "Wedding", locationCity: "Zürich", discipline: "photo", durationHours: 4 },
-      1
-    );
-    expect(deserializeDraft(raw)).toEqual({
-      values: {
-        title: "Wedding",
-        locationCity: "Zürich",
-        discipline: "photo",
-        durationHours: 4,
-      },
+  it("round-trips values, step, time, photo count and the account step", () => {
+    const saved = draft();
+    expect(deserializeDraft(serializeDraft(saved))).toEqual(saved);
+  });
+
+  it("keeps only persistable values on the way out", () => {
+    const raw = serializeDraft({
+      values: { title: "Wedding", refImages: [], budgetMinChf: Number.NaN } as Record<string, unknown>,
       step: 1,
+      savedAt: NOW,
+      photoCount: 0,
+    });
+    expect(deserializeDraft(raw)).toEqual({
+      values: { title: "Wedding" },
+      step: 1,
+      savedAt: NOW,
+      photoCount: 0,
+    });
+  });
+
+  it("reads an old payload (no savedAt, budgetUnclear or photoCount) as a valid draft", () => {
+    const raw = JSON.stringify({
+      values: { discipline: "photo", type: "portrait", locationCity: "Chur", title: "Alt" },
+      step: 2,
+    });
+    expect(deserializeDraft(raw)).toEqual({
+      values: { discipline: "photo", type: "portrait", locationCity: "Chur", title: "Alt" },
+      step: 2,
+      savedAt: 0,
+      photoCount: 0,
     });
   });
 
@@ -114,14 +165,36 @@ describe("serializeDraft / deserializeDraft round-trip", () => {
     expect(deserializeDraft("null")).toBeNull();
   });
 
-  it("clamps an out-of-range or missing step to 0", () => {
-    expect(deserializeDraft(JSON.stringify({ values: { title: "x" } }))).toEqual({
-      values: { title: "x" },
-      step: 0,
-    });
+  it("clamps an out-of-range or missing step to 0; the account step (3) is a step", () => {
+    const at = (step: unknown) =>
+      deserializeDraft(JSON.stringify({ values: { title: "x" }, step }))?.step;
+    expect(at(undefined)).toBe(0);
+    expect(at(99)).toBe(0);
+    expect(at(4)).toBe(0);
+    expect(at(-1)).toBe(0);
+    expect(at(1.5)).toBe(0);
+    expect(at(3)).toBe(3);
+  });
+
+  it("drops a broken photo count, time or account part instead of failing", () => {
+    const parsed = deserializeDraft(
+      JSON.stringify({
+        values: { title: "x" },
+        step: 1,
+        savedAt: "yesterday",
+        photoCount: 7,
+        account: { name: "Anna", email: 42, codeSentAt: null },
+      })
+    );
+    expect(parsed).toEqual({ values: { title: "x" }, step: 1, savedAt: 0, photoCount: 0 });
     expect(
-      deserializeDraft(JSON.stringify({ values: { title: "x" }, step: 99 }))
-    ).toEqual({ values: { title: "x" }, step: 0 });
+      deserializeDraft(JSON.stringify({ values: {}, step: 0, photoCount: -1 }))?.photoCount
+    ).toBe(0);
+    expect(
+      deserializeDraft(
+        JSON.stringify({ values: {}, step: 0, account: { name: "A", email: "a@b.ch", codeSentAt: "x" } })
+      )?.account
+    ).toBeUndefined();
   });
 
   it("ignores unknown persisted keys on the way back in", () => {
@@ -129,6 +202,187 @@ describe("serializeDraft / deserializeDraft round-trip", () => {
       values: { title: "x", hacked: true },
       step: 2,
     });
-    expect(deserializeDraft(raw)).toEqual({ values: { title: "x" }, step: 2 });
+    expect(deserializeDraft(raw)?.values).toEqual({ title: "x" });
+  });
+});
+
+describe("adoptAnonDraft", () => {
+  const userKey = draftKey("user-1");
+
+  it("adopts a 23 h old visitor draft when the user has none: writes the user key, removes the anon key", () => {
+    const anon = draft({ savedAt: NOW - 23 * HOUR });
+    const storage = fakeStorage({ [ANON_DRAFT_KEY]: serializeDraft(anon) });
+
+    expect(adoptAnonDraft(storage, userKey, NOW)).toEqual(anon);
+    expect(deserializeDraft(storage.getItem(userKey))).toEqual(anon);
+    expect(storage.getItem(ANON_DRAFT_KEY)).toBeNull();
+  });
+
+  it("drops a 25 h old visitor draft and adopts nothing", () => {
+    const storage = fakeStorage({
+      [ANON_DRAFT_KEY]: serializeDraft(draft({ savedAt: NOW - 25 * HOUR })),
+    });
+
+    expect(adoptAnonDraft(storage, userKey, NOW)).toBeNull();
+    expect(storage.getItem(ANON_DRAFT_KEY)).toBeNull();
+    expect(storage.getItem(userKey)).toBeNull();
+  });
+
+  it("keeps the user's own draft and removes the anon key", () => {
+    const own = serializeDraft(
+      draft({ values: { type: "event", title: "Eigener Entwurf" }, step: 1, account: undefined })
+    );
+    const storage = fakeStorage({
+      [userKey]: own,
+      [ANON_DRAFT_KEY]: serializeDraft(draft({ savedAt: NOW - HOUR })),
+    });
+
+    expect(adoptAnonDraft(storage, userKey, NOW)).toBeNull();
+    expect(storage.getItem(userKey)).toBe(own);
+    expect(storage.getItem(ANON_DRAFT_KEY)).toBeNull();
+  });
+
+  it("adopts over an untouched (all-default) user draft", () => {
+    const anon = draft({ savedAt: NOW - HOUR });
+    const storage = fakeStorage({
+      [userKey]: serializeDraft({ values: { discipline: "photo" }, step: 0, savedAt: 0, photoCount: 0 }),
+      [ANON_DRAFT_KEY]: serializeDraft(anon),
+    });
+
+    expect(adoptAnonDraft(storage, userKey, NOW)).toEqual(anon);
+    expect(deserializeDraft(storage.getItem(userKey))).toEqual(anon);
+  });
+
+  it("does nothing without a visitor draft", () => {
+    const storage = fakeStorage();
+    expect(adoptAnonDraft(storage, userKey, NOW)).toBeNull();
+    expect(storage.map.size).toBe(0);
+  });
+});
+
+describe("readAnonDraft", () => {
+  it("returns a visitor draft younger than 24 h", () => {
+    const anon = draft({ savedAt: NOW - 23 * HOUR });
+    const storage = fakeStorage({ [ANON_DRAFT_KEY]: serializeDraft(anon) });
+    expect(readAnonDraft(storage, NOW)).toEqual(anon);
+    expect(storage.getItem(ANON_DRAFT_KEY)).not.toBeNull();
+  });
+
+  it("removes a visitor draft older than 24 h (or one from before drafts had a time)", () => {
+    const stale = fakeStorage({
+      [ANON_DRAFT_KEY]: serializeDraft(draft({ savedAt: NOW - 25 * HOUR })),
+    });
+    expect(readAnonDraft(stale, NOW)).toBeNull();
+    expect(stale.getItem(ANON_DRAFT_KEY)).toBeNull();
+
+    const old = fakeStorage({
+      [ANON_DRAFT_KEY]: JSON.stringify({ values: { type: "wedding" }, step: 1 }),
+    });
+    expect(readAnonDraft(old, NOW)).toBeNull();
+    expect(old.getItem(ANON_DRAFT_KEY)).toBeNull();
+  });
+});
+
+describe("pendingCodeSentAt", () => {
+  const account = (codeSentAt: number | null) => ({ name: "Anna", email: "a@b.ch", codeSentAt });
+
+  it("returns when the code was sent while it is less than 1 hour old", () => {
+    expect(pendingCodeSentAt(account(NOW - 59 * 60_000), NOW)).toBe(NOW - 59 * 60_000);
+  });
+
+  it("returns null for an expired code, no code or no account part", () => {
+    expect(pendingCodeSentAt(account(NOW - 61 * 60_000), NOW)).toBeNull();
+    expect(pendingCodeSentAt(account(null), NOW)).toBeNull();
+    expect(pendingCodeSentAt(undefined, NOW)).toBeNull();
+  });
+});
+
+describe("openingStep", () => {
+  it("opens the details step (3rd) for a client back from Google: the account step is gone", () => {
+    expect(openingStep(3, { hasAccountStep: false, needsPassword: false })).toBe(2);
+  });
+
+  it("reopens the account step (password) while the account still owes its first password", () => {
+    expect(openingStep(3, { hasAccountStep: true, needsPassword: true })).toBe(3);
+    expect(openingStep(1, { hasAccountStep: true, needsPassword: true })).toBe(3);
+  });
+
+  it("keeps a visitor where they were, the account step included", () => {
+    expect(openingStep(3, { hasAccountStep: true, needsPassword: false })).toBe(3);
+    expect(openingStep(1, { hasAccountStep: true, needsPassword: false })).toBe(1);
+    expect(openingStep(0, { hasAccountStep: false, needsPassword: false })).toBe(0);
+  });
+});
+
+describe("openDraft", () => {
+  it("a visitor opens the anon draft", () => {
+    const anon = draft({ savedAt: NOW - HOUR });
+    const storage = fakeStorage({ [ANON_DRAFT_KEY]: serializeDraft(anon) });
+    expect(openDraft(storage, null, NOW)).toEqual({
+      key: ANON_DRAFT_KEY,
+      draft: anon,
+      adopted: false,
+      openedAt: NOW,
+    });
+  });
+
+  it("a signed-in client adopts the anon draft under their own key", () => {
+    const anon = draft({ savedAt: NOW - HOUR });
+    const storage = fakeStorage({ [ANON_DRAFT_KEY]: serializeDraft(anon) });
+    expect(openDraft(storage, draftKey("u-1"), NOW)).toEqual({
+      key: draftKey("u-1"),
+      draft: anon,
+      adopted: true,
+      openedAt: NOW,
+    });
+  });
+
+  it("a signed-in client with no visitor draft opens their own", () => {
+    const own = draft({ account: undefined, step: 1 });
+    const storage = fakeStorage({ [draftKey("u-1")]: serializeDraft(own) });
+    expect(openDraft(storage, draftKey("u-1"), NOW)).toEqual({
+      key: draftKey("u-1"),
+      draft: own,
+      adopted: false,
+      openedAt: NOW,
+    });
+  });
+
+  it("an untouched draft opens as nothing", () => {
+    const storage = fakeStorage({
+      [draftKey("u-1")]: serializeDraft({ values: {}, step: 0, savedAt: NOW, photoCount: 0 }),
+    });
+    expect(openDraft(storage, draftKey("u-1"), NOW).draft).toBeNull();
+  });
+});
+
+describe("writeDraft", () => {
+  it("writes a meaningful draft stamped with the save time, and skips an untouched one", () => {
+    const storage = fakeStorage();
+    writeDraft(storage, "k", draft({ savedAt: 1 }), NOW);
+    expect(deserializeDraft(storage.getItem("k"))).toEqual(draft({ savedAt: NOW }));
+
+    writeDraft(storage, "k2", { values: { discipline: "photo" }, step: 0, photoCount: 0 }, NOW);
+    expect(storage.getItem("k2")).toBeNull();
+  });
+
+  it("never throws when storage is full or blocked", () => {
+    const storage = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+      removeItem: () => {},
+    };
+    expect(() => writeDraft(storage, "k", draft())).not.toThrow();
+  });
+});
+
+describe("browserDraftStorage", () => {
+  it("without localStorage (server render) keeps nothing and never throws", () => {
+    const storage = browserDraftStorage();
+    expect(() => storage.setItem("k", "v")).not.toThrow();
+    expect(storage.getItem("k")).toBeNull();
+    expect(() => storage.removeItem("k")).not.toThrow();
   });
 });

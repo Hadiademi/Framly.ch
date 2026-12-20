@@ -246,7 +246,8 @@
     "editTitle": "Auftrag bearbeiten",
     "saveChanges": "Änderungen speichern",
     "draftRestored": "Entwurf wiederhergestellt",
-    "discardDraft": "Entwurf verwerfen"
+    "discardDraft": "Entwurf verwerfen",
+    "photosLost": "Bitte füge deine Referenzfotos erneut hinzu."
   },
   "shootAccount": {
     "intro": "Fast geschafft. Wir senden dir einen 6-stelligen Code per E-Mail. Damit bestätigst du deine Adresse, und die Angebote der Fotograf:innen kommen sicher bei dir an.",

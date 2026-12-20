@@ -1,18 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useForm } from "react-hook-form";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { useForm, useWatch } from "react-hook-form";
 import { useLocale, useTranslations } from "next-intl";
 import type { z } from "zod";
 import { Link } from "@/i18n/navigation";
 import { sendShootCode, verifyShootCode } from "@/lib/actions/shoot-account";
 import { CONTACT_EMAIL } from "@/lib/contact";
+import { pendingCodeSentAt, type DraftAccount } from "@/lib/shoot-draft";
 import { errorKey } from "@/lib/error-messages";
 import { useShootFormTracking } from "@/lib/use-shoot-form-tracking";
 import { localizedZodResolver } from "@/lib/validation/resolver";
 import { sendShootCodeSchema } from "@/lib/validation/shoot-account";
 import { useValidationMessage } from "@/lib/validation/use-validation-message";
 import { Spinner } from "@/components/ui/spinner";
+import { GoogleButton } from "@/components/google-button";
 
 /** "Code erneut senden" stays off this long after every send. */
 export const RESEND_COOLDOWN_MS = 60_000;
@@ -24,6 +26,9 @@ const detailsSchema = sendShootCodeSchema.pick({
   website: true,
 });
 type Details = z.infer<typeof detailsSchema>;
+
+/** The account part of a restored draft, and when it was restored. */
+export type RestoredAccount = { account: DraftAccount; now: number };
 
 export type VerifiedAccount = {
   role: "client" | "photographer";
@@ -47,11 +52,25 @@ const secondaryButton =
  * already has an account (sendShootCode answers the same for every case).
  * After a correct code the visitor is signed in and `onVerified` decides what
  * comes next (password, publish, or the photographer message).
+ *
+ * Name, email and when the code was sent go into the order draft
+ * (`onDraftChange`): phones often reload the tab after the switch to the mail
+ * app, and a reload within the code's hour comes back to the code field with
+ * the countdown still running.
  */
 export default function AccountStep({
   onVerified,
+  restored,
+  onDraftChange,
+  googleEnabled,
+  onBeforeGoogle,
 }: {
   onVerified: (account: VerifiedAccount) => void | Promise<void>;
+  restored: RestoredAccount | null;
+  onDraftChange: (account: DraftAccount) => void;
+  googleEnabled: boolean;
+  /** Saves the draft and its photos before the page leaves for Google. */
+  onBeforeGoogle: () => Promise<unknown>;
 }) {
   const t = useTranslations("shootAccount");
   const tAuth = useTranslations("auth");
@@ -60,10 +79,27 @@ export default function AccountStep({
   const locale = useLocale() as "de" | "fr" | "en";
   const trackForm = useShootFormTracking();
 
-  const [phase, setPhase] = useState<"details" | "code">("details");
+  // A code sent less than an hour ago (restored draft) still works: back to
+  // the code field for it.
+  const restoredCodeAt = restored ? pendingCodeSentAt(restored.account, restored.now) : null;
+  const [phase, setPhase] = useState<"details" | "code">(
+    restoredCodeAt !== null ? "code" : "details"
+  );
   // What the last successful send went to, and when (drives the countdown).
-  const [sent, setSent] = useState<{ details: Details; at: number } | null>(null);
-  const [now, setNow] = useState(0);
+  const [sent, setSent] = useState<{ details: Details; at: number } | null>(() =>
+    restored && restoredCodeAt !== null
+      ? {
+          details: {
+            displayName: restored.account.name,
+            email: restored.account.email,
+            acceptTerms: true,
+            website: "",
+          },
+          at: restoredCodeAt,
+        }
+      : null
+  );
+  const [now, setNow] = useState(restored?.now ?? 0);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState<"send" | "resend" | "verify" | null>(null);
   // Blocks a second request before the disabled state has rendered (double
@@ -77,16 +113,41 @@ export default function AccountStep({
     register,
     handleSubmit,
     setFocus,
+    control,
     formState: { errors },
   } = useForm<Details>({
     resolver: localizedZodResolver(detailsSchema),
     defaultValues: {
-      displayName: "",
-      email: "",
-      acceptTerms: false as unknown as true,
+      displayName: restored?.account.name ?? "",
+      email: restored?.account.email ?? "",
+      // Accepted when the restored code was sent, as before the reload.
+      acceptTerms: (restoredCodeAt !== null) as true,
       website: "",
     },
   });
+
+  // Keep the draft's account part current: what the code was sent to while
+  // on the code field, else what is typed (with the send time only if the
+  // typed address is the one the code went to).
+  const [typedName, typedEmail] = useWatch({ control, name: ["displayName", "email"] });
+  const reportDraft = useEffectEvent((account: DraftAccount) => onDraftChange(account));
+  useEffect(() => {
+    if (phase === "code" && sent) {
+      reportDraft({
+        name: sent.details.displayName,
+        email: sent.details.email,
+        codeSentAt: sent.at,
+      });
+      return;
+    }
+    const email = typedEmail ?? "";
+    reportDraft({
+      name: typedName ?? "",
+      email,
+      codeSentAt:
+        sent && sent.details.email === email.trim().toLowerCase() ? sent.at : null,
+    });
+  }, [phase, sent, typedName, typedEmail]);
 
   useEffect(() => {
     trackForm("account");
@@ -334,6 +395,24 @@ export default function AccountStep({
           {t("sendCode")}
           {busy === "send" && <Spinner className="h-[18px] w-[18px]" />}
         </button>
+
+        {googleEnabled && (
+          <>
+            <div className="flex items-center gap-3">
+              <span className="h-px flex-1 bg-line" />
+              <span className="label text-mute-2">{tAuth("orDivider")}</span>
+              <span className="h-px flex-1 bg-line" />
+            </div>
+            <GoogleButton
+              // The account's role (GoogleButton prop), not an ARIA role.
+              // eslint-disable-next-line jsx-a11y/aria-role
+              role="client"
+              next={`/${locale}/shoots/new`}
+              onBeforeRedirect={onBeforeGoogle}
+            />
+            <p className="text-center text-[12px] text-mute-2">{tAuth("googleConsent")}</p>
+          </>
+        )}
       </form>
     );
   }

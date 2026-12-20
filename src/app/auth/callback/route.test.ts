@@ -55,3 +55,29 @@ describe("OAuth callback locale", () => {
     expect(db.update).toHaveBeenCalledWith({ locale: "de" });
   });
 });
+
+// Google from the order form's account step: the visitor comes back to the
+// form (with the draft), not to /home.
+describe("OAuth callback next", () => {
+  it("next=/de/shoots/new&role=client returns a returning user to the order form", async () => {
+    const db = fakeSupabase("2026-01-01T00:00:00Z");
+    const res = await callback("locale=de&role=client&next=%2Fde%2Fshoots%2Fnew");
+
+    expect(db.supabase.rpc).toHaveBeenCalledWith("set_initial_role", { p_role: "client" });
+    expect(res.headers.get("location")).toBe("https://framly.ch/de/shoots/new");
+  });
+
+  it("a brand-new Google client lands on the order form too (with the signup flag)", async () => {
+    fakeSupabase(new Date().toISOString());
+    const res = await callback("locale=de&role=client&next=/de/shoots/new");
+
+    expect(res.headers.get("location")).toBe("https://framly.ch/de/shoots/new?signup=1");
+  });
+
+  it("an off-site next still falls back to home", async () => {
+    fakeSupabase("2026-01-01T00:00:00Z");
+    const res = await callback("locale=de&role=client&next=https://evil.example/de/shoots/new");
+
+    expect(res.headers.get("location")).toBe("https://framly.ch/de/home");
+  });
+});

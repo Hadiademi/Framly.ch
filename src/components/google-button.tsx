@@ -37,12 +37,62 @@ function GoogleGlyph() {
 export const GOOGLE_AUTH_ENABLED =
   process.env.NEXT_PUBLIC_GOOGLE_AUTH === "1";
 
+type GoogleRole = "client" | "photographer";
+
+/**
+ * Leaves for Google sign-in. `beforeRedirect` runs (and is awaited) first, so
+ * whatever must survive the round trip is stored before the page goes away;
+ * a failure there never blocks the sign-in. `next` is where the callback
+ * sends the user afterwards (kept on-origin by the callback). True when the
+ * redirect started.
+ */
+export async function continueWithGoogle({
+  origin,
+  locale,
+  role,
+  next,
+  beforeRedirect,
+  signIn,
+}: {
+  origin: string;
+  locale: string;
+  role?: GoogleRole;
+  next?: string;
+  beforeRedirect?: () => Promise<unknown> | void;
+  signIn: (redirectTo: string) => Promise<{ error: unknown }>;
+}): Promise<boolean> {
+  try {
+    await beforeRedirect?.();
+  } catch {
+    // Saving is best effort; the sign-in still goes ahead.
+  }
+  const params = new URLSearchParams({ locale });
+  if (role) params.set("role", role);
+  if (next) params.set("next", next);
+  try {
+    const { error } = await signIn(`${origin}/auth/callback?${params.toString()}`);
+    return !error;
+  } catch {
+    // Offline or blocked: the button becomes usable again.
+    return false;
+  }
+}
+
 /**
  * "Continue with Google". On the register page a `role` is passed so a brand
  * new OAuth user is created with the role they chose; on the login page no role
- * is needed (existing users keep theirs).
+ * is needed (existing users keep theirs). The order form passes `next` to come
+ * back to the form, and `onBeforeRedirect` to save the draft first.
  */
-export function GoogleButton({ role }: { role?: "client" | "photographer" }) {
+export function GoogleButton({
+  role,
+  next,
+  onBeforeRedirect,
+}: {
+  role?: GoogleRole;
+  next?: string;
+  onBeforeRedirect?: () => Promise<unknown> | void;
+}) {
   const t = useTranslations("auth");
   const locale = useLocale();
   const [busy, setBusy] = useState(false);
@@ -50,14 +100,16 @@ export function GoogleButton({ role }: { role?: "client" | "photographer" }) {
   async function onClick() {
     setBusy(true);
     const supabase = createClient();
-    const params = new URLSearchParams({ locale });
-    if (role) params.set("role", role);
-    const redirectTo = `${window.location.origin}/auth/callback?${params.toString()}`;
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo },
+    const started = await continueWithGoogle({
+      origin: window.location.origin,
+      locale,
+      role,
+      next,
+      beforeRedirect: onBeforeRedirect,
+      signIn: (redirectTo) =>
+        supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo } }),
     });
-    if (error) setBusy(false);
+    if (!started) setBusy(false);
   }
 
   return (

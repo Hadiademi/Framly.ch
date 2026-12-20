@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useForm, useWatch, type FieldErrors } from "react-hook-form";
 import { localizedZodResolver } from "@/lib/validation/resolver";
 import { useValidationMessage } from "@/lib/validation/use-validation-message";
@@ -15,14 +15,26 @@ import { track } from "@/lib/track";
 import { downscaleImage } from "@/lib/image-downscale";
 import { Spinner } from "@/components/ui/spinner";
 import {
+  ANON_DRAFT_KEY,
+  browserDraftStorage,
   draftKey,
-  deserializeDraft,
-  isMeaningfulDraft,
-  serializeDraft,
+  openDraft,
+  openingStep,
+  pickDraftValues,
+  writeDraft,
+  type DraftAccount,
+  type DraftContent,
 } from "@/lib/shoot-draft";
+import {
+  createDraftPhotoSaver,
+  createIdbPhotoStore,
+  dropDraft,
+  openDraftPhotos,
+  saveDraftNow,
+} from "@/lib/shoot-draft-photos";
 import { cantonOptions } from "@/lib/canton-names";
 import { PhotographerCannotPost } from "@/components/photographer-cannot-post";
-import AccountStep, { type VerifiedAccount } from "./account-step";
+import AccountStep, { type RestoredAccount, type VerifiedAccount } from "./account-step";
 import PasswordStep from "./password-step";
 
 // Type, where and when, details. Visitors (and an account that still owes its
@@ -66,7 +78,9 @@ type NewShootFormProps = {
   googleEnabled: boolean;
 };
 
-export default function NewShootForm({ userId, needsPassword }: NewShootFormProps) {
+type RefImage = { file: File; url: string };
+
+export default function NewShootForm({ userId, needsPassword, googleEnabled }: NewShootFormProps) {
   const t = useTranslations("createShoot");
   const tAccount = useTranslations("shootAccount");
   const validationMessage = useValidationMessage();
@@ -78,7 +92,8 @@ export default function NewShootForm({ userId, needsPassword }: NewShootFormProp
   const router = useRouter();
   // The props describe who opened the form. A correct email code signs the
   // visitor in and Next re-renders the page with new props; the form keeps
-  // going on its own state, so the draft key and the steps stay as they were.
+  // going on its own state (steps, account), and only the draft moves to the
+  // user's key (see the adoption effect below).
   const [initialUserId] = useState(userId);
   const [account, setAccount] = useState<AccountState>(
     userId === null ? "visitor" : needsPassword ? "needsPassword" : "ready"
@@ -96,9 +111,22 @@ export default function NewShootForm({ userId, needsPassword }: NewShootFormProp
     : step === FORM_STEP_COUNT - 1;
   const [serverError, setServerError] = useState<string | null>(null);
   const [draftRestored, setDraftRestored] = useState(false);
+  // The draft had reference photos that could not be brought back.
+  const [photosLost, setPhotosLost] = useState(false);
+  // The visitor's account step as last reported (name, email, code sent at),
+  // and as restored from the draft (read once when the step mounts).
+  const [accountDraft, setAccountDraft] = useState<DraftAccount | undefined>(undefined);
+  const [restoredAccount, setRestoredAccount] = useState<RestoredAccount | null>(null);
   // Reference images are held in memory and uploaded after the shoot is created
-  // (the upload needs the new shoot id, which only exists post-insert).
-  const [refImages, setRefImages] = useState<{ file: File; url: string }[]>([]);
+  // (the upload needs the new shoot id, which only exists post-insert). A
+  // downscaled copy is kept in IndexedDB with the draft.
+  const [refImages, setRefImages] = useState<RefImage[]>([]);
+  const [photoSaver] = useState(() =>
+    createDraftPhotoSaver(createIdbPhotoStore(), downscaleImage)
+  );
+  // Where the draft is saved: the anon key until the visitor signs in, then
+  // the user's key.
+  const draftKeyRef = useRef(userId ? draftKey(userId) : ANON_DRAFT_KEY);
   // Step changes the user makes move focus to the new step's heading; the
   // buttons that triggered them are replaced, so focus would otherwise drop
   // to <body>.
@@ -125,26 +153,32 @@ export default function NewShootForm({ userId, needsPassword }: NewShootFormProp
     }
   }, [step, trackForm]);
 
+  function changeRefImages(next: RefImage[]) {
+    setRefImages(next);
+    void photoSaver.save(
+      () => draftKeyRef.current,
+      next.map((r) => r.file)
+    );
+  }
+
   function addRefFiles(files: FileList | null) {
     if (!files) return;
     const incoming = Array.from(files).filter((f) =>
       f.type.startsWith("image/")
     );
-    setRefImages((prev) => {
-      const room = MAX_REF_IMAGES - prev.length;
-      const next = incoming
-        .slice(0, Math.max(0, room))
-        .map((file) => ({ file, url: URL.createObjectURL(file) }));
-      return [...prev, ...next];
-    });
+    const room = MAX_REF_IMAGES - refImages.length;
+    if (room <= 0 || incoming.length === 0) return;
+    setPhotosLost(false);
+    changeRefImages([
+      ...refImages,
+      ...incoming.slice(0, room).map((file) => ({ file, url: URL.createObjectURL(file) })),
+    ]);
   }
 
   function removeRefImage(url: string) {
-    setRefImages((prev) => {
-      const target = prev.find((r) => r.url === url);
-      if (target) URL.revokeObjectURL(target.url);
-      return prev.filter((r) => r.url !== url);
-    });
+    const target = refImages.find((r) => r.url === url);
+    if (target) URL.revokeObjectURL(target.url);
+    changeRefImages(refImages.filter((r) => r.url !== url));
   }
 
   const today = new Date().toISOString().split("T")[0];
@@ -166,67 +200,135 @@ export default function NewShootForm({ userId, needsPassword }: NewShootFormProp
     mode: "onTouched",
   });
 
+  // One publish at a time, and none after a success (the page is already on
+  // its way to the new shoot): a double click must never create two shoots.
+  const publishing = useRef(false);
+  const published = useRef(false);
+
   const budgetUnclear = useWatch({ control, name: "budgetUnclear" });
   const selectedType = useWatch({ control, name: "type" });
   const selectedDiscipline = useWatch({ control, name: "discipline" });
   // All form values, reactive — drives the debounced autosave below.
   const watchedValues = useWatch({ control });
 
-  // Visitors keep one draft per device under the "anon" key.
-  const key = draftKey(initialUserId ?? "anon");
+  // The draft as it stands now (values, step, photo count, account step).
+  function currentDraft(): DraftContent {
+    return {
+      values: pickDraftValues(getValues()),
+      step,
+      photoCount: refImages.length,
+      account: account === "visitor" ? accountDraft : undefined,
+    };
+  }
 
-  // Restore a saved draft once on mount.
+  // Restore once on mount: a visitor's draft (younger than 24 h), or the
+  // user's, adopting a visitor draft left on this device (reload after the
+  // email code, back from Google). Text at once, photos when IndexedDB answers.
   useEffect(() => {
-    try {
-      const draft = deserializeDraft(localStorage.getItem(key));
-      if (draft && isMeaningfulDraft(draft.values)) {
-        reset({ ...DEFAULT_VALUES, ...draft.values });
-        // One-time sync of local state from localStorage (an external store),
-        // matching the repo's theme-toggle pattern.
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setStep(draft.step);
-        setDraftRestored(true);
+    const opened = openDraft(browserDraftStorage(), userId ? draftKey(userId) : null);
+    draftKeyRef.current = opened.key;
+    const { draft } = opened;
+    /* eslint-disable react-hooks/set-state-in-effect -- one-time sync from
+       localStorage (an external store), like the repo's theme toggle. */
+    if (draft) {
+      reset({ ...DEFAULT_VALUES, ...draft.values });
+      const opening = openingStep(draft.step, {
+        hasAccountStep,
+        needsPassword: account === "needsPassword",
+      });
+      setStep(opening);
+      if (account === "visitor" && draft.account) {
+        setAccountDraft(draft.account);
+        setRestoredAccount({ account: draft.account, now: opened.openedAt });
       }
-    } catch {
-      // Malformed/old payload — ignore and start fresh.
+      if (account === "visitor" && opening === ACCOUNT_STEP) setAccountOpened(true);
+      setDraftRestored(true);
     }
-    // Restore is intentionally per-user and mount-only.
+    /* eslint-enable react-hooks/set-state-in-effect */
+    let cancelled = false;
+    void openDraftPhotos(photoSaver.store, opened).then(({ files, lost }) => {
+      if (cancelled) return;
+      photoSaver.keep(files);
+      if (files.length > 0) {
+        setRefImages((prev) =>
+          prev.length > 0 ? prev : files.map((file) => ({ file, url: URL.createObjectURL(file) }))
+        );
+      }
+      setPhotosLost(lost);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // Restore is intentionally mount-only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, []);
 
-  // Debounced autosave of the current values + step. Never persists an
-  // all-default draft (so a fresh page load leaves no draft behind). The
-  // autosave effect skips its OWN first invocation (the mount render) so a
-  // freshly-loaded page — or the mount-time restore — never writes back
-  // before the user has actually touched anything; this guard is local to the
-  // effect and does not depend on effect-declaration ordering.
+  // Debounced autosave of the draft. Never persists an all-default draft (so
+  // a fresh page load leaves no draft behind). The effect skips its OWN first
+  // invocation (the mount render) so a freshly-loaded page never writes back
+  // before the user has touched anything; every later render restarts the
+  // delay, so what is written is always one consistent render.
+  const persistDraft = useEffectEvent(() => {
+    if (published.current) return;
+    writeDraft(browserDraftStorage(), draftKeyRef.current, currentDraft());
+  });
   const saveEffectRuns = useRef(0);
   useEffect(() => {
     saveEffectRuns.current += 1;
     if (saveEffectRuns.current === 1) return;
-    const timer = setTimeout(() => {
-      try {
-        const values = getValues();
-        if (isMeaningfulDraft(values)) {
-          // A reload on the account step comes back to the details step.
-          localStorage.setItem(
-            key,
-            serializeDraft(values, Math.min(step, FORM_STEP_COUNT - 1))
-          );
-        }
-      } catch {
-        // Storage unavailable (private mode / quota) — autosave is best-effort.
-      }
-    }, DRAFT_SAVE_DELAY);
+    const timer = setTimeout(() => persistDraft(), DRAFT_SAVE_DELAY);
     return () => clearTimeout(timer);
-  }, [watchedValues, step, key, getValues]);
+  }, [watchedValues, step, account, accountDraft, refImages.length]);
+
+  // The account step reports name, email and when the code was sent. A new
+  // code is saved at once, not after the delay: the visitor is about to
+  // switch to the mail app, and phones often reload the tab on the way back.
+  function onAccountDraftChange(next: DraftAccount) {
+    setAccountDraft(next);
+    if (next.codeSentAt !== null && next.codeSentAt !== accountDraft?.codeSentAt) {
+      writeDraft(browserDraftStorage(), draftKeyRef.current, {
+        ...currentDraft(),
+        account: next,
+      });
+    }
+  }
+
+  // The email code just signed the visitor in (the page re-rendered with a
+  // user id): the order moves to the user's key, photos included, so a
+  // reload or Back from here finds it.
+  const adoptIntoUserKey = useEffectEvent((id: string) => {
+    const userKey = draftKey(id);
+    draftKeyRef.current = userKey;
+    if (published.current) return;
+    const storage = browserDraftStorage();
+    writeDraft(storage, userKey, { ...currentDraft(), account: undefined });
+    storage.removeItem(ANON_DRAFT_KEY);
+    void photoSaver.store.move(ANON_DRAFT_KEY, userKey);
+  });
+  useEffect(() => {
+    if (userId && draftKeyRef.current === ANON_DRAFT_KEY) adoptIntoUserKey(userId);
+  }, [userId]);
+
+  // Google leaves the page: draft and photos are stored first, not after the
+  // autosave delay.
+  async function saveBeforeGoogle() {
+    await saveDraftNow(
+      browserDraftStorage(),
+      photoSaver,
+      draftKeyRef.current,
+      currentDraft(),
+      refImages.map((r) => r.file)
+    );
+  }
 
   function discardDraft() {
-    try {
-      localStorage.removeItem(key);
-    } catch {
-      // ignore
-    }
+    void dropDraft(browserDraftStorage(), photoSaver, draftKeyRef.current);
+    for (const r of refImages) URL.revokeObjectURL(r.url);
+    setRefImages([]);
+    setPhotosLost(false);
+    setAccountOpened(false);
+    setAccountDraft(undefined);
+    setRestoredAccount(null);
     reset(DEFAULT_VALUES);
     setStep(0);
     setDraftRestored(false);
@@ -245,11 +347,6 @@ export default function NewShootForm({ userId, needsPassword }: NewShootFormProp
     if (first !== -1 && first !== step) goToStep(first);
   }
 
-  // One publish at a time, and none after a success (the page is already on
-  // its way to the new shoot): a double click must never create two shoots.
-  const publishing = useRef(false);
-  const published = useRef(false);
-
   async function onSubmit(values: CreateShootInput) {
     setServerError(null);
     const result = await createShootAction(values);
@@ -267,12 +364,9 @@ export default function NewShootForm({ userId, needsPassword }: NewShootFormProp
     published.current = true;
     track("post_shoot");
     trackForm("published");
-    // The shoot exists now — drop the saved draft so the next visit is clean.
-    try {
-      localStorage.removeItem(key);
-    } catch {
-      // ignore
-    }
+    // The shoot exists now — drop the saved draft (and its photos) so the
+    // next visit is clean.
+    void dropDraft(browserDraftStorage(), photoSaver, draftKeyRef.current);
     // Upload reference images now that we have the shoot id. Failures are
     // non-fatal (the shoot already exists), but must not be silently swallowed
     // or let an exception strand the user on the form — count them and tell the
@@ -283,7 +377,7 @@ export default function NewShootForm({ userId, needsPassword }: NewShootFormProp
         const fd = new FormData();
         // Phone originals (5–8 MB) exceed the upload limit; send at most
         // 2000px like every other uploader in the app.
-        fd.append("file", await downscaleImage(file), "reference.jpg");
+        fd.append("file", await photoSaver.small(file), "reference.jpg");
         const r = await addShootImage(result.id, fd);
         if (!r.ok) failed++;
       } catch {
@@ -392,6 +486,11 @@ export default function NewShootForm({ userId, needsPassword }: NewShootFormProp
           >
             {t("discardDraft")}
           </button>
+          {photosLost && (
+            <p data-testid="shoot-photos-lost" className="basis-full text-ink">
+              {t("photosLost")}
+            </p>
+          )}
         </div>
       )}
 
@@ -403,7 +502,13 @@ export default function NewShootForm({ userId, needsPassword }: NewShootFormProp
           and the code already sent. ── */}
       {account === "visitor" && accountOpened && (
         <div hidden={step !== ACCOUNT_STEP} className="mt-10">
-          <AccountStep onVerified={onVerified} />
+          <AccountStep
+            onVerified={onVerified}
+            restored={restoredAccount}
+            onDraftChange={onAccountDraftChange}
+            googleEnabled={googleEnabled}
+            onBeforeGoogle={saveBeforeGoogle}
+          />
         </div>
       )}
       {step === ACCOUNT_STEP && account !== "visitor" && (
@@ -629,6 +734,7 @@ export default function NewShootForm({ userId, needsPassword }: NewShootFormProp
                     <img
                       src={img.url}
                       alt=""
+                      data-testid="shoot-ref-image"
                       width={96}
                       height={96}
                       loading="lazy"

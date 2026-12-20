@@ -246,7 +246,8 @@
     "editTitle": "Modifier l’annonce",
     "saveChanges": "Enregistrer les modifications",
     "draftRestored": "Brouillon restauré",
-    "discardDraft": "Supprimer le brouillon"
+    "discardDraft": "Supprimer le brouillon",
+    "photosLost": "Merci d’ajouter à nouveau tes photos de référence."
   },
   "shootAccount": {
     "intro": "Presque fini. Nous t’envoyons un code à 6 chiffres par e-mail. Il confirme ton adresse, pour que les offres des photographes te parviennent sûrement.",

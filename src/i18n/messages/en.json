@@ -246,7 +246,8 @@
     "editTitle": "Edit shoot",
     "saveChanges": "Save changes",
     "draftRestored": "Draft restored",
-    "discardDraft": "Discard"
+    "discardDraft": "Discard",
+    "photosLost": "Please add your reference photos again."
   },
   "shootAccount": {
     "intro": "Almost done. We send you a 6-digit code by email. It confirms your address, so the photographers’ offers reach you safely.",
