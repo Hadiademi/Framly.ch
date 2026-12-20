@@ -228,13 +228,57 @@ describe("adoptAnonDraft", () => {
     expect(storage.getItem(userKey)).toBeNull();
   });
 
-  it("keeps the user's own draft and removes the anon key", () => {
+  it("keeps the user's own draft when it is newer, and removes the anon key", () => {
     const own = serializeDraft(
-      draft({ values: { type: "event", title: "Eigener Entwurf" }, step: 1, account: undefined })
+      draft({
+        values: { type: "event", title: "Eigener Entwurf" },
+        step: 1,
+        savedAt: NOW - HOUR,
+        account: undefined,
+      })
     );
     const storage = fakeStorage({
       [userKey]: own,
-      [ANON_DRAFT_KEY]: serializeDraft(draft({ savedAt: NOW - HOUR })),
+      [ANON_DRAFT_KEY]: serializeDraft(draft({ savedAt: NOW - 2 * HOUR })),
+    });
+
+    expect(adoptAnonDraft(storage, userKey, NOW)).toBeNull();
+    expect(storage.getItem(userKey)).toBe(own);
+    expect(storage.getItem(ANON_DRAFT_KEY)).toBeNull();
+  });
+
+  // Ruling R12: a client who just typed an order as a visitor and comes back
+  // from Google must get that order, not an older draft left on the device.
+  it("adopts a newer visitor draft over the user's older one", () => {
+    const anon = draft({ savedAt: NOW - HOUR });
+    const storage = fakeStorage({
+      [userKey]: serializeDraft(
+        draft({ values: { type: "event", title: "Alter Entwurf" }, savedAt: NOW - 3 * HOUR })
+      ),
+      [ANON_DRAFT_KEY]: serializeDraft(anon),
+    });
+
+    expect(adoptAnonDraft(storage, userKey, NOW)).toEqual(anon);
+    expect(deserializeDraft(storage.getItem(userKey))).toEqual(anon);
+    expect(storage.getItem(ANON_DRAFT_KEY)).toBeNull();
+  });
+
+  it("a user draft from before drafts had a time (savedAt 0) loses to a visitor draft", () => {
+    const anon = draft({ savedAt: NOW - 20 * HOUR });
+    const storage = fakeStorage({
+      [userKey]: JSON.stringify({ values: { type: "event", title: "Uralt" }, step: 1 }),
+      [ANON_DRAFT_KEY]: serializeDraft(anon),
+    });
+
+    expect(adoptAnonDraft(storage, userKey, NOW)).toEqual(anon);
+    expect(deserializeDraft(storage.getItem(userKey))).toEqual(anon);
+  });
+
+  it("a visitor draft older than 24 h never wins, even over an older user draft", () => {
+    const own = serializeDraft(draft({ savedAt: NOW - 30 * HOUR, account: undefined }));
+    const storage = fakeStorage({
+      [userKey]: own,
+      [ANON_DRAFT_KEY]: serializeDraft(draft({ savedAt: NOW - 25 * HOUR })),
     });
 
     expect(adoptAnonDraft(storage, userKey, NOW)).toBeNull();

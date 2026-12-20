@@ -221,8 +221,10 @@ export function readAnonDraft(storage: DraftStorage, now: number): ShootDraft | 
 /**
  * After sign-in (reload after the email code, back from Google): move the
  * visitor's draft to the user's key. Adopted only when it is younger than 24
- * hours and the user has no draft of their own; the anon key is removed in
- * every case. Returns the adopted draft, or null when nothing was adopted.
+ * hours and newer than the user's own draft, if there is one (a draft from
+ * before `savedAt` existed counts as oldest): the order just typed is the
+ * one the client came back for. The anon key is removed in every case.
+ * Returns the adopted draft, or null when nothing was adopted.
  */
 export function adoptAnonDraft(
   storage: DraftStorage,
@@ -231,7 +233,9 @@ export function adoptAnonDraft(
 ): ShootDraft | null {
   const anon = readAnonDraft(storage, now);
   storage.removeItem(ANON_DRAFT_KEY);
-  if (!anon || readMeaningful(storage, userKey)) return null;
+  if (!anon) return null;
+  const own = readMeaningful(storage, userKey);
+  if (own && own.savedAt >= anon.savedAt) return null;
   storage.setItem(userKey, serializeDraft(anon));
   return anon;
 }

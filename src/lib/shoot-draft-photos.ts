@@ -186,9 +186,10 @@ export function createIdbPhotoStore(
 
 /**
  * The photos of the draft the form opened with. Signed in, the visitor's
- * photos follow an adopted draft (move) and are dropped otherwise; a visitor
- * without a draft has their leftovers dropped. `lost` = the draft had photos
- * but none came back (no IndexedDB, or it was cleared).
+ * photos follow an adopted draft (move: they replace whatever the older user
+ * draft had, none included) and are dropped otherwise; a visitor without a
+ * draft has their leftovers dropped. `lost` = the draft had photos but none
+ * came back (no IndexedDB, or it was cleared).
  */
 export async function openDraftPhotos(
   store: PhotoStore,

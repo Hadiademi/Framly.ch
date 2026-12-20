@@ -111,6 +111,29 @@ describe("openDraftPhotos", () => {
     expect(result).toEqual({ files, lost: false });
   });
 
+  it("an adopted draft's photos replace the photos of the older user draft", async () => {
+    const visitorPhotos = [photo("new.jpg")];
+    const { store, data } = fakePhotoStore({
+      [ANON_DRAFT_KEY]: visitorPhotos,
+      [USER_KEY]: [photo("old-1.jpg"), photo("old-2.jpg")],
+    });
+
+    const result = await openDraftPhotos(store, { key: USER_KEY, draft: draft(1), adopted: true });
+
+    expect(result.files).toEqual(visitorPhotos);
+    expect(data.get(USER_KEY)).toEqual(visitorPhotos);
+    expect(data.has(ANON_DRAFT_KEY)).toBe(false);
+  });
+
+  it("an adopted draft without photos leaves none of the older user draft's photos behind", async () => {
+    const { store, data } = fakePhotoStore({ [USER_KEY]: [photo("old.jpg")] });
+
+    const result = await openDraftPhotos(store, { key: USER_KEY, draft: draft(0), adopted: true });
+
+    expect(result).toEqual({ files: [], lost: false });
+    expect(data.has(USER_KEY)).toBe(false);
+  });
+
   it("drops the visitor's photos when a signed-in user keeps their own draft", async () => {
     const own = [photo("own.jpg")];
     const { store, data, calls } = fakePhotoStore({
