@@ -51,7 +51,7 @@ photographers through `notify_matching_photographers`).
   `insert_grants_hardening.test.sql` must stay green.
 - Migrations run locally only. Production `db push` happens with the owner's
   word, **before** the merge (new code writes `null` budgets and inserts
-  tracking rows). Both migrations are backward compatible with the current code.
+  tracking rows). All three migrations are backward compatible with the current code.
 - Production auth email templates must show the code. Changing them is a
   production config change (Management API) done at deploy with the owner's word.
 - Next.js 16: read `node_modules/next/dist/docs/` before using `after()` or
@@ -112,18 +112,22 @@ Step 4 "Konto" (only for visitors), after Details:
    - **existing client** → publish directly (no password step);
    - **photographer** → no publish; the photographer message from 1; the draft
      stays.
-   **New account** = the email was not confirmed before this code: right after
-   `verifyOtp`, `email_confirmed_at` is within ~2 minutes of the server's clock
-   (a code verifies once, so this is only evaluated at that single moment).
-   For such an account the verify action, with the service-role client,
-   immediately (a) replaces any existing password with a random one, so a
-   password set earlier by someone else through an unconfirmed `/register`
-   signup can never log in, and (b) sets `app_metadata.needs_password = true`.
-   `setInitialPassword` clears the flag. The form and the page read the flag
-   from the session user, so a reload after verify still lands on the password
-   step, and `createShootAction` refuses to publish while the flag is true
-   (`needs_password` error; normal clients never have the flag). Existing
-   confirmed users (password or Google) skip the step.
+   **New account** = at the moment the code is *sent*, the email has no
+   account or only an unconfirmed one. The send action asks a service-role-only
+   SQL function (`auth_email_account_state`, a third small migration) and, for
+   such an email, right after `signInWithOtp` (a) replaces any existing
+   password with a random one, so a password set earlier by someone else
+   through an unconfirmed `/register` signup can never log in, and (b) sets
+   `app_metadata.needs_password = true`. This works the same whether email
+   confirmation is on (production) or off (local) and needs no clock.
+   `verifyShootCode` returns `needsPassword` from that flag;
+   `setInitialPassword` clears it. The page reads the flag from the session
+   user, so a reload after verify still lands on the password step, and
+   `createShootAction` refuses to publish while it is true (`needs_password`
+   error; normal clients never have the flag). Existing confirmed users
+   (password or Google) skip the step.
+   The welcome email waits until the email is confirmed, so typing someone
+   else's address sends them only the code email.
    *Builder's call made by the designer:* a verified code signs an existing
    confirmed user in without their password. This is the same strength as
    "forgot password" (inbox access already allows a reset), and it is what
@@ -187,10 +191,12 @@ user), `event text` checked against a fixed list (`step_1`, `step_2`, `step_3`,
 `account`, `code_sent`, `code_ok`, `password`, `published`), `signed_in
 boolean`, `locale`, `created_at default now()`. No email, IP or user id.
 
-- Write: a server action `trackShootForm(visitId, event, locale)`, best-effort
-  and silent, rate-limited per IP, firing once per visit and event. Writes with
-  the request's own client: RLS insert policy + `grant insert (visit_id, event,
-  signed_in, locale)` to anon and authenticated; no select for them.
+- Write: a server action `trackShootFormEvent(visitId, event, locale)`,
+  best-effort and silent, rate-limited per IP, firing once per visit and event.
+  It writes with the service-role client, so the table has RLS on and no grants
+  or policies for anon/authenticated at all (nobody can write to it directly
+  with the public key). `signed_in` comes from the server session, not the
+  browser.
 - Read: admin dashboard section (via `adminPageClient()`): last 7 and 30 days,
   distinct visits per event and the conversion from the previous step,
   visitors and signed-in clients separately.
@@ -255,7 +261,7 @@ during the local test.
 ### 11. Rollout
 
 PR with green CI → owner tests locally → at merge, with the owner's word:
-(1) `db push` of the two migrations, (2) prod email templates, (3) merge,
+(1) `db push` of the three migrations, (2) prod email templates, (3) merge,
 (4) live check incl. a real code email. Rollback: revert the merge; the
 migrations stay (nullable columns and an extra table are harmless); the code
 line in the emails is harmless.
