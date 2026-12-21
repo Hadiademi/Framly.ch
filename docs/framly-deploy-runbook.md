@@ -215,12 +215,14 @@ The three migrations of the package, and only these:
 
 | Migration | What it does | Live (old) code with it |
 |---|---|---|
-| `20261220120000_shoot_form_events` | new table for the form funnel; RLS on, no grants for anon/authenticated (only the service role writes) | never reads or writes it |
+| `20261220120000_shoot_form_events` | new table for the form funnel; RLS on, no grants for anon/authenticated (only the service role writes). The same file also creates `admin_shoot_form_funnel(since)`, the funnel the admin dashboard shows (`stable`, `security definer`, EXECUTE for `service_role` only) | never reads or writes either |
 | `20261220130000_shoot_budget_optional` | `budget_min_chf` / `budget_max_chf` nullable; the three old checks (`shoots_budget_min_chf_check`, `budget_range`, `shoots_budget_max_ceiling`) become one `shoots_budget_check`: both null, or both set with min > 0, max ≥ min, max ≤ 1'000'000 | always sends both budgets, which pass the same rules as before |
 | `20261220140000_auth_email_account_state` | `auth_email_account_state(email)`, `security definer`, EXECUTE for `service_role` only | never calls it |
 
-Why before the merge: the new code inserts funnel rows, writes null budgets
-("Noch unklar") and asks the function before every code. Without the function
+Why before the merge: the new code inserts funnel rows, reads the funnel
+through `admin_shoot_form_funnel` (the dashboard shows zeros without it),
+writes null budgets ("Noch unklar") and asks `auth_email_account_state`
+before every code. Without the function
 the send action cannot tell a new address from an existing one; it logs the
 error and **sends no code**, so the visitor waits for nothing.
 
@@ -267,6 +269,7 @@ curl -s "$API" -H "Authorization: Bearer $TOKEN" | jq '{mailer_autoconfirm,
   mailer_otp_length, mailer_otp_exp, rate_limit_email_sent, smtp_max_frequency,
   rate_limit_otp, rate_limit_verify,
   security_update_password_require_reauthentication,
+  mailer_notifications_password_changed_enabled, site_url, uri_allow_list,
   mailer_subjects_confirmation, mailer_subjects_magic_link}'
 
 # b) back up the current templates (outside the repo)
@@ -286,6 +289,8 @@ Check (field names as the GET returns them):
 | Per-user email interval | `smtp_max_frequency` | ≤ 60 s | "Code erneut senden" opens after 60 s |
 | Sign-ins / verifications per IP | `rate_limit_otp`, `rate_limit_verify` | note them | the codes are sent and checked from server actions, so GoTrue sees Vercel's IPs, shared by all visitors (password logins already work this way); raise them if "Limit erreicht" shows up under real traffic |
 | Secure password change | `security_update_password_require_reauthentication` | note it | if ON, `updateUser({ password })` needs a sign-in younger than 24 h; see below |
+| "Password changed" email | `mailer_notifications_password_changed_enabled` | note it | if ON, a brand-new account gets a "your password was changed" email seconds after it sets its first password in the order form. Harmless but confusing; the owner decides whether to turn it off (not part of the PATCH below) |
+| Redirects | `site_url`, `uri_allow_list` | `site_url` = `https://framly.ch`, or `uri_allow_list` covers `https://framly.ch/**` | the code email's link leads back to `<NEXT_PUBLIC_SITE_URL>/<locale>/shoots/new` (`emailRedirectTo`; Vercel's `NEXT_PUBLIC_SITE_URL` must be `https://framly.ch`). GoTrue accepts a redirect on the Site URL's host or on the allow-list; anything else silently falls back to the Site URL, and the link lands on the landing page instead of the order. If neither holds, add `https://framly.ch/**` to `uri_allow_list` in the same PATCH |
 
 **GoTrue version.** Read it with
 `curl -s "https://$REF.supabase.co/auth/v1/health" -H "apikey: <anon key>"`.
@@ -306,22 +311,30 @@ sign-in is seconds old). Only a visitor who leaves the password step and comes
 back more than 24 h later on the same session gets a generic error; "Passwort
 vergessen" gets them in. Leave the setting as it is.
 
-Compose and apply:
+Compose, commit, then apply — in this order. The PATCH below reads the two
+files from the checkout, so they must be the committed, reviewed versions:
 
 1. Confirmation: take the current prod HTML from the backup and insert the
    block between `<!-- CODE BLOCK -->` and `<!-- /CODE BLOCK -->` from
    `supabase/templates/confirmation.html` above the existing link. Keep the
-   existing `/auth/confirm` link exactly as it is.
+   existing `/auth/confirm` link (the `/register` flow uses it, and its
+   `next={{ .RedirectTo }}` now brings an order-form visitor back to the
+   form). Word it code first: the code is the main way, the link only
+   "Oder bestätige deine E-Mail mit dem Link" below it, as in the local file.
+   The link and the code are the same one-time token: whichever is used
+   first uses up the other.
 2. Magic link: the same block, word for word, into the current prod magic
    link HTML (keep whatever it already has).
-3. Subjects (as in local `supabase/config.toml`): confirmation
+3. Save them as `supabase/templates/prod/confirmation.html` and
+   `supabase/templates/prod/magic_link.html` (templates hold no secrets),
+   commit and push them to the PR branch, and let the owner review them in
+   the PR. Only after that, from that same checkout (`git status` clean,
+   `git log -1` shows the template commit):
+4. Subjects (as in local `supabase/config.toml`): confirmation
    "Bestätige deine E-Mail · Dein Framly-Code", magic link "Dein Framly-Code".
-4. Commit the two final HTML files to the PR for review, e.g.
-   `supabase/templates/prod/confirmation.html` and
-   `supabase/templates/prod/magic_link.html` (templates hold no secrets).
 5. PATCH only what changes. Add `mailer_otp_length: 6`,
-   `mailer_otp_exp: 3600` or a higher `rate_limit_email_sent` only if the
-   check above found them off.
+   `mailer_otp_exp: 3600`, a higher `rate_limit_email_sent` or a
+   `uri_allow_list` entry only if the check above found them off.
 
 ```bash
 jq -n --rawfile c supabase/templates/prod/confirmation.html \
@@ -359,6 +372,15 @@ cancel it right away. Delete test accounts afterwards.
       arrives from noreply@framly.ch, the subject mentions the code, the body
       shows the 6-digit code (and still the confirm link). Enter it → the
       "Passwort festlegen" step appears → set a password → stop here.
+- [ ] **Tap the link instead of typing the code.** Another fresh address,
+      on the phone: order form → "Code senden" → in the mail app tap the
+      confirm link in the email instead of typing the code. It opens
+      `https://framly.ch/<locale>/shoots/new` with the order and the
+      "Passwort festlegen" step (not the landing page; if it lands on the
+      landing page, the allow-list check in step 2 was missed). If the mail
+      app opened its own in-app browser, go back to the form tab: typing the
+      code now says the link used it up and to request a new one, and a new
+      code works. Stop before publishing.
 - [ ] **Google** from the account step: fill the order, step 4 → "Mit Google
       fortfahren" → back on `/…/shoots/new` with the order, ready to publish.
       While the Google OAuth app is still in "Testing", only Google accounts
@@ -385,16 +407,55 @@ the package back. **The migrations stay** — no down migration:
 - `shoot_form_events` is a table only the new code uses; RLS on and no grants,
   so it simply stays (it can stay empty).
 - The budget change only relaxes `NOT NULL`; the combined check keeps the old
-  rules for every row with a budget, and the old code always sends one. The
-  only trace: orders posted with "Noch unklar" while the package was live have
-  null budgets, which the old code shows as "CHF 0 – 0" and its edit form asks
-  for a budget. List them (read only) with
+  rules for every row with a budget, and the old code always sends one.
+  Orders posted with "Noch unklar" while the package was live have null
+  budgets. As observed in the code at `47b09260` (the base of this package),
+  the old code then:
+  - shows such an order's budget as "CHF 0 – 0" (no error, just wrong);
+  - leaves it out of the `/shoots` list whenever a photographer filters by
+    budget (its filter compares the budget, and null never matches);
+  - makes its client enter a budget before an edit can be saved.
+
+  List them (read only) with
   `select id, title, created_at from public.shoots where budget_min_chf is null;`
   and tell those clients if needed. Never invent budgets for them.
-- `auth_email_account_state` is a service-role-only function the old code
-  never calls.
+- `auth_email_account_state` and `admin_shoot_form_funnel` are
+  service-role-only functions the old code never calls.
 - Accounts created through the code stay normal client accounts. One that never
   set its first password has a random one; "Passwort vergessen" gets it in
-  (the old code ignores the `needs_password` flag).
+  (the old code ignores the `needs_password` flag, and its `/auth/confirm`
+  no longer sends such an account to choose a password).
 - The code block in the auth emails is harmless; restore the templates from
   `~/framly-auth-templates-backup-<date>.json` only if wanted.
+
+### Known limitations (accepted, say so in the PR)
+
+- **Unconfirmed `/register` signups (R8).** When a visitor asks for a code
+  for an address that has an unconfirmed `/register` signup, that account's
+  password is replaced by a random one at the send, so a password someone
+  else chose can never log in. The real owner of a merely unconfirmed signup
+  then needs "Passwort vergessen" (or sets one after the code).
+- **A pre-claimed address keeps its role (R9).** If someone else
+  registered the address before (unconfirmed), the account keeps that
+  registration's role; nobody gains access (the inbox owner holds the code).
+  A client account's name is replaced by the one typed in the form when the
+  first password is set. The admin fixes the role on request.
+- **Left the form at the code, then registered on `/register` (I4).** The
+  form created the account at the send (random password, client role). A
+  later `/register` with the same address does not update it (GoTrue keeps
+  an existing unconfirmed user as it is): its confirmation link now leads to
+  "Passwort festlegen" (the reset-password page, explaining why), so the
+  person sets the password they wanted. The role chosen on `/register` is
+  still lost: a photographer who first tried the order form ends up with a
+  client account. The admin changes the role on request, as for R9.
+
+### Production-like local run (R18)
+
+Before the PR the two order-form specs run on local GoTrue pinned to the
+production version, with email confirmations ON (scratch config, not
+committed, restored afterwards):
+
+- GoTrue version: _to fill in_
+- `enable_confirmations = true`: _to fill in_
+- `e2e/post-without-account.spec.ts`: _to fill in_
+- `e2e/shoot-wizard.spec.ts`: _to fill in_
