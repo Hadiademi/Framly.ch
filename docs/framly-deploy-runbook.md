@@ -455,7 +455,17 @@ Before the PR the two order-form specs run on local GoTrue pinned to the
 production version, with email confirmations ON (scratch config, not
 committed, restored afterwards):
 
-- GoTrue version: _to fill in_
-- `enable_confirmations = true`: _to fill in_
-- `e2e/post-without-account.spec.ts`: _to fill in_
-- `e2e/shoot-wizard.spec.ts`: _to fill in_
+- GoTrue version: v2.195.0 (pinned via `supabase/.temp/gotrue-version`,
+  confirmed by `/auth/v1/health`).
+- `enable_confirmations = true`: on (`/auth/v1/settings` reported
+  `mailer_autoconfirm: false`).
+- `e2e/post-without-account.spec.ts`: 13 passed.
+- `e2e/shoot-wizard.spec.ts`: 4 passed.
+
+Two earlier attempts in the same session each failed two tests on local
+limits only, not on the GoTrue version: the sign-in limit ("Limit erreicht.")
+and the order form's own per-email code limit (5 per hour, kept in the
+memory of the long-running local dev server, so a stack restart does not
+reset it; the seed client and photographer get a code in every run). GoTrue
+logged no 429. After the windows cleared, one run passed all 17. Wait
+between full runs; do not change the limits.
