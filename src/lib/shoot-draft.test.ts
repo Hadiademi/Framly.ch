@@ -30,6 +30,11 @@ function fakeStorage(entries: Record<string, string> = {}) {
   };
 }
 
+/** The draft as adopted into a user's key: the account step stays behind. */
+function withoutAccount(d: ShootDraft): ShootDraft {
+  return { values: d.values, step: d.step, savedAt: d.savedAt, photoCount: d.photoCount };
+}
+
 function draft(overrides: Partial<ShootDraft> = {}): ShootDraft {
   return {
     values: { type: "wedding", locationCity: "Bern", title: "Hochzeit" },
@@ -213,9 +218,23 @@ describe("adoptAnonDraft", () => {
     const anon = draft({ savedAt: NOW - 23 * HOUR });
     const storage = fakeStorage({ [ANON_DRAFT_KEY]: serializeDraft(anon) });
 
-    expect(adoptAnonDraft(storage, userKey, NOW)).toEqual(anon);
-    expect(deserializeDraft(storage.getItem(userKey))).toEqual(anon);
+    expect(adoptAnonDraft(storage, userKey, NOW)).toEqual(withoutAccount(anon));
+    expect(deserializeDraft(storage.getItem(userKey))).toEqual(withoutAccount(anon));
     expect(storage.getItem(ANON_DRAFT_KEY)).toBeNull();
+  });
+
+  // The visitor's name and email were only for the code step; a signed-in
+  // user's key never keeps them (a shared device, another account).
+  it("drops the account step's name and email when adopting", () => {
+    const anon = draft({ savedAt: NOW - HOUR });
+    const storage = fakeStorage({ [ANON_DRAFT_KEY]: serializeDraft(anon) });
+
+    const adopted = adoptAnonDraft(storage, userKey, NOW);
+    expect(adopted).not.toHaveProperty("account");
+    expect(storage.getItem(userKey)).not.toContain("anna@example.ch");
+    expect(deserializeDraft(storage.getItem(userKey))).not.toHaveProperty("account");
+    // Adopting is not an edit: the time of the visitor's last change stays.
+    expect(adopted?.savedAt).toBe(NOW - HOUR);
   });
 
   it("drops a 25 h old visitor draft and adopts nothing", () => {
@@ -258,8 +277,8 @@ describe("adoptAnonDraft", () => {
       [ANON_DRAFT_KEY]: serializeDraft(anon),
     });
 
-    expect(adoptAnonDraft(storage, userKey, NOW)).toEqual(anon);
-    expect(deserializeDraft(storage.getItem(userKey))).toEqual(anon);
+    expect(adoptAnonDraft(storage, userKey, NOW)).toEqual(withoutAccount(anon));
+    expect(deserializeDraft(storage.getItem(userKey))).toEqual(withoutAccount(anon));
     expect(storage.getItem(ANON_DRAFT_KEY)).toBeNull();
   });
 
@@ -270,8 +289,8 @@ describe("adoptAnonDraft", () => {
       [ANON_DRAFT_KEY]: serializeDraft(anon),
     });
 
-    expect(adoptAnonDraft(storage, userKey, NOW)).toEqual(anon);
-    expect(deserializeDraft(storage.getItem(userKey))).toEqual(anon);
+    expect(adoptAnonDraft(storage, userKey, NOW)).toEqual(withoutAccount(anon));
+    expect(deserializeDraft(storage.getItem(userKey))).toEqual(withoutAccount(anon));
   });
 
   it("a visitor draft older than 24 h never wins, even over an older user draft", () => {
@@ -293,8 +312,8 @@ describe("adoptAnonDraft", () => {
       [ANON_DRAFT_KEY]: serializeDraft(anon),
     });
 
-    expect(adoptAnonDraft(storage, userKey, NOW)).toEqual(anon);
-    expect(deserializeDraft(storage.getItem(userKey))).toEqual(anon);
+    expect(adoptAnonDraft(storage, userKey, NOW)).toEqual(withoutAccount(anon));
+    expect(deserializeDraft(storage.getItem(userKey))).toEqual(withoutAccount(anon));
   });
 
   it("does nothing without a visitor draft", () => {
@@ -375,7 +394,7 @@ describe("openDraft", () => {
     const storage = fakeStorage({ [ANON_DRAFT_KEY]: serializeDraft(anon) });
     expect(openDraft(storage, draftKey("u-1"), NOW)).toEqual({
       key: draftKey("u-1"),
-      draft: anon,
+      draft: withoutAccount(anon),
       adopted: true,
       openedAt: NOW,
     });
@@ -408,6 +427,48 @@ describe("writeDraft", () => {
 
     writeDraft(storage, "k2", { values: { discipline: "photo" }, step: 0, photoCount: 0 }, NOW);
     expect(storage.getItem("k2")).toBeNull();
+  });
+
+  // The 24 h limit on a visitor's draft (name, email, photos on a shared
+  // device) and "the newer draft wins" both read savedAt as "last edited".
+  // Opening a draft re-renders the form, which saves it again: that must not
+  // count as an edit.
+  it("saving the same order again keeps the time of the last real edit", () => {
+    const storage = fakeStorage();
+    writeDraft(storage, ANON_DRAFT_KEY, draft(), NOW - 20 * HOUR);
+    // Restored 20 h later: the same content, another step (clamped on open)
+    // and a code send time that has run out are not edits.
+    writeDraft(
+      storage,
+      ANON_DRAFT_KEY,
+      draft({ step: 2, account: { name: "Anna", email: "anna@example.ch", codeSentAt: null } }),
+      NOW
+    );
+    expect(deserializeDraft(storage.getItem(ANON_DRAFT_KEY))?.savedAt).toBe(NOW - 20 * HOUR);
+    expect(deserializeDraft(storage.getItem(ANON_DRAFT_KEY))?.step).toBe(2);
+    // So it still expires 24 h after the last edit.
+    expect(readAnonDraft(storage, NOW + 4 * HOUR + 1)).toBeNull();
+  });
+
+  it("a real edit (order, photos, name or email) stamps the save time", () => {
+    const edits: Array<Partial<ShootDraft>> = [
+      { values: { type: "wedding", locationCity: "Thun", title: "Hochzeit" } },
+      { photoCount: 2 },
+      { account: { name: "Anna Muster", email: "anna@example.ch", codeSentAt: NOW - 60_000 } },
+      { account: { name: "Anna", email: "anna@example.com", codeSentAt: NOW - 60_000 } },
+    ];
+    for (const edit of edits) {
+      const storage = fakeStorage();
+      writeDraft(storage, "k", draft(), NOW - HOUR);
+      writeDraft(storage, "k", draft(edit), NOW);
+      expect(deserializeDraft(storage.getItem("k"))?.savedAt, JSON.stringify(edit)).toBe(NOW);
+    }
+  });
+
+  it("a draft from before drafts had a time gets one at its next save", () => {
+    const storage = fakeStorage({ k: JSON.stringify({ values: draft().values, step: 1 }) });
+    writeDraft(storage, "k", { values: draft().values, step: 1, photoCount: 0 }, NOW);
+    expect(deserializeDraft(storage.getItem("k"))?.savedAt).toBe(NOW);
   });
 
   it("never throws when storage is full or blocked", () => {

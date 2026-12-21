@@ -236,8 +236,16 @@ export function adoptAnonDraft(
   if (!anon) return null;
   const own = readMeaningful(storage, userKey);
   if (own && own.savedAt >= anon.savedAt) return null;
-  storage.setItem(userKey, serializeDraft(anon));
-  return anon;
+  // The name and email were for the code step only; a user's key never
+  // keeps them. savedAt stays: adopting is not an edit.
+  const adopted: ShootDraft = {
+    values: anon.values,
+    step: anon.step,
+    savedAt: anon.savedAt,
+    photoCount: anon.photoCount,
+  };
+  storage.setItem(userKey, serializeDraft(adopted));
+  return adopted;
 }
 
 export type OpenedDraft = {
@@ -274,8 +282,23 @@ export function openDraft(
 }
 
 /**
- * Best-effort save, stamped with the save time: an untouched form is never
- * stored; storage errors are ignored.
+ * What counts as an edit: the order, its photos, and the name and email on
+ * the account step. Not the step (a restored draft may open on another one)
+ * nor when a code was sent.
+ */
+function sameContent(stored: ShootDraft, next: DraftContent): boolean {
+  if (stored.photoCount !== next.photoCount) return false;
+  if ((stored.account?.name ?? "") !== (next.account?.name ?? "")) return false;
+  if ((stored.account?.email ?? "") !== (next.account?.email ?? "")) return false;
+  const values = pickDraftValues(next.values);
+  return DRAFT_FIELDS.every((field) => stored.values[field] === values[field]);
+}
+
+/**
+ * Best-effort save: an untouched form is never stored; storage errors are
+ * ignored. `savedAt` is the time of the last real edit: saving the same
+ * order again (the form re-renders after a restore) keeps the stored time,
+ * so a visitor's draft still expires 24 h after it was last changed.
  */
 export function writeDraft(
   storage: DraftStorage,
@@ -285,7 +308,10 @@ export function writeDraft(
 ): void {
   if (!isMeaningfulDraft(draft.values)) return;
   try {
-    storage.setItem(key, serializeDraft({ ...draft, savedAt: now }));
+    const stored = deserializeDraft(storage.getItem(key));
+    const savedAt =
+      stored && stored.savedAt > 0 && sameContent(stored, draft) ? stored.savedAt : now;
+    storage.setItem(key, serializeDraft({ ...draft, savedAt }));
   } catch {
     // Storage full or blocked (private mode): autosave is best-effort.
   }
