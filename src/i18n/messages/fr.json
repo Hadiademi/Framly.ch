@@ -1044,7 +1044,7 @@
     "formFunnelEvent": "Étape",
     "formFunnelVisitors": "Visiteurs",
     "formFunnelClients": "Clients",
-    "formFunnelPercent": "% de l'étape précédente",
+    "formFunnelPercent": "% = part de l'étape précédente, dans chaque groupe (visiteurs ou clients). Une visite compte comme visiteur dès qu'une de ses étapes a eu lieu sans connexion.",
     "formEvent_step_1": "Étape 1 vue",
     "formEvent_step_2": "Étape 2 vue",
     "formEvent_step_3": "Étape 3 vue",

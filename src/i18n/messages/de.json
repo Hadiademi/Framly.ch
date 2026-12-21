@@ -1044,7 +1044,7 @@
     "formFunnelEvent": "Schritt",
     "formFunnelVisitors": "Besucher",
     "formFunnelClients": "Kunden",
-    "formFunnelPercent": "% vom Vorschritt",
+    "formFunnelPercent": "% = Anteil vom Vorschritt, je Gruppe (Besucher oder Kunden). Ein Besuch zählt als Besucher, sobald einer seiner Schritte ohne Anmeldung war.",
     "formEvent_step_1": "Schritt 1 gesehen",
     "formEvent_step_2": "Schritt 2 gesehen",
     "formEvent_step_3": "Schritt 3 gesehen",

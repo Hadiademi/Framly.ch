@@ -1116,6 +1116,14 @@ export type Database = {
     Functions: {
       accept_bid: { Args: { p_bid_id: string }; Returns: undefined }
       admin_liquidity_stats: { Args: never; Returns: Json }
+      admin_shoot_form_funnel: {
+        Args: { p_since: string }
+        Returns: {
+          clients: number
+          event: string
+          visitors: number
+        }[]
+      }
       auth_email_account_state: {
         Args: { p_email: string }
         Returns: {

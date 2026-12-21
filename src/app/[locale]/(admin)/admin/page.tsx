@@ -3,7 +3,8 @@ import { Link } from "@/i18n/navigation";
 import { adminPageClient } from "@/lib/admin/guard";
 import { AdminPageHeader } from "@/components/admin-page-header";
 import {
-  summarizeShootFormFunnel,
+  funnelTable,
+  type FunnelRow,
   type ShootFormEvent,
 } from "@/lib/shoot-form-events";
 
@@ -69,13 +70,27 @@ function Attention({
   );
 }
 
+function formatPct(value: number | null): string {
+  return value === null ? "—" : `${value}%`;
+}
+
+// Each cell: distinct visits, then the group's % of the previous step.
+function FunnelCell({ count, pct, testId }: { count: number; pct: number | null; testId: string }) {
+  return (
+    <td className="tabular whitespace-nowrap px-2 py-3 text-right sm:px-3">
+      <span data-testid={testId}>{count}</span>
+      <span className="ml-2 inline-block w-10 text-mute">{formatPct(pct)}</span>
+    </td>
+  );
+}
+
 function FunnelTable({
   title,
   rows,
   t,
 }: {
   title: string;
-  rows: ReturnType<typeof summarizeShootFormFunnel>;
+  rows: FunnelRow[];
   t: (key: string) => string;
 }) {
   return (
@@ -85,40 +100,29 @@ function FunnelTable({
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-line text-left text-mute">
-              <th className="p-3 font-medium">{t("formFunnelEvent")}</th>
-              <th className="p-3 text-right font-medium">
+              <th className="px-2 py-3 font-medium sm:px-3">{t("formFunnelEvent")}</th>
+              <th className="px-2 py-3 text-right font-medium sm:px-3">
                 {t("formFunnelVisitors")}
               </th>
-              <th className="p-3 text-right font-medium">
+              <th className="px-2 py-3 text-right font-medium sm:px-3">
                 {t("formFunnelClients")}
-              </th>
-              <th className="p-3 text-right font-medium">
-                {t("formFunnelPercent")}
               </th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, i) => {
-              const prev = i > 0 ? rows[i - 1] : null;
-              const prevTotal = prev ? prev.visitors + prev.clients : 0;
-              const pct =
-                prev && prevTotal > 0
-                  ? `${Math.round(((row.visitors + row.clients) / prevTotal) * 100)}%`
-                  : "—";
-              return (
-                <tr key={row.event} className="border-b border-line last:border-0">
-                  <td className="p-3 text-ink">
-                    {t(`formEvent_${row.event satisfies ShootFormEvent}`)}
-                  </td>
-                  <td className="tabular p-3 text-right">{row.visitors}</td>
-                  <td className="tabular p-3 text-right">{row.clients}</td>
-                  <td className="tabular p-3 text-right text-mute">{pct}</td>
-                </tr>
-              );
-            })}
+            {rows.map((row) => (
+              <tr key={row.event} className="border-b border-line last:border-0">
+                <td className="px-2 py-3 text-ink sm:px-3">
+                  {t(`formEvent_${row.event satisfies ShootFormEvent}`)}
+                </td>
+                <FunnelCell count={row.visitors} pct={row.visitorsPct} testId="funnel-visitors" />
+                <FunnelCell count={row.clients} pct={row.clientsPct} testId="funnel-clients" />
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
+      <p className="text-xs text-mute">{t("formFunnelPercent")}</p>
     </div>
   );
 }
@@ -147,7 +151,8 @@ export default async function AdminDashboardPage() {
     signups7,
     signups30,
     liquidityStats,
-    formEvents,
+    formFunnel7,
+    formFunnel30,
   ] = await Promise.all([
     admin.from("profiles").select("id", head),
     admin.from("profiles").select("id", head).eq("role", "photographer"),
@@ -164,11 +169,9 @@ export default async function AdminDashboardPage() {
     admin.from("profiles").select("id", head).gte("created_at", days(7)),
     admin.from("profiles").select("id", head).gte("created_at", days(30)),
     admin.rpc("admin_liquidity_stats"),
-    admin
-      .from("shoot_form_events")
-      .select("visit_id, event, signed_in, created_at")
-      .gte("created_at", days(30))
-      .limit(50_000),
+    // Counted in the database: a response is capped at 1000 rows.
+    admin.rpc("admin_shoot_form_funnel", { p_since: days(7) }),
+    admin.rpc("admin_shoot_form_funnel", { p_since: days(30) }),
   ]);
 
   const liquidity = liquidityStats.data as {
@@ -178,12 +181,8 @@ export default async function AdminDashboardPage() {
     invites_sent_7d: number;
   } | null;
 
-  const formRows = formEvents.data ?? [];
-  const since7 = now - 7 * 86_400_000;
-  const funnel30 = summarizeShootFormFunnel(formRows);
-  const funnel7 = summarizeShootFormFunnel(
-    formRows.filter((r) => new Date(r.created_at).getTime() >= since7)
-  );
+  const funnel7 = funnelTable(formFunnel7.data ?? []);
+  const funnel30 = funnelTable(formFunnel30.data ?? []);
 
   return (
     <div className="space-y-10">

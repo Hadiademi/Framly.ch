@@ -1044,7 +1044,7 @@
     "formFunnelEvent": "Step",
     "formFunnelVisitors": "Visitors",
     "formFunnelClients": "Clients",
-    "formFunnelPercent": "% of previous step",
+    "formFunnelPercent": "% = share of the previous step, within each group (visitors or clients). A visit counts as a visitor if any of its steps happened without signing in.",
     "formEvent_step_1": "Step 1 seen",
     "formEvent_step_2": "Step 2 seen",
     "formEvent_step_3": "Step 3 seen",

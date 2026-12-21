@@ -14,6 +14,7 @@
 import { test, expect, type Page, type TestInfo } from "@playwright/test";
 import { SEED, closeMoment, futureDate, login } from "./helpers";
 import { countMessages, latestCode, messageIds } from "./mailpit";
+import { serviceRoleClient } from "./service-role";
 
 const RUN = Date.now();
 const NAME = "Test Besucherin";
@@ -26,6 +27,28 @@ const TEST_PHOTOGRAPHER = { email: "fotograf@test.ch", password: "test1234" };
 const MISSING_TEST_ACCOUNTS = "run `node scripts/seed-test-accounts.mjs` (gone after db:reset)";
 /** The generated title for a portrait in Bern (title left empty). */
 const AUTO_TITLE = "Porträt in Bern";
+const DAY = 86_400_000;
+
+type Counts = { visitors: number; clients: number };
+
+/** "Auftrag veröffentlicht" in the admin funnel since `days` ago, read directly. */
+async function publishedInFunnel(days: number): Promise<Counts | null> {
+  const db = serviceRoleClient();
+  if (!db) return null;
+  const { data, error } = await db.rpc("admin_shoot_form_funnel", {
+    p_since: new Date(Date.now() - days * DAY).toISOString(),
+  });
+  if (error) throw error;
+  const row = data.find((r) => r.event === "published");
+  return { visitors: row?.visitors ?? 0, clients: row?.clients ?? 0 };
+}
+
+/**
+ * Orders this run published, by who started the visit: a visitor (signed up
+ * with the code on the way) or a client signed in from the start. The admin
+ * test checks the funnel grew by exactly these.
+ */
+const publishedThisRun = { visitors: 0, clients: 0 };
 
 function visitorEmail(tag: string): string {
   return `visitor+${RUN}-${tag}@example.ch`;
@@ -188,6 +211,16 @@ async function snap(page: Page, testInfo: TestInfo, name: string): Promise<void>
 test.describe("post a shoot without an account", () => {
   test.setTimeout(120_000);
 
+  // The funnel before this run's orders (null without a service role key).
+  const funnelBefore: { days7: Counts | null; days30: Counts | null } = {
+    days7: null,
+    days30: null,
+  };
+  test.beforeAll(async () => {
+    funnelBefore.days7 = await publishedInFunnel(7);
+    funnelBefore.days30 = await publishedInFunnel(30);
+  });
+
   test("a wrong code says so and keeps everything; the code can be sent again after the countdown", async ({
     page,
   }) => {
@@ -292,6 +325,7 @@ test.describe("post a shoot without an account", () => {
       await password.fill(PASSWORD);
       await page.getByTestId("account-publish").dblclick();
       await expect(page).toHaveURL(/\/de\/shoots\/[0-9a-f-]{36}/, { timeout: 30_000 });
+      publishedThisRun.visitors++;
 
       // Signed in as the new client now: exactly one shoot.
       await page.goto("/de/my-shoots");
@@ -366,6 +400,7 @@ test.describe("post a shoot without an account", () => {
       await password.fill(PASSWORD);
       await page.getByTestId("account-publish").click();
       await expect(page).toHaveURL(/\/de\/shoots\/[0-9a-f-]{36}/, { timeout: 30_000 });
+      publishedThisRun.visitors++;
 
       // The shoot has the one photo, and the draft is gone with its photos.
       await expect(page.getByTestId("ref-upload-warning")).toHaveCount(0);
@@ -452,6 +487,7 @@ test.describe("post a shoot without an account", () => {
     await password.fill(PASSWORD);
     await page.getByTestId("account-publish").click();
     await expect(page).toHaveURL(/\/de\/shoots\/[0-9a-f-]{36}/, { timeout: 30_000 });
+    publishedThisRun.visitors++;
     await expect(page.getByText(title).first()).toBeVisible();
     await expect.poll(() => draftKeys(page)).toEqual([]);
   });
@@ -475,6 +511,7 @@ test.describe("post a shoot without an account", () => {
     await expect(page.getByText("04 / 04")).toBeVisible();
     await password.fill(PASSWORD);
     const id = await publishedShoot(page, () => page.getByTestId("account-publish").click());
+    publishedThisRun.visitors++;
     await expect(page.getByRole("heading", { level: 1, name: AUTO_TITLE })).toBeVisible();
 
     // The new account is a client: "Meine Aufträge" is client-only (others
@@ -512,6 +549,8 @@ test.describe("post a shoot without an account", () => {
         `${TEST_CLIENT.email} must be an existing client: ${MISSING_TEST_ACCOUNTS}`
       ).toHaveCount(0);
     });
+    // Started as a visitor (the code signed the client in on the way).
+    publishedThisRun.visitors++;
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
 
     // Signed in as that client: the shoot is among theirs.
@@ -580,6 +619,7 @@ test.describe("post a shoot without an account", () => {
     await expect(page.getByTestId("shoot-budget-max")).toHaveCount(0);
 
     const id = await publishedShoot(page, () => page.getByTestId("shoot-submit").click());
+    publishedThisRun.clients++;
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await expect(page.getByText("Budget offen", { exact: true }).first()).toBeVisible();
 
@@ -653,17 +693,24 @@ test.describe("post a shoot without an account", () => {
 
     await password.fill(PASSWORD);
     const id = await publishedShoot(page, () => page.getByTestId("account-publish").click());
+    publishedThisRun.visitors++;
     await page.goto("/de/my-shoots");
     const list = page.getByTestId("my-shoots-list");
     await expect(list.locator('[data-testid^="my-shoot-"]')).toHaveCount(1);
     await expect(list.getByTestId(`my-shoot-${id}`)).toContainText(title);
   });
 
-  // Runs after the tests above have published: the admin dashboard counts
-  // the form's steps, and "Auftrag veröffentlicht" is not zero.
-  test("the admin dashboard shows the order form section with published orders", async ({
+  // Runs after the tests above have published. The dashboard counts in the
+  // database (not from a capped list of rows), and each visit once: the
+  // visitors who signed up with the code on the way count as visitors in
+  // "Auftrag veröffentlicht", the signed-in client as a client.
+  test("the admin dashboard counts this run's orders as visitors and clients", async ({
     page,
   }) => {
+    expect(
+      funnelBefore.days7 && funnelBefore.days30,
+      "needs SUPABASE_SERVICE_ROLE_KEY (env or .env.local) for the funnel baseline"
+    ).toBeTruthy();
     await ownIp(page, 10);
     await login(page, SEED.admin.email, SEED.admin.password);
     await page.goto("/de/admin");
@@ -677,7 +724,11 @@ test.describe("post a shoot without an account", () => {
     await expect(section.getByText("Letzte 7 Tage")).toBeVisible();
     await expect(section.getByText("Letzte 30 Tage")).toBeVisible();
 
-    for (const table of [tables.nth(0), tables.nth(1)]) {
+    const windows = [
+      { table: tables.nth(0), before: funnelBefore.days7! },
+      { table: tables.nth(1), before: funnelBefore.days30! },
+    ];
+    for (const { table, before } of windows) {
       await expect(table.locator("tbody tr td:first-child")).toHaveText([
         "Schritt 1 gesehen",
         "Schritt 2 gesehen",
@@ -688,13 +739,14 @@ test.describe("post a shoot without an account", () => {
         "Passwort gesetzt",
         "Auftrag veröffentlicht",
       ]);
-      const cells = table
-        .getByRole("row")
-        .filter({ hasText: "Auftrag veröffentlicht" })
-        .getByRole("cell");
-      const visitors = Number(await cells.nth(1).innerText());
-      const clients = Number(await cells.nth(2).innerText());
-      expect(visitors + clients).toBeGreaterThan(0);
+      const row = table.getByRole("row").filter({ hasText: "Auftrag veröffentlicht" });
+      await expect(row.getByTestId("funnel-visitors")).toHaveText(
+        String(before.visitors + publishedThisRun.visitors)
+      );
+      await expect(row.getByTestId("funnel-clients")).toHaveText(
+        String(before.clients + publishedThisRun.clients)
+      );
     }
+    expect(publishedThisRun.visitors, "this run published as visitors").toBeGreaterThan(0);
   });
 });
