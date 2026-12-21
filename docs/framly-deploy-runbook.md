@@ -290,7 +290,7 @@ Check (field names as the GET returns them):
 | Sign-ins / verifications per IP | `rate_limit_otp`, `rate_limit_verify` | note them | the codes are sent and checked from server actions, so GoTrue sees Vercel's IPs, shared by all visitors (password logins already work this way); raise them if "Limit erreicht" shows up under real traffic |
 | Secure password change | `security_update_password_require_reauthentication` | note it | if ON, `updateUser({ password })` needs a sign-in younger than 24 h; see below |
 | "Password changed" email | `mailer_notifications_password_changed_enabled` | note it | if ON, a brand-new account gets a "your password was changed" email seconds after it sets its first password in the order form. Harmless but confusing; the owner decides whether to turn it off (not part of the PATCH below) |
-| Redirects | `site_url`, `uri_allow_list` | `site_url` = `https://framly.ch`, or `uri_allow_list` covers `https://framly.ch/**` | the code email's link leads back to `<NEXT_PUBLIC_SITE_URL>/<locale>/shoots/new` (`emailRedirectTo`; Vercel's `NEXT_PUBLIC_SITE_URL` must be `https://framly.ch`). GoTrue accepts a redirect on the Site URL's host or on the allow-list; anything else silently falls back to the Site URL, and the link lands on the landing page instead of the order. If neither holds, add `https://framly.ch/**` to `uri_allow_list` in the same PATCH |
+| Redirects | `site_url`, `uri_allow_list` | `site_url` = `https://framly.ch`, or `uri_allow_list` covers `https://framly.ch/**` | the code email's link leads back to `<NEXT_PUBLIC_SITE_URL>/<locale>/shoots/new` (`emailRedirectTo`; Vercel's `NEXT_PUBLIC_SITE_URL` must be `https://framly.ch`). GoTrue accepts a redirect on the Site URL's host or on the allow-list; anything else silently falls back to the Site URL, and the link does not reach the order: a brand-new address then lands on `/<locale>/reset-password` ("Passwort festlegen", without the order), an existing client on the landing page. If neither holds, add `https://framly.ch/**` to `uri_allow_list` in the same PATCH |
 
 **GoTrue version.** Read it with
 `curl -s "https://$REF.supabase.co/auth/v1/health" -H "apikey: <anon key>"`.
@@ -376,8 +376,10 @@ cancel it right away. Delete test accounts afterwards.
       on the phone: order form → "Code senden" → in the mail app tap the
       confirm link in the email instead of typing the code. It opens
       `https://framly.ch/<locale>/shoots/new` with the order and the
-      "Passwort festlegen" step (not the landing page; if it lands on the
-      landing page, the allow-list check in step 2 was missed). If the mail
+      "Passwort festlegen" step inside the order form. Check the URL: if it
+      is `/<locale>/reset-password` (a page with only a password field and
+      no order) or the landing page, the allow-list check in step 2 was
+      missed. If the mail
       app opened its own in-app browser, go back to the form tab: typing the
       code now says the link used it up and to request a new one, and a new
       code works. Stop before publishing.
