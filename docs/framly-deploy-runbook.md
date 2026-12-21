@@ -191,3 +191,210 @@ point-in-time recovery.
 - Plausible analytics (`NEXT_PUBLIC_PLAUSIBLE_DOMAIN`)
 - Google OAuth (client id + secret, Supabase provider config)
 - Rename Vercel/GitHub projects to Framly if not done in Phases 0/5
+
+## Package 2 deploy (order without an account)
+
+Branch `feat/post-without-account`: visitors fill in the order first and sign up
+at its end with a 6-digit email code; "Noch unklar" budget; generated title;
+form funnel on the admin dashboard; info@ notice for every new order.
+
+**Nothing here has been run.** It is the order for a later deploy, and every
+step needs the owner's word. Order matters: database first (the new code needs
+it, the live code works with it), then the auth emails, then the merge, then
+the live check. No new Vercel env vars and no new cron (the existing lifecycle
+cron purges funnel rows older than 180 days).
+
+Secrets never go into this doc or the repo: DB password in
+`~/framly-prod-db-password.txt`, Management API token in the macOS keychain
+item "Supabase CLI", anon/service keys via
+`npx supabase projects api-keys --project-ref grkqvvsovfxbvnddrlxz`.
+
+### 1. Migrations — before the merge
+
+The three migrations of the package, and only these:
+
+| Migration | What it does | Live (old) code with it |
+|---|---|---|
+| `20261220120000_shoot_form_events` | new table for the form funnel; RLS on, no grants for anon/authenticated (only the service role writes) | never reads or writes it |
+| `20261220130000_shoot_budget_optional` | `budget_min_chf` / `budget_max_chf` nullable; the three old checks (`shoots_budget_min_chf_check`, `budget_range`, `shoots_budget_max_ceiling`) become one `shoots_budget_check`: both null, or both set with min > 0, max ≥ min, max ≤ 1'000'000 | always sends both budgets, which pass the same rules as before |
+| `20261220140000_auth_email_account_state` | `auth_email_account_state(email)`, `security definer`, EXECUTE for `service_role` only | never calls it |
+
+Why before the merge: the new code inserts funnel rows, writes null budgets
+("Noch unklar") and asks the function before every code. Without the function
+the send action cannot tell a new address from an existing one; it logs the
+error and **sends no code**, so the visitor waits for nothing.
+
+Run from a checkout of this branch that is linked to prod. The main checkout
+is linked but on another branch; in the branch worktree link it once (it asks
+for the DB password from `~/framly-prod-db-password.txt`):
+
+```bash
+npx supabase link --project-ref grkqvvsovfxbvnddrlxz
+npx supabase migration list          # only the three 20261220… files are local-only
+npx supabase db push --dry-run       # must list exactly the three files above
+npx supabase db push                 # owner's word first
+npx supabase migration list          # the three now show on the remote side
+```
+
+Stop and report instead of improvising if: the dry run lists anything else,
+the CLI says remote versions are missing locally (do not `migration repair`),
+or the push fails (for example on a constraint name). Never fix prod by hand.
+`db push` never runs `seed.sql`.
+
+### 2. Auth emails and settings — before the merge (Management API)
+
+Production has **email confirmation ON**. A brand-new (or unconfirmed) address
+therefore gets the **confirmation** template, a confirmed one the **magic
+link** template. Both must show the code (`{{ .Token }}`); the confirmation
+template must keep its existing `/auth/confirm` link (the `/register` flow
+uses it). Both get the same code block and wording, so the email never tells
+whether an account exists.
+
+Needs `jq` (`brew install jq`). The full auth config response also carries
+SMTP credentials: only ever print or save the fields named below.
+
+```bash
+REF=grkqvvsovfxbvnddrlxz
+API="https://api.supabase.com/v1/projects/$REF/config/auth"
+RAW=$(security find-generic-password -s "Supabase CLI" -w)
+case "$RAW" in
+  go-keyring-base64:*) TOKEN=$(printf %s "${RAW#go-keyring-base64:}" | base64 -d) ;;
+  *) TOKEN=$RAW ;;
+esac
+
+# a) read the settings that matter
+curl -s "$API" -H "Authorization: Bearer $TOKEN" | jq '{mailer_autoconfirm,
+  mailer_otp_length, mailer_otp_exp, rate_limit_email_sent, smtp_max_frequency,
+  rate_limit_otp, rate_limit_verify,
+  security_update_password_require_reauthentication,
+  mailer_subjects_confirmation, mailer_subjects_magic_link}'
+
+# b) back up the current templates (outside the repo)
+curl -s "$API" -H "Authorization: Bearer $TOKEN" | jq '{mailer_subjects_confirmation,
+  mailer_templates_confirmation_content, mailer_subjects_magic_link,
+  mailer_templates_magic_link_content}' > ~/framly-auth-templates-backup-$(date +%Y%m%d).json
+```
+
+Check (field names as the GET returns them):
+
+| Setting | Field | Must be | Why |
+|---|---|---|---|
+| Confirm email | `mailer_autoconfirm` | `false` (= ON) | as set at launch; decides which template a new address gets |
+| OTP length | `mailer_otp_length` | `6` | the form takes exactly 6 digits |
+| OTP expiry | `mailer_otp_exp` | `3600` | the form says "Er gilt 1 Stunde", and a reload brings back the code field for 1 h (`CODE_VALID_MS`) |
+| Emails per hour | `rate_limit_email_sent` | ≥ 30, ideally 60–100 within the Resend plan | one project-wide budget shared by register, password reset and the codes; when it is hit the form says so and offers info@ |
+| Per-user email interval | `smtp_max_frequency` | ≤ 60 s | "Code erneut senden" opens after 60 s |
+| Sign-ins / verifications per IP | `rate_limit_otp`, `rate_limit_verify` | note them | the codes are sent and checked from server actions, so GoTrue sees Vercel's IPs, shared by all visitors (password logins already work this way); raise them if "Limit erreicht" shows up under real traffic |
+| Secure password change | `security_update_password_require_reauthentication` | note it | if ON, `updateUser({ password })` needs a sign-in younger than 24 h; see below |
+
+**GoTrue version.** Read it with
+`curl -s "https://$REF.supabase.co/auth/v1/health" -H "apikey: <anon key>"`.
+The local checks of the send/verify/password logic ran on GoTrue v2.197; the
+CLI cache of the linked checkout (`supabase/.temp/gotrue-version`) said
+v2.195.0 when this was written. It matters because the code relies on three
+GoTrue behaviours: an admin password change deletes a pending code (so a new
+address gets its random password and `needs_password` flag *before* the code
+is sent); a code sign-in on an unconfirmed address uses the confirmation
+template; and an admin password change ends all sessions (so the first
+password is set with the user's own fresh session, `updateUser`, right after
+the code sign-in). A different version is not a blocker, but the live check in
+step 4 is the proof: if a fresh address does not get a working code or the
+password step fails, roll back.
+
+**Secure password change.** If ON, the password step still works (the code
+sign-in is seconds old). Only a visitor who leaves the password step and comes
+back more than 24 h later on the same session gets a generic error; "Passwort
+vergessen" gets them in. Leave the setting as it is.
+
+Compose and apply:
+
+1. Confirmation: take the current prod HTML from the backup and insert the
+   block between `<!-- CODE BLOCK -->` and `<!-- /CODE BLOCK -->` from
+   `supabase/templates/confirmation.html` above the existing link. Keep the
+   existing `/auth/confirm` link exactly as it is.
+2. Magic link: the same block, word for word, into the current prod magic
+   link HTML (keep whatever it already has).
+3. Subjects (as in local `supabase/config.toml`): confirmation
+   "Bestätige deine E-Mail · Dein Framly-Code", magic link "Dein Framly-Code".
+4. Commit the two final HTML files to the PR for review, e.g.
+   `supabase/templates/prod/confirmation.html` and
+   `supabase/templates/prod/magic_link.html` (templates hold no secrets).
+5. PATCH only what changes. Add `mailer_otp_length: 6`,
+   `mailer_otp_exp: 3600` or a higher `rate_limit_email_sent` only if the
+   check above found them off.
+
+```bash
+jq -n --rawfile c supabase/templates/prod/confirmation.html \
+      --rawfile m supabase/templates/prod/magic_link.html '{
+  mailer_subjects_confirmation: "Bestätige deine E-Mail · Dein Framly-Code",
+  mailer_templates_confirmation_content: $c,
+  mailer_subjects_magic_link: "Dein Framly-Code",
+  mailer_templates_magic_link_content: $m
+}' > ~/framly-auth-patch.json
+curl -s -X PATCH "$API" -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" --data @"$HOME/framly-auth-patch.json" \
+  | jq '{mailer_subjects_confirmation, mailer_subjects_magic_link,
+         mailer_otp_length, mailer_otp_exp, rate_limit_email_sent}'
+rm ~/framly-auth-patch.json
+```
+
+Then GET again (step a) and compare. The live site keeps working throughout:
+`/register` confirmation emails now also show a code, which is harmless.
+
+### 3. Merge
+
+Merge the PR on GitHub (merge commit, as usual; `gh` account **Hadiademi**).
+Vercel deploys `main` (fra1); wait until the deployment is Ready. Note the
+merge commit SHA for a rollback.
+
+### 4. Live check on https://framly.ch (private window, phone too)
+
+**Do not publish test orders casually:** every new open order notifies the
+matching real photographers (`notify_matching_photographers`). Stop before
+"Auftrag veröffentlichen" unless the owner decides to publish one; if so,
+cancel it right away. Delete test accounts afterwards.
+
+- [ ] **Real code email, fresh address** you control (e.g. a new
+      plus-address): order form → step 4 "Konto" → "Code senden". The email
+      arrives from noreply@framly.ch, the subject mentions the code, the body
+      shows the 6-digit code (and still the confirm link). Enter it → the
+      "Passwort festlegen" step appears → set a password → stop here.
+- [ ] **Google** from the account step: fill the order, step 4 → "Mit Google
+      fortfahren" → back on `/…/shoots/new` with the order, ready to publish.
+      While the Google OAuth app is still in "Testing", only Google accounts
+      listed as test users can sign in.
+- [ ] **Photographer email:** a photographer account's address you control →
+      code → "Du bist als Fotograf:in angemeldet", no publish button, no order.
+- [ ] **Admin dashboard** `/de/admin` → section "Auftragsformular": the steps
+      just walked show up in the counts (Schritt 1–3, Konto-Schritt, Code
+      gesendet, Code bestätigt).
+- [ ] **info@ notice:** with the first published order (real, or a test the
+      owner chose to publish) info@framly.ch receives "Neuer Auftrag: <Titel>"
+      with type, place, date, budget (or "offen"), client name and email, and
+      the link.
+- [ ] Vercel logs and the Discord alerts show no new errors from
+      `shoot-account.*` or the new-order notice.
+
+### Rollback
+
+Revert the merge commit on `main` (`git revert -m 1 <merge sha>`, push) and
+let Vercel redeploy; for an instant switch first Promote the previous
+deployment in Vercel, then still revert in git so the next push does not bring
+the package back. **The migrations stay** — no down migration:
+
+- `shoot_form_events` is a table only the new code uses; RLS on and no grants,
+  so it simply stays (it can stay empty).
+- The budget change only relaxes `NOT NULL`; the combined check keeps the old
+  rules for every row with a budget, and the old code always sends one. The
+  only trace: orders posted with "Noch unklar" while the package was live have
+  null budgets, which the old code shows as "CHF 0 – 0" and its edit form asks
+  for a budget. List them (read only) with
+  `select id, title, created_at from public.shoots where budget_min_chf is null;`
+  and tell those clients if needed. Never invent budgets for them.
+- `auth_email_account_state` is a service-role-only function the old code
+  never calls.
+- Accounts created through the code stay normal client accounts. One that never
+  set its first password has a random one; "Passwort vergessen" gets it in
+  (the old code ignores the `needs_password` flag).
+- The code block in the auth emails is harmless; restore the templates from
+  `~/framly-auth-templates-backup-<date>.json` only if wanted.

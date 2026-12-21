@@ -20,17 +20,28 @@ export async function countMessages(email: string): Promise<number> {
 }
 
 /**
+ * The emails Mailpit already holds for this address. A fixed address (the
+ * local test accounts) keeps the codes of earlier runs; pass these as
+ * `ignore` to `latestCode` so only the email sent after this call counts.
+ */
+export async function messageIds(email: string): Promise<string[]> {
+  return (await search(email)).map((m) => m.ID);
+}
+
+/**
  * The 6-digit code in the newest email to `email`. Polls for up to 10 s.
  * With `count`, waits until at least that many emails have arrived, so a
- * resend returns the new code, not the previous one.
+ * resend returns the new code, not the previous one. Emails listed in
+ * `ignore` (see `messageIds`) are left out.
  */
 export async function latestCode(
   email: string,
-  { count = 1 }: { count?: number } = {}
+  { count = 1, ignore = [] }: { count?: number; ignore?: string[] } = {}
 ): Promise<string> {
   const deadline = Date.now() + WAIT_MS;
+  const old = new Set(ignore);
   for (;;) {
-    const messages = await search(email);
+    const messages = (await search(email)).filter((m) => !old.has(m.ID));
     if (messages.length >= count) {
       const res = await fetch(`${MAILPIT}/api/v1/message/${messages[0].ID}`);
       if (!res.ok) throw new Error(`Mailpit message failed (${res.status})`);
