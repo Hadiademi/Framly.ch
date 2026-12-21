@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "rea
 import { useForm, useWatch } from "react-hook-form";
 import { useLocale, useTranslations } from "next-intl";
 import type { z } from "zod";
-import { Link } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { sendShootCode, verifyShootCode } from "@/lib/actions/shoot-account";
 import { CONTACT_EMAIL } from "@/lib/contact";
 import { pendingCodeSentAt, type DraftAccount } from "@/lib/shoot-draft";
@@ -34,6 +34,8 @@ export type VerifiedAccount = {
   role: "client" | "photographer";
   needsPassword: boolean;
   email: string;
+  /** The name as last typed for this address (goes with the first password). */
+  name: string;
 };
 
 type Message = { tone: "error" | "info"; content: ReactNode };
@@ -77,6 +79,7 @@ export default function AccountStep({
   const tErr = useTranslations("errors");
   const validationMessage = useValidationMessage();
   const locale = useLocale() as "de" | "fr" | "en";
+  const router = useRouter();
   const trackForm = useShootFormTracking();
 
   // A code sent less than an hour ago (restored draft) still works: back to
@@ -163,6 +166,20 @@ export default function AccountStep({
     return () => clearInterval(id);
   }, [coolingDown]);
 
+  // The email also has a link with the same one-time token as the code. If
+  // the visitor tapped it in this browser (another tab), this tab has a
+  // session now: on coming back, ask the server again so the form goes on
+  // (password, publish, or the photographer message) instead of waiting for
+  // a code that is used up. router.refresh keeps the form and its state.
+  useEffect(() => {
+    if (phase !== "code") return;
+    function onVisible() {
+      if (document.visibilityState === "visible") router.refresh();
+    }
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [phase, router]);
+
   // Moving between the two phases replaces the focused button; put focus on
   // the field the visitor needs next instead of letting it drop to <body>.
   useEffect(() => {
@@ -184,7 +201,9 @@ export default function AccountStep({
     if (inFlight.current) return;
     if (mode === "send" && coolingDown && sent?.details.email === details.email) {
       // Back from "E-Mail ändern" without changing it: the code just sent
-      // still works, and asking again this soon would only be refused.
+      // still works, and asking again this soon would only be refused. A
+      // corrected name is kept (it goes with the first password).
+      setSent({ ...sent, details });
       setMessage(resendLimit);
       showPhase("code");
       return;
@@ -199,7 +218,9 @@ export default function AccountStep({
           setMessage({ tone: "error", content: tErr(errorKey(result.error)) });
         } else if (mode === "resend" || sent?.details.email === details.email) {
           // Too soon for another code to this address: the one already in
-          // the inbox still works, so go (back) to the code field.
+          // the inbox still works, so go (back) to the code field (with the
+          // name as now typed).
+          if (sent) setSent({ ...sent, details: { ...sent.details, displayName: details.displayName } });
           setMessage(resendLimit);
           if (mode === "send") showPhase("code");
         } else {
@@ -253,7 +274,10 @@ export default function AccountStep({
           content:
             result.error === "limit_reached"
               ? t("verifyLimit")
-              : tErr(errorKey(result.error)),
+              : result.error === "invalid_code"
+                ? // The link in the email uses up this code too.
+                  t("codeInvalid")
+                : tErr(errorKey(result.error)),
         });
         return;
       }
@@ -262,6 +286,7 @@ export default function AccountStep({
         role: result.role,
         needsPassword: result.needsPassword,
         email: sent.details.email,
+        name: sent.details.displayName,
       });
     } catch {
       setMessage(genericError);

@@ -18,6 +18,7 @@ import { serviceRoleClient } from "./service-role";
 
 const RUN = Date.now();
 const NAME = "Test Besucherin";
+const CORRECTED_NAME = "Test Besucherin Neu";
 const PASSWORD = "Sicher-und-lang-2026";
 const ANON_DRAFT_KEY = "rintakez:shoot-draft:anon";
 const RESEND_LIMIT =
@@ -41,6 +42,19 @@ async function publishedInFunnel(days: number): Promise<Counts | null> {
   if (error) throw error;
   const row = data.find((r) => r.event === "published");
   return { visitors: row?.visitors ?? 0, clients: row?.clients ?? 0 };
+}
+
+/** The auth user id of an address (service role), or null. */
+async function userIdOf(email: string): Promise<string | null> {
+  const db = serviceRoleClient();
+  if (!db) return null;
+  for (let page = 1; ; page++) {
+    const { data, error } = await db.auth.admin.listUsers({ page, perPage: 200 });
+    if (error) throw error;
+    const user = data.users.find((u) => u.email === email);
+    if (user) return user.id;
+    if (data.users.length < 200) return null;
+  }
 }
 
 /**
@@ -244,8 +258,9 @@ test.describe("post a shoot without an account", () => {
     const first = await latestCode(email);
     await code.fill(first === "000000" ? "111111" : "000000");
     await page.getByTestId("account-verify").click();
+    // The link in the email uses up the same code, so the message says so.
     await expect(page.getByTestId("account-message")).toHaveText(
-      "Der Code stimmt nicht oder ist abgelaufen. Bitte prüfe ihn oder fordere einen neuen an."
+      "Der Code stimmt nicht oder ist abgelaufen. Falls du den Link in der E-Mail geöffnet hast, ist dieser Code schon verbraucht: Bitte fordere einen neuen an."
     );
     // Still on the code field, nothing lost: going back to the details and
     // forward again keeps the order and the account step as they were.
@@ -260,8 +275,10 @@ test.describe("post a shoot without an account", () => {
     await expect(page.getByTestId("account-email")).toHaveValue(email);
     await expect(page.getByTestId("account-email")).toBeFocused();
 
-    // Same address again during the countdown: no new send, back to the
-    // code field with the note that the code already sent still works.
+    // Same address again during the countdown, with the name corrected: no
+    // new send, back to the code field with the note that the code already
+    // sent still works. The corrected name goes with the first password.
+    await page.getByTestId("account-name").fill(CORRECTED_NAME);
     await page.getByTestId("account-send-code").click();
     await expect(code).toBeVisible();
     await expect(page.getByTestId("account-message")).toHaveText(RESEND_LIMIT);
@@ -285,7 +302,18 @@ test.describe("post a shoot without an account", () => {
     await code.fill(second);
     await page.getByTestId("account-verify").click();
     // A new address: the account still needs its first password.
-    await expect(page.getByTestId("account-password")).toBeVisible({ timeout: 20_000 });
+    const password = page.getByTestId("account-password");
+    await expect(password).toBeVisible({ timeout: 20_000 });
+    await password.fill(PASSWORD);
+    await publishedShoot(page, () => page.getByTestId("account-publish").click());
+    publishedThisRun.visitors++;
+
+    // The account carries the name as corrected, not the one first sent.
+    const db = serviceRoleClient();
+    expect(db, "needs SUPABASE_SERVICE_ROLE_KEY (env or .env.local)").not.toBeNull();
+    const id = await userIdOf(email);
+    const { data: profile } = await db!.from("profiles").select("display_name").eq("id", id!).single();
+    expect(profile?.display_name).toBe(CORRECTED_NAME);
   });
 
   test.describe("on a phone", () => {
@@ -397,6 +425,10 @@ test.describe("post a shoot without an account", () => {
       await page.getByTestId("account-verify").click();
       const password = page.getByTestId("account-password");
       await expect(password).toBeVisible({ timeout: 20_000 });
+      // Signed in: the order and its photo moved to the account's key.
+      const userKey = `rintakez:shoot-draft:${await userIdOf(email)}`;
+      await expect.poll(() => draftKeys(page)).toEqual([userKey]);
+      await expect.poll(() => storedPhotos(page)).toEqual({ [userKey]: 1 });
       await password.fill(PASSWORD);
       await page.getByTestId("account-publish").click();
       await expect(page).toHaveURL(/\/de\/shoots\/[0-9a-f-]{36}/, { timeout: 30_000 });
@@ -490,6 +522,59 @@ test.describe("post a shoot without an account", () => {
     publishedThisRun.visitors++;
     await expect(page.getByText(title).first()).toBeVisible();
     await expect.poll(() => draftKeys(page)).toEqual([]);
+  });
+
+  // The code email also carries a link with the same one-time token (the
+  // production confirmation template links to /auth/confirm). Tapped on the
+  // phone it opens a new tab of the same browser: that tab lands on the
+  // order (password step), and the first tab, still on the code field, moves
+  // on too when it is shown again, instead of waiting for a used-up code.
+  test("the link in the code email, opened in another tab, moves the form on", async ({
+    page,
+    context,
+  }) => {
+    await ownIp(page, 13);
+    const email = visitorEmail("link-tab");
+    const title = `Ohne Konto ${RUN} G`;
+    await fillOrderAsVisitor(page, title, { photo: true });
+    await fillAccountDetails(page, email);
+    await page.getByTestId("account-send-code").click();
+    await expect(page.getByTestId("account-code")).toBeVisible();
+    await latestCode(email);
+
+    // The local templates have no such link, so the admin API makes the
+    // same kind of token (it also replaces the emailed one, as a tap does).
+    const db = serviceRoleClient();
+    expect(db, "needs SUPABASE_SERVICE_ROLE_KEY (env or .env.local)").not.toBeNull();
+    const { data: link, error } = await db!.auth.admin.generateLink({ type: "magiclink", email });
+    expect(error).toBeNull();
+    const tokenHash = link.properties?.hashed_token;
+    expect(tokenHash).toBeTruthy();
+    const tab = await context.newPage();
+    await tab.goto(
+      `/auth/confirm?token_hash=${tokenHash}&type=magiclink&next=${encodeURIComponent("/de/shoots/new")}`
+    );
+    await expect(tab).toHaveURL(/\/de\/shoots\/new/);
+    await expect(tab.getByTestId("account-password")).toBeVisible({ timeout: 20_000 });
+    // That tab took the order over, photo included, under the account's key.
+    const userKey = `rintakez:shoot-draft:${await userIdOf(email)}`;
+    await expect.poll(() => storedPhotos(tab)).toEqual({ [userKey]: 1 });
+    await tab.close();
+
+    // Back in the first tab: it notices the session and shows the password
+    // step; the photo stays with the order under the account's key.
+    await page.bringToFront();
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    const password = page.getByTestId("account-password");
+    await expect(password).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText("04 / 04")).toBeVisible();
+    await expect.poll(() => storedPhotos(page)).toEqual({ [userKey]: 1 });
+
+    await password.fill(PASSWORD);
+    await publishedShoot(page, () => page.getByTestId("account-publish").click());
+    publishedThisRun.visitors++;
+    await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+    await expect(page.locator('img[src*="shoot-refs"]')).toHaveCount(1);
   });
 
   // The whole way with a new address: four steps, the code, the first

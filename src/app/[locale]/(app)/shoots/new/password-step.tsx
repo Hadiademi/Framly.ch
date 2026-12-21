@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslations } from "next-intl";
 import { setInitialPassword } from "@/lib/actions/shoot-account";
@@ -21,11 +21,14 @@ import { Spinner } from "@/components/ui/spinner";
  */
 export default function PasswordStep({
   email,
+  displayName,
   publishing,
   onPasswordSet,
 }: {
   /** For password managers; unknown after a reload. */
   email: string | null;
+  /** The name as last typed on the account step; unknown after a reload. */
+  displayName: string | null;
   publishing: boolean;
   onPasswordSet: () => Promise<void>;
 }) {
@@ -38,10 +41,6 @@ export default function PasswordStep({
   const [serverError, setServerError] = useState<string | null>(null);
   // Blocks a second request before the disabled state has rendered.
   const inFlight = useRef(false);
-
-  useEffect(() => {
-    trackForm("password");
-  }, [trackForm]);
 
   const {
     register,
@@ -57,7 +56,10 @@ export default function PasswordStep({
     inFlight.current = true;
     setServerError(null);
     try {
-      const result = await setInitialPassword({ password });
+      const result = await setInitialPassword({
+        password,
+        ...(displayName ? { displayName } : {}),
+      });
       // "forbidden" = no password is owed any more (set by an earlier try
       // whose publish failed): go on and publish.
       if (!result.ok && result.error !== "forbidden") {
@@ -68,6 +70,8 @@ export default function PasswordStep({
         );
         return;
       }
+      // Counted once the password is really set ("Passwort gesetzt").
+      if (result.ok) trackForm("password");
       await onPasswordSet();
     } catch {
       setServerError(tErr("generic"));
@@ -131,7 +135,7 @@ export default function PasswordStep({
       </div>
 
       {serverError && (
-        <p data-testid="account-password-error" className="text-[14px] text-accent">
+        <p data-testid="account-password-error" role="alert" className="text-[14px] text-accent">
           {serverError}
         </p>
       )}

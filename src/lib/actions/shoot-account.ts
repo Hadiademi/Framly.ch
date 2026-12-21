@@ -50,6 +50,31 @@ function randomPassword(): string {
   return `${randomBytes(32).toString("base64url")}aA1!`; // 47 chars
 }
 
+/**
+ * Reports a GoTrue / PostgREST failure by code and status only: GoTrue puts
+ * the address into some messages (email_address_invalid), and reports go to
+ * the logs and Discord.
+ */
+function reportFailure(scope: string, error: unknown): void {
+  const { code, status } = (error ?? {}) as { code?: unknown; status?: unknown };
+  const safeCode = typeof code === "string" ? code : undefined;
+  const safeStatus = typeof status === "number" ? status : undefined;
+  captureError(new Error(`${scope} failed${safeCode ? ` (${safeCode})` : ""}`), {
+    scope,
+    code: safeCode,
+    status: safeStatus,
+  });
+}
+
+/** Ends the "random password" state; app_metadata only, so sessions stay. */
+async function clearFlag(admin: Admin, userId: string, scope: string): Promise<boolean> {
+  const { error } = await admin.auth.admin.updateUserById(userId, {
+    app_metadata: { needs_password: false },
+  });
+  if (error) reportFailure(scope, error);
+  return !error;
+}
+
 async function accountState(admin: Admin, email: string): Promise<AccountState> {
   const { data, error } = await admin.rpc("auth_email_account_state", {
     p_email: email,
@@ -127,23 +152,34 @@ export async function sendShootCode(raw: unknown): Promise<SendShootCodeResult> 
   };
 
   const admin = createAdminClient();
+  if (!admin) {
+    reportFailure("shoot-account.send", { code: "service_role_missing" });
+    return { ok: true };
+  }
   try {
-    if (!admin) throw new Error("service role not configured");
     await secureNewAccount(admin, email, meta);
   } catch (err) {
-    captureError(err, { scope: "shoot-account.send" });
+    reportFailure("shoot-account.send", err);
     return { ok: true };
   }
 
+  // The confirmation email also has a link carrying the same one-time token
+  // as the code. Tapped in this browser it lands back on the form, which
+  // adopts the draft and asks for the password (the site root otherwise).
+  const site = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithOtp({
     email,
-    // For an existing account GoTrue ignores `data`: role and name stay.
-    options: { shouldCreateUser: true, data: meta },
+    options: {
+      shouldCreateUser: true,
+      // For an existing account GoTrue ignores `data`: role and name stay.
+      data: meta,
+      emailRedirectTo: `${site}/${locale}/shoots/new`,
+    },
   });
   if (error) {
     if (error.status === 429) return { ok: false, error: "limit_reached" };
-    captureError(error, { scope: "shoot-account.send", status: error.status });
+    reportFailure("shoot-account.send", error);
   }
   return { ok: true };
 }
@@ -229,18 +265,45 @@ export async function setInitialPassword(raw: unknown): Promise<SetInitialPasswo
   });
   if (error && error.code !== "same_password") {
     if (error.code === "weak_password") return { ok: false, error: "invalid_input" };
-    captureError(error, { scope: "shoot-account.password", status: error.status });
+    reportFailure("shoot-account.password", error);
     return { ok: false, error: "generic" };
   }
 
   // app_metadata only: the admin API merges keys and, without a password,
   // leaves the sessions alone.
-  const { error: flagError } = await admin.auth.admin.updateUserById(user.id, {
-    app_metadata: { needs_password: false },
-  });
-  if (flagError) {
-    captureError(flagError, { scope: "shoot-account.password-flag" });
+  if (!(await clearFlag(admin, user.id, "shoot-account.password-flag")))
     return { ok: false, error: "generic" };
+
+  // The name as last typed (a correction after the first code never reached
+  // the account). Own row, RLS-allowed; best effort: the password is set.
+  const { displayName } = parsed.data;
+  if (displayName) {
+    const { error: nameError } = await supabase
+      .from("profiles")
+      .update({ display_name: displayName })
+      .eq("id", user.id);
+    if (nameError) reportFailure("shoot-account.password-name", nameError);
   }
   return { ok: true };
+}
+
+export type ClearPasswordFlagResult =
+  | { ok: true }
+  | { ok: false; error: "unauthorized" | "generic" };
+
+/**
+ * After the user chose a password elsewhere (the reset link, profile
+ * settings): the account no longer carries our random one, so /auth/confirm
+ * stops sending it to set a password. Only ever the caller's own flag; it
+ * protects nothing but that redirect and the order form's password step.
+ */
+export async function clearPasswordFlag(): Promise<ClearPasswordFlagResult> {
+  const user = await getSessionUser();
+  if (!user) return { ok: false, error: "unauthorized" };
+  if (user.app_metadata?.needs_password !== true) return { ok: true };
+  const admin = createAdminClient();
+  if (!admin) return { ok: false, error: "generic" };
+  return (await clearFlag(admin, user.id, "shoot-account.password-chosen"))
+    ? { ok: true }
+    : { ok: false, error: "generic" };
 }

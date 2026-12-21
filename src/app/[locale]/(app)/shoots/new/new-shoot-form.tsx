@@ -100,6 +100,7 @@ export default function NewShootForm({ userId, needsPassword, googleEnabled }: N
   );
   const [hasAccountStep, setHasAccountStep] = useState(account !== "ready");
   const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
+  const [verifiedName, setVerifiedName] = useState<string | null>(null);
   const [accountOpened, setAccountOpened] = useState(false);
   const stepCount = hasAccountStep ? FORM_STEP_COUNT + 1 : FORM_STEP_COUNT;
   const [step, setStep] = useState(0);
@@ -293,9 +294,9 @@ export default function NewShootForm({ userId, needsPassword, googleEnabled }: N
     }
   }
 
-  // The email code just signed the visitor in (the page re-rendered with a
-  // user id): the order moves to the user's key, photos included, so a
-  // reload or Back from here finds it.
+  // The visitor is signed in now (the email code, or its link opened in
+  // another tab; the page re-rendered with a user id): the order moves to
+  // the user's key, photos included, so a reload or Back from here finds it.
   const adoptIntoUserKey = useEffectEvent((id: string) => {
     const userKey = draftKey(id);
     draftKeyRef.current = userKey;
@@ -303,7 +304,17 @@ export default function NewShootForm({ userId, needsPassword, googleEnabled }: N
     const storage = browserDraftStorage();
     writeDraft(storage, userKey, { ...currentDraft(), account: undefined });
     storage.removeItem(ANON_DRAFT_KEY);
-    void photoSaver.store.move(ANON_DRAFT_KEY, userKey);
+    const files = refImages.map((r) => r.file);
+    if (files.length > 0) {
+      // This tab's photos are the order's. Stored from memory, not moved:
+      // another tab that opened the email link may already have moved the
+      // visitor's copies, and moving an empty key would delete them.
+      void photoSaver
+        .save(() => userKey, files)
+        .then(() => photoSaver.store.clear(ANON_DRAFT_KEY));
+    } else {
+      void photoSaver.store.move(ANON_DRAFT_KEY, userKey);
+    }
   });
   useEffect(() => {
     if (userId && draftKeyRef.current === ANON_DRAFT_KEY) adoptIntoUserKey(userId);
@@ -404,7 +415,7 @@ export default function NewShootForm({ userId, needsPassword, googleEnabled }: N
     }
   }
 
-  async function onVerified({ role, needsPassword, email }: VerifiedAccount) {
+  async function onVerified({ role, needsPassword, email, name }: VerifiedAccount) {
     setServerError(null);
     if (role === "photographer") {
       // Signed in now, but only clients post. The draft stays.
@@ -412,6 +423,7 @@ export default function NewShootForm({ userId, needsPassword, googleEnabled }: N
       return;
     }
     setVerifiedEmail(email);
+    setVerifiedName(name);
     if (needsPassword) {
       setAccount("needsPassword");
       return;
@@ -419,6 +431,28 @@ export default function NewShootForm({ userId, needsPassword, googleEnabled }: N
     setAccount("ready");
     await publish();
   }
+
+  // Signed in without this tab's code check: the visitor tapped the link in
+  // the code email in this browser, and the page came back signed in (the
+  // account step refreshes it when the tab is shown again). Go on to the
+  // password step, or to "ready" with the publish button: never publish by
+  // itself here, the order may already have been sent from the other tab.
+  // (A photographer gets the page's own message instead of this form.)
+  // After this tab's own code check onVerified runs too and publishes as
+  // before; both set the same state.
+  const continueSignedIn = useEffectEvent(() => {
+    if (account !== "visitor") return;
+    trackForm("code_ok");
+    setVerifiedEmail(accountDraft?.email || null);
+    setVerifiedName(accountDraft?.name || null);
+    setAccount(needsPassword ? "needsPassword" : "ready");
+  });
+  useEffect(() => {
+    // Reacts once to the server's session (an external system) arriving
+    // through the props.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (userId) continueSignedIn();
+  }, [userId]);
 
   async function onPasswordSet() {
     setAccount("ready");
@@ -517,6 +551,7 @@ export default function NewShootForm({ userId, needsPassword, googleEnabled }: N
           {account === "needsPassword" && (
             <PasswordStep
               email={verifiedEmail}
+              displayName={verifiedName}
               publishing={isSubmitting}
               onPasswordSet={onPasswordSet}
             />
@@ -773,7 +808,11 @@ export default function NewShootForm({ userId, needsPassword, googleEnabled }: N
           </div>
         )}
 
-        {serverError && <p className="text-[14px] text-accent">{serverError}</p>}
+        {serverError && (
+          <p role="alert" className="text-[14px] text-accent">
+            {serverError}
+          </p>
+        )}
 
         {/* Navigation */}
         <div className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-8">

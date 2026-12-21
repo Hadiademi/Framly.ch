@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TERMS_VERSION } from "@/lib/legal";
 
 // Order form without an account: the email code. Verified against local
@@ -33,7 +33,12 @@ vi.mock("next/headers", () => ({
   headers: async () => new Headers({ "x-forwarded-for": "1.2.3.4, 5.6.7.8" }),
 }));
 
-import { sendShootCode, setInitialPassword, verifyShootCode } from "./shoot-account";
+import {
+  clearPasswordFlag,
+  sendShootCode,
+  setInitialPassword,
+  verifyShootCode,
+} from "./shoot-account";
 
 const calls: string[] = [];
 const auth = {
@@ -46,6 +51,10 @@ let profileError: unknown = null;
 const maybeSingle = vi.fn(async () => ({ data: profileRow, error: profileError }));
 // current_profile() through the user's own (just signed-in) session
 const serverRpc = vi.fn();
+// The own profile row (name), written through the user's session (RLS).
+const profileUpdateEq = vi.fn();
+const profileUpdate = vi.fn(() => ({ eq: profileUpdateEq }));
+const serverFrom = vi.fn(() => ({ update: profileUpdate }));
 const profileQuery = { select: vi.fn(() => profileQuery), eq: vi.fn(() => profileQuery), maybeSingle };
 const admin = {
   rpc: vi.fn(),
@@ -82,7 +91,12 @@ beforeEach(() => {
   profileError = null;
   forcedBytes.current = null;
   rateLimit.mockResolvedValue(true);
-  createClient.mockResolvedValue({ auth, rpc: serverRpc });
+  createClient.mockResolvedValue({ auth, rpc: serverRpc, from: serverFrom });
+  profileUpdateEq.mockImplementation(async () => {
+    calls.push("profileUpdate");
+    return { error: null };
+  });
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://framly.ch");
   serverRpc.mockResolvedValue({ data: null, error: { message: "no session" } });
   createAdminClient.mockReturnValue(admin);
   getSessionUser.mockResolvedValue(null);
@@ -103,6 +117,10 @@ beforeEach(() => {
     calls.push("updateUserById");
     return { data: { user: {} }, error: null };
   });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("sendShootCode", () => {
@@ -133,8 +151,23 @@ describe("sendShootCode", () => {
     });
     expect(auth.signInWithOtp).toHaveBeenCalledWith({
       email: "anna@example.ch",
-      options: { shouldCreateUser: true, data: META },
+      options: {
+        shouldCreateUser: true,
+        data: META,
+        emailRedirectTo: "https://framly.ch/de/shoots/new",
+      },
     });
+  });
+
+  // The confirmation email also carries a link with the same one-time token.
+  // Tapped in this browser, it must land on the order form (draft adopted,
+  // password step), not on the site root.
+  it("the link in the email leads back to the order form, in the form's language", async () => {
+    accountState({ user_id: "u1", confirmed: true });
+    await sendShootCode({ ...input, locale: "fr" });
+    expect(auth.signInWithOtp.mock.calls[0][0].options.emailRedirectTo).toBe(
+      "https://framly.ch/fr/shoots/new"
+    );
   });
 
   it("new email: creates the account with a random password and the flag, then sends", async () => {
@@ -274,6 +307,44 @@ describe("sendShootCode", () => {
       error: { status: 422, code: "otp_disabled", message: "x" },
     });
     await expect(sendShootCode(input)).resolves.toEqual({ ok: true });
+  });
+
+  // GoTrue puts the address into some messages (email_address_invalid);
+  // error reports go to the logs and Discord.
+  it("reports a send error by code and status, never with its message", async () => {
+    accountState({ user_id: "u1", confirmed: true });
+    auth.signInWithOtp.mockResolvedValueOnce({
+      data: {},
+      error: {
+        status: 400,
+        code: "email_address_invalid",
+        message: 'Email address "anna@example.ch" is invalid',
+      },
+    });
+    await expect(sendShootCode(input)).resolves.toEqual({ ok: true });
+    expect(captureError).toHaveBeenCalledTimes(1);
+    expect(captureError.mock.calls[0][1]).toMatchObject({
+      code: "email_address_invalid",
+      status: 400,
+    });
+    expect(JSON.stringify(captureError.mock.calls)).not.toContain("anna@example.ch");
+    expect(String(captureError.mock.calls[0][0])).not.toContain("anna@example.ch");
+  });
+
+  it("reports a failed account set-up by code and status, never with its message", async () => {
+    accountState(null);
+    admin.auth.admin.createUser.mockResolvedValueOnce({
+      data: { user: null },
+      error: { status: 500, code: "unexpected_failure", message: "anna@example.ch: db error" },
+    });
+    await expect(sendShootCode(input)).resolves.toEqual({ ok: true });
+    expect(auth.signInWithOtp).not.toHaveBeenCalled();
+    expect(captureError.mock.calls[0][1]).toMatchObject({
+      code: "unexpected_failure",
+      status: 500,
+    });
+    expect(JSON.stringify(captureError.mock.calls)).not.toContain("anna@example.ch");
+    expect(String(captureError.mock.calls[0][0])).not.toContain("anna@example.ch");
   });
 });
 
@@ -500,5 +571,95 @@ describe("setInitialPassword", () => {
       ok: false,
       error: "generic",
     });
+  });
+});
+
+// The name typed on the account step can change after the first code: later
+// sends do not touch the account (GoTrue ignores `data` for an existing
+// user), so the password step carries the current name.
+describe("setInitialPassword: the name", () => {
+  const flagged = { id: "u1", app_metadata: { provider: "email", needs_password: true } };
+
+  it("saves the current name on the user's own profile after the password", async () => {
+    getSessionUser.mockResolvedValue(flagged);
+    await expect(
+      setInitialPassword({ password: "password123", displayName: "  Anna Neu  " })
+    ).resolves.toEqual({ ok: true });
+    expect(serverFrom).toHaveBeenCalledWith("profiles");
+    expect(profileUpdate).toHaveBeenCalledWith({ display_name: "Anna Neu" });
+    expect(profileUpdateEq).toHaveBeenCalledWith("id", "u1");
+    expect(calls).toEqual(["updateUser", "updateUserById", "profileUpdate"]);
+  });
+
+  it("validates the name like the account step", async () => {
+    getSessionUser.mockResolvedValue(flagged);
+    await expect(setInitialPassword({ password: "password123", displayName: "A" })).resolves.toEqual(
+      { ok: false, error: "invalid_input" }
+    );
+    expect(auth.updateUser).not.toHaveBeenCalled();
+  });
+
+  it("without a name (e.g. after a reload) the profile is left alone", async () => {
+    getSessionUser.mockResolvedValue(flagged);
+    await expect(setInitialPassword({ password: "password123" })).resolves.toEqual({ ok: true });
+    expect(profileUpdate).not.toHaveBeenCalled();
+  });
+
+  it("a failed name update does not undo the password: ok, and reported", async () => {
+    getSessionUser.mockResolvedValue(flagged);
+    profileUpdateEq.mockResolvedValueOnce({ error: { code: "42501", message: "denied" } });
+    await expect(
+      setInitialPassword({ password: "password123", displayName: "Anna Neu" })
+    ).resolves.toEqual({ ok: true });
+    expect(captureError).toHaveBeenCalled();
+  });
+
+  it("never writes the name when the password failed", async () => {
+    getSessionUser.mockResolvedValue(flagged);
+    auth.updateUser.mockResolvedValueOnce({
+      data: { user: null },
+      error: { status: 500, code: "unexpected_failure", message: "x" },
+    });
+    await setInitialPassword({ password: "password123", displayName: "Anna Neu" });
+    expect(profileUpdate).not.toHaveBeenCalled();
+  });
+});
+
+// Every password the user chooses (reset link, profile settings) ends the
+// "random password" state, so /auth/confirm stops asking for one.
+describe("clearPasswordFlag", () => {
+  it("requires a session", async () => {
+    await expect(clearPasswordFlag()).resolves.toEqual({ ok: false, error: "unauthorized" });
+    expect(admin.auth.admin.updateUserById).not.toHaveBeenCalled();
+  });
+
+  it("does nothing for an account without the flag", async () => {
+    getSessionUser.mockResolvedValue({ id: "u1", app_metadata: { provider: "email" } });
+    await expect(clearPasswordFlag()).resolves.toEqual({ ok: true });
+    expect(admin.auth.admin.updateUserById).not.toHaveBeenCalled();
+  });
+
+  it("clears the flag of the signed-in user only, app_metadata only (sessions stay)", async () => {
+    getSessionUser.mockResolvedValue({ id: "u1", app_metadata: { needs_password: true } });
+    await expect(clearPasswordFlag()).resolves.toEqual({ ok: true });
+    expect(admin.auth.admin.updateUserById).toHaveBeenCalledWith("u1", {
+      app_metadata: { needs_password: false },
+    });
+  });
+
+  it("reports a failed update", async () => {
+    getSessionUser.mockResolvedValue({ id: "u1", app_metadata: { needs_password: true } });
+    admin.auth.admin.updateUserById.mockResolvedValueOnce({
+      data: { user: null },
+      error: { status: 500, code: "unexpected_failure", message: "x" },
+    });
+    await expect(clearPasswordFlag()).resolves.toEqual({ ok: false, error: "generic" });
+    expect(captureError).toHaveBeenCalled();
+  });
+
+  it("without an admin client: generic", async () => {
+    getSessionUser.mockResolvedValue({ id: "u1", app_metadata: { needs_password: true } });
+    createAdminClient.mockReturnValue(null);
+    await expect(clearPasswordFlag()).resolves.toEqual({ ok: false, error: "generic" });
   });
 });
