@@ -10,7 +10,9 @@
 //
 // Also needs the local test accounts (`node scripts/seed-test-accounts.mjs`,
 // gone after a db:reset): klient@test.ch and fotograf@test.ch, password
-// test1234. The admin is seed.sql's admin@framly.ch.
+// test1234. The admin is seed.sql's admin@framly.ch. The service role key
+// (env or .env.local) gives the admin test its funnel baseline and lets the
+// spec delete the orders and visitor accounts it created afterwards.
 import { test, expect, type Page, type TestInfo } from "@playwright/test";
 import { SEED, closeMoment, futureDate, login } from "./helpers";
 import { countMessages, latestCode, messageIds } from "./mailpit";
@@ -54,6 +56,51 @@ async function userIdOf(email: string): Promise<string | null> {
     const user = data.users.find((u) => u.email === email);
     if (user) return user.id;
     if (data.users.length < 200) return null;
+  }
+}
+
+/**
+ * Removes what this run created (R13): its orders, their reference photos,
+ * and its visitor accounts (visitor+<run>-…@example.ch). Orders the test
+ * client published carry the run number in their title. The test and seed
+ * accounts themselves are never touched. Leftover orders pushed the seeded
+ * ones off the first page of /shoots and broke other specs.
+ */
+async function cleanUpRun(): Promise<void> {
+  const db = serviceRoleClient();
+  if (!db) {
+    console.warn("post-without-account: no service role key, nothing cleaned up");
+    return;
+  }
+  const prefix = `visitor+${RUN}-`;
+  const users: string[] = [];
+  for (let page = 1; ; page++) {
+    const { data, error } = await db.auth.admin.listUsers({ page, perPage: 200 });
+    if (error) throw error;
+    for (const u of data.users) {
+      if (u.email?.startsWith(prefix) && u.email.endsWith("@example.ch")) users.push(u.id);
+    }
+    if (data.users.length < 200) break;
+  }
+
+  const ofUsers = users.length
+    ? ((await db.from("shoots").select("id").in("client_id", users)).data ?? [])
+    : [];
+  const ofRun = (await db.from("shoots").select("id").like("title", `%${RUN}%`)).data ?? [];
+  const shootIds = [...new Set([...ofUsers, ...ofRun].map((s) => s.id))];
+  if (shootIds.length > 0) {
+    const { data: images } = await db
+      .from("shoot_images")
+      .select("storage_path")
+      .in("shoot_id", shootIds);
+    const paths = (images ?? []).map((i) => i.storage_path);
+    if (paths.length > 0) await db.storage.from("shoot-refs").remove(paths);
+    const { error } = await db.from("shoots").delete().in("id", shootIds);
+    if (error) throw error;
+  }
+  for (const id of users) {
+    const { error } = await db.auth.admin.deleteUser(id);
+    if (error) throw error;
   }
 }
 
@@ -233,6 +280,9 @@ test.describe("post a shoot without an account", () => {
   test.beforeAll(async () => {
     funnelBefore.days7 = await publishedInFunnel(7);
     funnelBefore.days30 = await publishedInFunnel(30);
+  });
+  test.afterAll(async () => {
+    await cleanUpRun();
   });
 
   test("a wrong code says so and keeps everything; the code can be sent again after the countdown", async ({
