@@ -294,9 +294,10 @@ Check (field names as the GET returns them):
 
 **GoTrue version.** Read it with
 `curl -s "https://$REF.supabase.co/auth/v1/health" -H "apikey: <anon key>"`.
-The local checks of the send/verify/password logic ran on GoTrue v2.197; the
-CLI cache of the linked checkout (`supabase/.temp/gotrue-version`) said
-v2.195.0 when this was written. It matters because the code relies on three
+Production ran **v2.200.0** on 2026-12-22; the CLI cache of the linked
+checkout (`supabase/.temp/gotrue-version`) said v2.195.0 and was wrong, so
+always ask the health endpoint. The send/verify/password logic was checked
+locally on v2.195.0, v2.197 and v2.200.0. It matters because the code relies on three
 GoTrue behaviours: an admin password change deletes a pending code (so a new
 address gets its random password and `needs_password` flag *before* the code
 is sent); a code sign-in on an unconfirmed address uses the confirmation
@@ -465,8 +466,9 @@ Before the PR the two order-form specs run on local GoTrue pinned to the
 production version, with email confirmations ON (scratch config, not
 committed, restored afterwards):
 
-- GoTrue version: v2.195.0 (pinned via `supabase/.temp/gotrue-version`,
-  confirmed by `/auth/v1/health`).
+- GoTrue version: v2.195.0, then again on v2.200.0, the version production
+  really runs (pinned via `supabase/.temp/gotrue-version`, confirmed by
+  `/auth/v1/health`).
 - `enable_confirmations = true`: on (`/auth/v1/settings` reported
   `mailer_autoconfirm: false`).
 - `e2e/post-without-account.spec.ts`: 13 passed.
@@ -479,3 +481,41 @@ memory of the long-running local dev server, so a stack restart does not
 reset it; the seed client and photographer get a code in every run). GoTrue
 logged no 429. After the windows cleared, one run passed all 17. Wait
 between full runs; do not change the limits.
+
+---
+
+## Release: account and storage hardening (`fix/account-security`)
+
+One migration, `20261222120000_storage_select_own_folder.sql` (one SELECT
+policy on `storage.objects`: signed-in users see the files in their own
+folder). It and the code do not depend on each other; push the migration
+first. No auth settings, templates or environment variables change.
+
+1. **Migration** (owner's word first), from this branch's checkout, linked to
+   prod: `npx supabase db push --dry-run` must list exactly that one file,
+   then `npx supabase db push`, then `npx supabase migration list`.
+2. **Merge** the PR (merge commit, `gh` account **Hadiademi**), wait for the
+   Vercel deployment.
+3. **Live check:** `/de/login` and `/de/register` still show "Mit Google
+   fortfahren" (`NEXT_PUBLIC_GOOGLE_AUTH` is `1` in Vercel; the login page now
+   really follows it). A normal registration with an address you control:
+   link in the email → signed in, no password step.
+4. **Files of images removed earlier** are still in the buckets. Count them
+   (changes nothing), then delete with the owner's word. Deleting cannot be
+   undone:
+
+```bash
+export SUPABASE_URL=https://grkqvvsovfxbvnddrlxz.supabase.co
+export SUPABASE_SERVICE_ROLE_KEY=…   # npx supabase projects api-keys; never commit or print
+node scripts/clean-orphan-images.mjs                    # count
+node scripts/clean-orphan-images.mjs --delete=<count>   # exactly the count above
+```
+
+   Files younger than 24 hours are left alone. "referenced but missing" should
+   be 0; anything else means pages point at files that are gone, so look into
+   it before deleting.
+
+**Rollback:** revert the merge commit and push. The policy can stay: it only
+lets owners see their own files. Accounts that registered twice before
+confirming keep `needs_password` until they choose a password; the version
+before this one handles that state too.

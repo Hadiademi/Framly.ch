@@ -104,7 +104,7 @@
     "resetSubtitle": "Choose a new password for your account.",
     "resetTitle": "New password",
     "setPasswordTitle": "Choose a password",
-    "setPasswordSubtitle": "Your account was opened with the email code in the order form and has no password of your own yet. A password you chose earlier when registering does not apply. Choose it here.",
+    "setPasswordSubtitle": "Your account has no valid password yet. For security reasons, a password you chose earlier when registering does not apply. Choose a new one now.",
     "roleClient": "Client",
     "roleClientHint": "I’m hiring a photographer or videographer",
     "rolePhotoVideo": "Photographer & Videographer",

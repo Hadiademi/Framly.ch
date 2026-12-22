@@ -159,7 +159,12 @@ async function getLandingData(canton: Canton, type: ShootType) {
       return { total, items };
     },
     ["photographers-landing", canton, type],
-    { revalidate: 300, tags: [`photographers-landing:${canton}:${type}`] }
+    {
+      revalidate: 300,
+      // The second tag drops this list with the directory (deleted image,
+      // suspended or deleted photographer).
+      tags: [`photographers-landing:${canton}:${type}`, "photographers-directory"],
+    }
   )();
 }
 

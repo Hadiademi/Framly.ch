@@ -104,7 +104,7 @@
     "resetSubtitle": "Wähle ein neues Passwort für dein Konto.",
     "resetTitle": "Neues Passwort",
     "setPasswordTitle": "Passwort festlegen",
-    "setPasswordSubtitle": "Dein Konto wurde mit dem E-Mail-Code im Auftragsformular eröffnet und hat noch kein eigenes Passwort. Ein Passwort, das du vorher bei der Registrierung gewählt hast, gilt deshalb nicht. Lege es hier fest.",
+    "setPasswordSubtitle": "Dein Konto hat noch kein gültiges Passwort. Ein Passwort, das du vorher bei der Registrierung gewählt hast, gilt aus Sicherheitsgründen nicht. Lege jetzt ein neues fest.",
     "roleClient": "Auftraggeber:in",
     "roleClientHint": "Ich suche Foto- & Video-Profis",
     "rolePhotoVideo": "Fotograf:in & Videograf:in",

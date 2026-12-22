@@ -6,7 +6,7 @@ import { localizedZodResolver } from "@/lib/validation/resolver";
 import { useValidationMessage } from "@/lib/validation/use-validation-message";
 import { useTranslations } from "next-intl";
 import { createClient } from "@/lib/supabase/client";
-import { clearPasswordFlag } from "@/lib/actions/shoot-account";
+import { updatePasswordAction } from "@/lib/actions/auth";
 import {
   changePasswordSchema,
   type ChangePasswordInput,
@@ -39,15 +39,13 @@ export function ChangePasswordForm({ email }: { email: string }) {
       setServerError(t("currentPasswordWrong"));
       return;
     }
-    const { error } = await supabase.auth.updateUser({
-      password: values.newPassword,
-    });
-    if (error) {
+    const result = await updatePasswordAction({ password: values.newPassword }).catch(
+      () => null
+    );
+    if (!result?.ok) {
       setServerError(t("genericError"));
       return;
     }
-    // A chosen password ends the order form's "random password" state.
-    await clearPasswordFlag().catch(() => undefined);
     reset();
     setDone(true);
   }

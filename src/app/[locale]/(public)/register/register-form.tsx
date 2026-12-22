@@ -8,10 +8,8 @@ import { useRouter, Link } from "@/i18n/navigation";
 import { registerAction } from "@/lib/actions/auth";
 import { registerSchema, type RegisterInput } from "@/lib/validation/auth";
 import { errorKey } from "@/lib/error-messages";
-import {
-  GoogleButton,
-  GOOGLE_AUTH_ENABLED,
-} from "@/components/google-button";
+import { GoogleButton } from "@/components/google-button";
+import { GOOGLE_AUTH_ENABLED } from "@/lib/google-auth";
 import { track } from "@/lib/track";
 import { useState } from "react";
 

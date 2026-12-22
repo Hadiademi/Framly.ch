@@ -2,6 +2,7 @@
 
 import { dbError } from "@/lib/action-error";
 import { revalidatePath, revalidateTag } from "next/cache";
+import { expirePhotographerImages } from "@/lib/photographer-cache";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser, getProfile } from "@/lib/auth";
 import {
@@ -246,7 +247,7 @@ export async function setCoverImage(
   }
 
   const { data: urlData } = supabase.storage.from("portfolio").getPublicUrl(path);
-  revalidateTag(`photographer:${user.id}`, "max");
+  expirePhotographerImages(user.id);
   revalidatePath("/[locale]/(app)/profile", "page");
   return { ok: true, url: urlData.publicUrl };
 }
@@ -271,7 +272,7 @@ export async function removeCover(): Promise<{ ok: true } | ErrResult> {
   if (current?.cover_path) {
     await supabase.storage.from("portfolio").remove([current.cover_path]);
   }
-  revalidateTag(`photographer:${user.id}`, "max");
+  expirePhotographerImages(user.id);
   revalidatePath("/[locale]/(app)/profile", "page");
   return { ok: true };
 }
@@ -394,9 +395,7 @@ export async function removePortfolioImage(
 
   if (deleteError) return { ok: false, error: dbError(deleteError, "photographer") };
 
-  revalidateTag(`photographer:${user.id}`, "max");
-  // The landing page may be showing this picture; its file is deleted now.
-  revalidateTag("photographers-directory", { expire: 0 });
+  expirePhotographerImages(user.id);
 
   return { ok: true };
 }

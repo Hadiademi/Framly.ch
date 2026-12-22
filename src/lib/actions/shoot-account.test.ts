@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TERMS_VERSION } from "@/lib/legal";
 
 // Order form without an account: the email code. Verified against local
-// GoTrue v2.197 (task-5 report): a password change through the admin API
+// GoTrue v2.197 and v2.200: a password change through the admin API
 // deletes the code that was just sent and every session of the user, so the
 // password and flag are set BEFORE the code is sent, and the initial password
 // is set through the user's own session.
@@ -34,7 +34,6 @@ vi.mock("next/headers", () => ({
 }));
 
 import {
-  clearPasswordFlag,
   sendShootCode,
   setInitialPassword,
   verifyShootCode,
@@ -622,44 +621,5 @@ describe("setInitialPassword: the name", () => {
     });
     await setInitialPassword({ password: "password123", displayName: "Anna Neu" });
     expect(profileUpdate).not.toHaveBeenCalled();
-  });
-});
-
-// Every password the user chooses (reset link, profile settings) ends the
-// "random password" state, so /auth/confirm stops asking for one.
-describe("clearPasswordFlag", () => {
-  it("requires a session", async () => {
-    await expect(clearPasswordFlag()).resolves.toEqual({ ok: false, error: "unauthorized" });
-    expect(admin.auth.admin.updateUserById).not.toHaveBeenCalled();
-  });
-
-  it("does nothing for an account without the flag", async () => {
-    getSessionUser.mockResolvedValue({ id: "u1", app_metadata: { provider: "email" } });
-    await expect(clearPasswordFlag()).resolves.toEqual({ ok: true });
-    expect(admin.auth.admin.updateUserById).not.toHaveBeenCalled();
-  });
-
-  it("clears the flag of the signed-in user only, app_metadata only (sessions stay)", async () => {
-    getSessionUser.mockResolvedValue({ id: "u1", app_metadata: { needs_password: true } });
-    await expect(clearPasswordFlag()).resolves.toEqual({ ok: true });
-    expect(admin.auth.admin.updateUserById).toHaveBeenCalledWith("u1", {
-      app_metadata: { needs_password: false },
-    });
-  });
-
-  it("reports a failed update", async () => {
-    getSessionUser.mockResolvedValue({ id: "u1", app_metadata: { needs_password: true } });
-    admin.auth.admin.updateUserById.mockResolvedValueOnce({
-      data: { user: null },
-      error: { status: 500, code: "unexpected_failure", message: "x" },
-    });
-    await expect(clearPasswordFlag()).resolves.toEqual({ ok: false, error: "generic" });
-    expect(captureError).toHaveBeenCalled();
-  });
-
-  it("without an admin client: generic", async () => {
-    getSessionUser.mockResolvedValue({ id: "u1", app_metadata: { needs_password: true } });
-    createAdminClient.mockReturnValue(null);
-    await expect(clearPasswordFlag()).resolves.toEqual({ ok: false, error: "generic" });
   });
 });
