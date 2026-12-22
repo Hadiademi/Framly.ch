@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { dbError } from "@/lib/action-error";
 import { revalidatePath, revalidateTag } from "next/cache";
+import { expirePhotographerImages } from "@/lib/photographer-cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getStripe } from "@/lib/stripe";
@@ -167,7 +168,7 @@ export async function uploadAvatar(
 
   revalidatePath("/[locale]/(app)/profile", "page");
   revalidatePath("/[locale]/(app)/home", "page");
-  revalidateTag(`photographer:${user.id}`, "max");
+  expirePhotographerImages(user.id);
 
   return { ok: true, url: urlData.publicUrl };
 }
@@ -325,7 +326,7 @@ export async function removeAvatar(): Promise<{ ok: true } | ErrResult> {
 
   revalidatePath("/[locale]/(app)/profile", "page");
   revalidatePath("/[locale]/(app)/home", "page");
-  revalidateTag(`photographer:${user.id}`, "max");
+  expirePhotographerImages(user.id);
 
   return { ok: true };
 }

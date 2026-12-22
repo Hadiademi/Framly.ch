@@ -43,7 +43,7 @@ const input = {
 };
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks(); // also drops leftover "once" answers
   calls.length = 0;
   rateLimit.mockResolvedValue(true);
   createClient.mockResolvedValue({ auth });
@@ -99,6 +99,32 @@ describe("registerAction", () => {
     accountState({ user_id: "u9", confirmed: false, needs_password: true });
     await registerAction(input);
     expect(calls).toEqual(["signUp"]);
+  });
+
+  // Between our lookup and signUp someone else signed up with the address:
+  // GoTrue keeps their account and refuses a second email inside its interval.
+  it("an account that appeared in the meantime is secured, then the email goes out", async () => {
+    accountState(null);
+    accountState({ user_id: "u9", confirmed: false, needs_password: false });
+    auth.signUp.mockImplementationOnce(async () => {
+      calls.push("signUp");
+      return { data: { user: null, session: null }, error: { status: 429, code: "over_email_send_rate_limit" } };
+    });
+    await expect(registerAction(input)).resolves.toEqual({ ok: true, session: false });
+    expect(calls).toEqual(["signUp", "updateUserById", "signUp"]);
+  });
+
+  it("a send limit on an already secured account is not retried", async () => {
+    const secured = { user_id: "u9", confirmed: false, needs_password: true };
+    accountState(secured);
+    accountState(secured);
+    auth.signUp.mockResolvedValue({
+      data: { user: null, session: null },
+      error: { status: 429, code: "over_email_send_rate_limit", message: "x" },
+    });
+    await expect(registerAction(input)).resolves.toEqual({ ok: false, error: "limit_reached" });
+    expect(auth.signUp).toHaveBeenCalledTimes(1);
+    expect(admin.auth.admin.updateUserById).not.toHaveBeenCalled();
   });
 
   it("a confirmed account is never changed; the caller is told the email is taken", async () => {

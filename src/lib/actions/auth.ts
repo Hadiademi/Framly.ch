@@ -44,27 +44,43 @@ export async function registerAction(raw: unknown): Promise<RegisterResult> {
     reportAccountFailure("auth.register", { code: "service_role_missing" });
     return { ok: false, error: "generic" };
   }
-  try {
+  const secure = async () => {
     const state = await accountState(admin, email);
-    if (state) await secureUnconfirmedAccount(admin, state);
+    return state ? secureUnconfirmedAccount(admin, state) : false;
+  };
+  const supabase = await createClient();
+  const signUp = () =>
+    supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: { display_name: displayName, role, locale, terms_version: TERMS_VERSION },
+      },
+    });
+
+  let result;
+  try {
+    await secure();
+    result = await signUp();
+    // Refused by GoTrue's send interval: the address may have been signed up
+    // by someone else since the check above. Check again, once.
+    if (result.error?.status === 429 && (await secure())) result = await signUp();
   } catch (err) {
     reportAccountFailure("auth.register", err);
     return { ok: false, error: "generic" };
   }
-
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: {
-      data: { display_name: displayName, role, locale, terms_version: TERMS_VERSION },
-    },
-  });
+  const { data, error } = result;
   if (error) {
     // "user already registered" is the most common register dead-end — name it.
     const code = (error as { code?: string }).code;
     if (code === "user_already_exists")
       return { ok: false, error: "email_taken" };
+    // An email went out moments ago (its link still works), or the project's
+    // hourly email limit is reached.
+    if (error.status === 429) {
+      reportAccountFailure("auth.register", error);
+      return { ok: false, error: "limit_reached" };
+    }
     return { ok: false, error: dbError(error, "auth") };
   }
   // Hosted Supabase with confirmations + enumeration protection does NOT

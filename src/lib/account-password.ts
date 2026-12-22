@@ -67,18 +67,20 @@ export async function accountState(admin: Admin, email: string): Promise<Account
  * Take the password away from an account nobody has confirmed yet. Does
  * nothing for a confirmed account, and nothing for one already in this state:
  * replacing the password again would delete the link or code already in the
- * inbox. Throws when it could not be done; the caller then sends no email.
+ * inbox. True when it replaced the password. Throws when that could not be
+ * done; the caller then sends no email.
  */
 export async function secureUnconfirmedAccount(
   admin: Admin,
   state: NonNullable<AccountState>
-): Promise<void> {
-  if (state.confirmed || state.needs_password) return;
+): Promise<boolean> {
+  if (state.confirmed || state.needs_password) return false;
   const { error } = await admin.auth.admin.updateUserById(state.user_id, {
     password: randomPassword(),
     app_metadata: { needs_password: true },
   });
   if (error) throw error;
+  return true;
 }
 
 /**

@@ -72,20 +72,26 @@ async function listFiles(db, bucket, prefix = "") {
   }
 }
 
-/** All values of a column. Throws unless every row was really read. */
-async function readReferences(db, [table, column, key]) {
+/**
+ * All values of a column. Pages by key until a page comes back empty: with
+ * offsets, a row deleted between two pages would hide another one, and its
+ * file would look unused.
+ */
+export async function readReferences(db, [table, column, key]) {
   const values = [];
-  for (;;) {
-    const { data, count, error } = await db
+  for (let last = null; ; ) {
+    let query = db
       .from(table)
-      .select(`${key}, ${column}`, { count: "exact" })
+      .select(`${key}, ${column}`)
       .not(column, "is", null)
       .order(key)
-      .range(values.length, values.length + PAGE - 1);
+      .limit(PAGE);
+    if (last !== null) query = query.gt(key, last);
+    const { data, error } = await query;
     if (error) throw error;
+    if (data.length === 0) return values;
     values.push(...data.map((row) => row[column]));
-    if (values.length >= count) return values;
-    if (data.length === 0) throw new Error(`${table}.${column}: read ${values.length} of ${count}`);
+    last = data.at(-1)[key];
   }
 }
 

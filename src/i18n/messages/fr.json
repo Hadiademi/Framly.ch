@@ -104,7 +104,7 @@
     "resetSubtitle": "Choisis un nouveau mot de passe pour ton compte.",
     "resetTitle": "Nouveau mot de passe",
     "setPasswordTitle": "Choisir un mot de passe",
-    "setPasswordSubtitle": "Ton compte n'a pas encore de mot de passe valable. Pour des raisons de sécurité, un mot de passe choisi auparavant lors de l'inscription ne compte pas. Choisis-le ici.",
+    "setPasswordSubtitle": "Ton compte n'a pas encore de mot de passe valable. Pour des raisons de sécurité, un mot de passe choisi auparavant lors de l'inscription ne compte pas. Choisis-en un nouveau maintenant.",
     "roleClient": "Client·e",
     "roleClientHint": "Je cherche un photographe ou vidéaste",
     "rolePhotoVideo": "Photographe & Vidéaste",

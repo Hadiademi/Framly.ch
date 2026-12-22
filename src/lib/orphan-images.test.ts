@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { findOrphans, SOURCES, toObjectPath } from "../../scripts/clean-orphan-images.mjs";
+import { findOrphans, readReferences, SOURCES, toObjectPath } from "../../scripts/clean-orphan-images.mjs";
 
 // scripts/clean-orphan-images.mjs deletes files for good, so what counts as
 // "unused" is pinned here.
@@ -32,6 +32,45 @@ describe("findOrphans", () => {
 
   it("reports references whose file is missing", () => {
     expect(findOrphans("avatars", [], ["u1/lost.jpg"], NOW).missing).toBe(1);
+  });
+});
+
+describe("readReferences", () => {
+  // Behaves like PostgREST: at most `cap` rows per request, by key.
+  function fakeTable(rows: { id: string; p: string }[], cap: number, afterPage?: () => void) {
+    return {
+      from: () => {
+        let after = "";
+        const query = {
+          select: () => query,
+          not: () => query,
+          order: () => query,
+          limit: () => query,
+          gt: (_key: string, value: string) => ((after = value), query),
+          then: (resolve: (v: unknown) => void) => {
+            const data = rows.filter((r) => r.id > after).slice(0, cap);
+            afterPage?.();
+            resolve({ data, error: null });
+          },
+        };
+        return query;
+      },
+    };
+  }
+  const rows = () =>
+    Array.from({ length: 1500 }, (_, i) => ({ id: String(i).padStart(5, "0"), p: `u/${i}.jpg` }));
+
+  it("reads every row, also when the server returns fewer than asked", async () => {
+    expect(await readReferences(fakeTable(rows(), 400), ["t", "p", "id"])).toHaveLength(1500);
+  });
+
+  it("a row deleted between two pages hides no other row", async () => {
+    const table = rows();
+    let pages = 0;
+    const db = fakeTable(table, 1000, () => {
+      if (pages++ === 0) table.shift();
+    });
+    expect(await readReferences(db, ["t", "p", "id"])).toContain("u/1000.jpg");
   });
 });
 
