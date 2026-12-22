@@ -283,7 +283,7 @@ Check (field names as the GET returns them):
 | Setting | Field | Must be | Why |
 |---|---|---|---|
 | Confirm email | `mailer_autoconfirm` | `false` (= ON) | as set at launch; decides which template a new address gets |
-| OTP length | `mailer_otp_length` | `6` | the form takes exactly 6 digits |
+| OTP length | `mailer_otp_length` | `6` | the form takes exactly 6 digits. **Production had `8` on 2026-12-22**, so the PATCH below sets it; with 8 nobody could enter the code |
 | OTP expiry | `mailer_otp_exp` | `3600` | the form says "Er gilt 1 Stunde", and a reload brings back the code field for 1 h (`CODE_VALID_MS`) |
 | Emails per hour | `rate_limit_email_sent` | ≥ 30, ideally 60–100 within the Resend plan | one project-wide budget shared by register, password reset and the codes; when it is hit the form says so and offers info@ |
 | Per-user email interval | `smtp_max_frequency` | ≤ 60 s | "Code erneut senden" opens after 60 s |
@@ -322,9 +322,14 @@ files from the checkout, so they must be the committed, reviewed versions:
    form). Word it code first: the code is the main way, the link only
    "Oder bestätige deine E-Mail mit dem Link" below it, as in the local file.
    The link and the code are the same one-time token: whichever is used
-   first uses up the other.
-2. Magic link: the same block, word for word, into the current prod magic
-   link HTML (keep whatever it already has).
+   first uses up the other. The text names both cases ("Du erstellst einen
+   Auftrag?" → code, "Du hast dich registriert?" → button), because
+   `/register` sends this email too and has no field for a code.
+2. Magic link: the same code block in the same Framly layout, **without a
+   link**. On 2026-12-22 production still had Supabase's English default
+   here ("Your sign-in link", `{{ .ConfirmationURL }}`, no code). That link
+   goes through Supabase's own verify page, would use up the code and not
+   sign the client in. Only the order form sends this email.
 3. Save them as `supabase/templates/prod/confirmation.html` and
    `supabase/templates/prod/magic_link.html` (templates hold no secrets),
    commit and push them to the PR branch, and let the owner review them in
@@ -332,13 +337,15 @@ files from the checkout, so they must be the committed, reviewed versions:
    `git log -1` shows the template commit):
 4. Subjects (as in local `supabase/config.toml`): confirmation
    "Bestätige deine E-Mail · Dein Framly-Code", magic link "Dein Framly-Code".
-5. PATCH only what changes. Add `mailer_otp_length: 6`,
-   `mailer_otp_exp: 3600`, a higher `rate_limit_email_sent` or a
-   `uri_allow_list` entry only if the check above found them off.
+5. PATCH only what changes. The check on 2026-12-22 found only the OTP
+   length off (expiry 3600, 100 emails per hour, 60 s interval, Site URL and
+   allow-list were right). Add other fields only if a new check finds them
+   off.
 
 ```bash
 jq -n --rawfile c supabase/templates/prod/confirmation.html \
       --rawfile m supabase/templates/prod/magic_link.html '{
+  mailer_otp_length: 6,
   mailer_subjects_confirmation: "Bestätige deine E-Mail · Dein Framly-Code",
   mailer_templates_confirmation_content: $c,
   mailer_subjects_magic_link: "Dein Framly-Code",
@@ -427,7 +434,8 @@ the package back. **The migrations stay** — no down migration:
   set its first password has a random one; "Passwort vergessen" gets it in
   (the old code ignores the `needs_password` flag, and its `/auth/confirm`
   no longer sends such an account to choose a password).
-- The code block in the auth emails is harmless; restore the templates from
+- The code block in the auth emails and the 6-digit length are harmless for
+  the old code (it only uses links); restore them from
   `~/framly-auth-templates-backup-<date>.json` only if wanted.
 
 ### Known limitations (accepted, say so in the PR)
