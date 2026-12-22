@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { getProfile, getSessionUser } from "@/lib/auth";
 import { ContactHelp } from "@/components/contact-help";
-import { GOOGLE_AUTH_ENABLED } from "@/components/google-button";
 import { PhotographerCannotPost } from "@/components/photographer-cannot-post";
 import NewShootForm from "./new-shoot-form";
+import { GOOGLE_AUTH_ENABLED } from "@/lib/google-auth";
 import { NOINDEX } from "@/lib/seo-indexing";
 
 export const metadata: Metadata = { robots: NOINDEX };

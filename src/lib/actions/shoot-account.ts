@@ -1,6 +1,13 @@
 "use server";
 
-import { randomBytes } from "node:crypto";
+import {
+  accountState,
+  type Admin,
+  endRandomPasswordState,
+  randomPassword,
+  reportAccountFailure,
+  secureUnconfirmedAccount,
+} from "@/lib/account-password";
 import { getSessionUser } from "@/lib/auth";
 import { TERMS_VERSION } from "@/lib/legal";
 import { captureError } from "@/lib/observability";
@@ -19,69 +26,14 @@ import {
 //
 // "New account" = at send time the email has no account or only an
 // unconfirmed one. Such an account gets a random password and
-// app_metadata.needs_password, so a password someone else set through an
-// unconfirmed /register signup can never log in; the visitor then sets their
-// own password (setInitialPassword) before publishing.
-//
-// Two GoTrue facts decide the order (verified locally on v2.197, both with
-// email confirmations on and off; see the task-5 report):
-//  • an admin password change deletes the user's pending one-time tokens, so
-//    the password is replaced BEFORE the code is sent, never after;
-//  • an admin password change also deletes every session of the user, so
-//    the initial password is set through the user's own session.
-
-type Admin = NonNullable<ReturnType<typeof createAdminClient>>;
-type AccountState = {
-  user_id: string;
-  confirmed: boolean;
-  needs_password: boolean;
-} | null;
+// app_metadata.needs_password (see account-password.ts); the visitor then
+// sets their own password (setInitialPassword) before publishing. The order
+// matters: the password is replaced BEFORE the code is sent, and the initial
+// password is set through the user's own session.
 
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
 const QUARTER_HOUR = 900_000;
-
-/**
- * Never shown to anyone. The fixed suffix covers every character class, so
- * the password passes any Supabase password policy (production settings may
- * be stricter than local) whatever the random part happens to contain.
- */
-function randomPassword(): string {
-  return `${randomBytes(32).toString("base64url")}aA1!`; // 47 chars
-}
-
-/**
- * Reports a GoTrue / PostgREST failure by code and status only: GoTrue puts
- * the address into some messages (email_address_invalid), and reports go to
- * the logs and Discord.
- */
-function reportFailure(scope: string, error: unknown): void {
-  const { code, status } = (error ?? {}) as { code?: unknown; status?: unknown };
-  const safeCode = typeof code === "string" ? code : undefined;
-  const safeStatus = typeof status === "number" ? status : undefined;
-  captureError(new Error(`${scope} failed${safeCode ? ` (${safeCode})` : ""}`), {
-    scope,
-    code: safeCode,
-    status: safeStatus,
-  });
-}
-
-/** Ends the "random password" state; app_metadata only, so sessions stay. */
-async function clearFlag(admin: Admin, userId: string, scope: string): Promise<boolean> {
-  const { error } = await admin.auth.admin.updateUserById(userId, {
-    app_metadata: { needs_password: false },
-  });
-  if (error) reportFailure(scope, error);
-  return !error;
-}
-
-async function accountState(admin: Admin, email: string): Promise<AccountState> {
-  const { data, error } = await admin.rpc("auth_email_account_state", {
-    p_email: email,
-  });
-  if (error) throw error;
-  return data?.[0] ?? null;
-}
 
 /**
  * Make sure a new or unconfirmed account carries a random password and the
@@ -109,17 +61,10 @@ async function secureNewAccount(
     state = await accountState(admin, email);
     if (!state) throw error;
   }
-  if (state.confirmed) return;
-  // Already ours (a resend): replacing the password again would delete the
-  // code that is already in the visitor's inbox and reset GoTrue's per-user
-  // send interval. Skipping it keeps that code valid; a resend inside the
-  // interval then gets GoTrue's 429 (limit_reached) instead of a new code.
-  if (state.needs_password) return;
-  const { error } = await admin.auth.admin.updateUserById(state.user_id, {
-    password: randomPassword(),
-    app_metadata: { needs_password: true },
-  });
-  if (error) throw error;
+  // On a resend to an account that is already ours nothing changes: the code
+  // in the visitor's inbox stays valid, and a resend inside GoTrue's interval
+  // gets its 429 (limit_reached).
+  await secureUnconfirmedAccount(admin, state);
 }
 
 export type SendShootCodeResult =
@@ -153,13 +98,13 @@ export async function sendShootCode(raw: unknown): Promise<SendShootCodeResult> 
 
   const admin = createAdminClient();
   if (!admin) {
-    reportFailure("shoot-account.send", { code: "service_role_missing" });
+    reportAccountFailure("shoot-account.send", { code: "service_role_missing" });
     return { ok: true };
   }
   try {
     await secureNewAccount(admin, email, meta);
   } catch (err) {
-    reportFailure("shoot-account.send", err);
+    reportAccountFailure("shoot-account.send", err);
     return { ok: true };
   }
 
@@ -179,7 +124,7 @@ export async function sendShootCode(raw: unknown): Promise<SendShootCodeResult> 
   });
   if (error) {
     if (error.status === 429) return { ok: false, error: "limit_reached" };
-    reportFailure("shoot-account.send", error);
+    reportAccountFailure("shoot-account.send", error);
   }
   return { ok: true };
 }
@@ -265,13 +210,11 @@ export async function setInitialPassword(raw: unknown): Promise<SetInitialPasswo
   });
   if (error && error.code !== "same_password") {
     if (error.code === "weak_password") return { ok: false, error: "invalid_input" };
-    reportFailure("shoot-account.password", error);
+    reportAccountFailure("shoot-account.password", error);
     return { ok: false, error: "generic" };
   }
 
-  // app_metadata only: the admin API merges keys and, without a password,
-  // leaves the sessions alone.
-  if (!(await clearFlag(admin, user.id, "shoot-account.password-flag")))
+  if (!(await endRandomPasswordState(admin, user.id, "shoot-account.password-flag")))
     return { ok: false, error: "generic" };
 
   // The name as last typed (a correction after the first code never reached
@@ -282,28 +225,7 @@ export async function setInitialPassword(raw: unknown): Promise<SetInitialPasswo
       .from("profiles")
       .update({ display_name: displayName })
       .eq("id", user.id);
-    if (nameError) reportFailure("shoot-account.password-name", nameError);
+    if (nameError) reportAccountFailure("shoot-account.password-name", nameError);
   }
   return { ok: true };
-}
-
-export type ClearPasswordFlagResult =
-  | { ok: true }
-  | { ok: false; error: "unauthorized" | "generic" };
-
-/**
- * After the user chose a password elsewhere (the reset link, profile
- * settings): the account no longer carries our random one, so /auth/confirm
- * stops sending it to set a password. Only ever the caller's own flag; it
- * protects nothing but that redirect and the order form's password step.
- */
-export async function clearPasswordFlag(): Promise<ClearPasswordFlagResult> {
-  const user = await getSessionUser();
-  if (!user) return { ok: false, error: "unauthorized" };
-  if (user.app_metadata?.needs_password !== true) return { ok: true };
-  const admin = createAdminClient();
-  if (!admin) return { ok: false, error: "generic" };
-  return (await clearFlag(admin, user.id, "shoot-account.password-chosen"))
-    ? { ok: true }
-    : { ok: false, error: "generic" };
 }

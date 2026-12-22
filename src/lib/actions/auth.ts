@@ -1,13 +1,22 @@
 "use server";
 
+import {
+  accountState,
+  endRandomPasswordState,
+  reportAccountFailure,
+  secureUnconfirmedAccount,
+} from "@/lib/account-password";
 import { dbError } from "@/lib/action-error";
 import { redirect } from "@/i18n/navigation";
 import { getLocale } from "next-intl/server";
+import { getSessionUser } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import {
   forgotPasswordSchema,
   loginSchema,
   registerSchema,
+  resetPasswordSchema,
 } from "@/lib/validation/auth";
 import { TERMS_VERSION } from "@/lib/legal";
 import { rateLimit } from "@/lib/rate-limit";
@@ -25,6 +34,24 @@ export async function registerAction(raw: unknown): Promise<RegisterResult> {
   // 5/hour per email — registration is otherwise unlimited and cheap to script.
   if (!(await rateLimit(`register:${email}`, 5, 3_600_000)))
     return { ok: false, error: "limit_reached" };
+
+  // Registering again with an address nobody confirmed yet: signUp keeps the
+  // first password, whoever typed it. Take it away first, so the person who
+  // opens the email chooses the password (/auth/confirm sends them there).
+  // Without this check there is no registration.
+  const admin = createAdminClient();
+  if (!admin) {
+    reportAccountFailure("auth.register", { code: "service_role_missing" });
+    return { ok: false, error: "generic" };
+  }
+  try {
+    const state = await accountState(admin, email);
+    if (state) await secureUnconfirmedAccount(admin, state);
+  } catch (err) {
+    reportAccountFailure("auth.register", err);
+    return { ok: false, error: "generic" };
+  }
+
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
     email,
@@ -115,5 +142,39 @@ export async function forgotPasswordAction(
   const supabase = await createClient();
   // Ignore the result to avoid leaking whether an account exists.
   await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+  return { ok: true };
+}
+
+/**
+ * Set a new password for the signed-in user (reset link, profile settings).
+ * Through the user's own session: GoTrue keeps this session and ends the
+ * others. An account with a random password (needs_password) leaves that state
+ * here and in the order form's setInitialPassword only, so never without a
+ * password of the user's own.
+ */
+export async function updatePasswordAction(raw: unknown): Promise<ActionResult> {
+  const parsed = resetPasswordSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: "invalid_input" };
+  const user = await getSessionUser();
+  if (!user) return { ok: false, error: "unauthorized" };
+  const randomState = user.app_metadata?.needs_password === true;
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
+  // "same_password" in the random state = a retry after the flag update below
+  // had failed: the password is already the user's own.
+  if (error && !(randomState && error.code === "same_password")) {
+    // Refusals of the typed password are the user's to fix, not an incident.
+    if (error.code !== "same_password" && error.code !== "weak_password")
+      reportAccountFailure("auth.password", error);
+    return { ok: false, error: "generic" };
+  }
+
+  // Best effort (and reported): the password is set either way.
+  if (randomState) {
+    const admin = createAdminClient();
+    if (admin) await endRandomPasswordState(admin, user.id, "auth.password-flag");
+    else reportAccountFailure("auth.password-flag", { code: "service_role_missing" });
+  }
   return { ok: true };
 }

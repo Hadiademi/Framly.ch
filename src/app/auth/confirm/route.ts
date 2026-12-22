@@ -41,12 +41,12 @@ export async function GET(request: NextRequest) {
     const supabase = await createClient();
     const { data, error } = await supabase.auth.verifyOtp({ type, token_hash });
     if (!error) {
-      // An account the order form created at its email code still has our
-      // random password (app_metadata.needs_password). Someone who left the
-      // form at the code and later signed up on /register confirms here, but
-      // the password typed there never reached the account (GoTrue keeps an
-      // existing unconfirmed user as it is): choose one now. The order form
-      // asks for it itself, so a link back to the form goes there.
+      // The account still has our random password (app_metadata.needs_password,
+      // see lib/account-password.ts): opened with the order form's email code,
+      // or registered more than once before anyone confirmed the address. No
+      // password typed so far counts, so the person who opened the email
+      // chooses one now. The order form asks for it itself, so a link back to
+      // the form goes there.
       if (
         data.user?.app_metadata?.needs_password === true &&
         !ORDER_FORM.test(target.pathname)

@@ -1,13 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-// /auth/confirm verifies an email link (token_hash). An account created by
-// the order form's email code carries a random password and
-// app_metadata.needs_password until its owner chooses one. Someone who left
-// the form at the code step and later registered on /register with the same
-// address confirms through here; the password typed on /register never
-// reached the account (GoTrue does not update an existing unconfirmed user),
-// so they are sent to choose one now. The order form asks for it itself.
+// /auth/confirm verifies an email link (token_hash). An account opened with
+// the order form's email code, or registered again while still unconfirmed,
+// carries a random password and app_metadata.needs_password until its owner
+// chooses one. Whoever opens the email is sent to choose it now, except back
+// to the order form, which asks for it itself.
 const { createClient } = vi.hoisted(() => ({ createClient: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient }));
 
