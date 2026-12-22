@@ -1,3 +1,4 @@
+import { budgetMaxFilter } from "@/lib/budget-filter";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
@@ -91,7 +92,8 @@ export default async function BrowseShootsPage({
     // "Budget up to X" means the shoot's whole range fits within X — match on
     // the ceiling, not the floor (otherwise a 500–3000 shoot shows for a 1000
     // cap because its minimum happens to be low).
-    query = query.lte("budget_max_chf", budgetMaxNum);
+    // Open-budget shoots ("Noch unklar") stay visible: they may well fit.
+    query = query.or(budgetMaxFilter(budgetMaxNum));
   }
 
   if (q) {

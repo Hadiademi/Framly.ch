@@ -6,6 +6,7 @@ import { localizedZodResolver } from "@/lib/validation/resolver";
 import { useValidationMessage } from "@/lib/validation/use-validation-message";
 import { useTranslations } from "next-intl";
 import { createClient } from "@/lib/supabase/client";
+import { clearPasswordFlag } from "@/lib/actions/shoot-account";
 import {
   changePasswordSchema,
   type ChangePasswordInput,
@@ -45,6 +46,8 @@ export function ChangePasswordForm({ email }: { email: string }) {
       setServerError(t("genericError"));
       return;
     }
+    // A chosen password ends the order form's "random password" state.
+    await clearPasswordFlag().catch(() => undefined);
     reset();
     setDone(true);
   }

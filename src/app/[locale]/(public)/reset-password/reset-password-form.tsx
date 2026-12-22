@@ -7,6 +7,7 @@ import { useValidationMessage } from "@/lib/validation/use-validation-message";
 import { useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { clearPasswordFlag } from "@/lib/actions/shoot-account";
 import {
   resetPasswordSchema,
   type ResetPasswordInput,
@@ -46,6 +47,9 @@ export default function ResetPasswordForm() {
       setServerError(t("genericError"));
       return;
     }
+    // A chosen password ends the order form's "random password" state.
+    // Best effort: the password is set either way.
+    await clearPasswordFlag().catch(() => undefined);
     // The recovery session is now a normal authenticated session — send the
     // user straight into the app rather than forcing a re-login. The toast
     // provider there is a different layout's, so the confirmation rides along

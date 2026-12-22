@@ -56,7 +56,7 @@ select throws_ok(
   'bid amount_chf above 1000000 is rejected by the CHECK constraint'
 );
 
--- 3. A shoot budget above the ceiling is rejected by shoots_budget_max_ceiling.
+-- 3. A shoot budget above the ceiling is rejected by shoots_budget_check.
 select throws_ok(
   $$ insert into public.shoots (client_id, title, type, brief, location_city,
                                 canton, shoot_date, duration_hours,

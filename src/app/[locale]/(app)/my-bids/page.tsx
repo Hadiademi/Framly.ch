@@ -29,8 +29,8 @@ interface ShootEmbed {
   canton: Canton;
   shoot_date: string;
   status: ShootStatus;
-  budget_min_chf: number;
-  budget_max_chf: number;
+  budget_min_chf: number | null;
+  budget_max_chf: number | null;
 }
 
 interface BidWithShoot {

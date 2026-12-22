@@ -15,7 +15,7 @@ import { PhotographerCockpit } from "@/components/photographer-cockpit";
 import { ProfileChecklist } from "@/components/profile-checklist";
 import { ShowMomentOnce } from "@/components/ui/moment";
 import { scoreProfileCompleteness } from "@/lib/profile-completeness";
-import { formatCHFRange, formatSwissDate } from "@/lib/format";
+import { formatBudget, formatSwissDate } from "@/lib/format";
 import { shootImage } from "@/lib/shoot-image";
 import { getShootCoverUrls } from "@/lib/shoot-cover";
 import { getPublicShootCoverUrlsCached } from "@/lib/shoot-cover-cached";
@@ -35,8 +35,8 @@ type FeaturedData = {
   type: string;
   location_city: string;
   canton: string;
-  budget_min_chf: number;
-  budget_max_chf: number;
+  budget_min_chf: number | null;
+  budget_max_chf: number | null;
 };
 
 /** Split editorial hero: copy + CTAs on the left, a large featured cover on the right. */
@@ -249,7 +249,7 @@ export default async function HomePage() {
           }
           featuredMeta={
             featured
-              ? formatCHFRange(featured.budget_min_chf, featured.budget_max_chf)
+              ? formatBudget(featured.budget_min_chf, featured.budget_max_chf, tShoot("budgetOpen"))
               : undefined
           }
         />
@@ -292,7 +292,7 @@ export default async function HomePage() {
                       {s.title}
                     </p>
                     <p className="mt-0.5 tabular text-sm text-mute">
-                      {formatCHFRange(s.budget_min_chf, s.budget_max_chf)}
+                      {formatBudget(s.budget_min_chf, s.budget_max_chf, tShoot("budgetOpen"))}
                     </p>
                   </div>
                   <ShootStatusBadge status={s.status} />
@@ -524,7 +524,7 @@ export default async function HomePage() {
         featuredLabel={t("ctaPhotographerLabel")}
         featuredMeta={
           featured
-            ? formatCHFRange(featured.budget_min_chf, featured.budget_max_chf)
+            ? formatBudget(featured.budget_min_chf, featured.budget_max_chf, tShoot("budgetOpen"))
             : undefined
         }
       />

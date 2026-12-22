@@ -1,6 +1,6 @@
 import Image from "next/image";
 import { getTranslations } from "next-intl/server";
-import { formatCHFRange, formatSwissDate } from "@/lib/format";
+import { formatBudget, formatSwissDate } from "@/lib/format";
 import { shootImage } from "@/lib/shoot-image";
 import { NewBadge } from "@/components/new-badge";
 
@@ -13,8 +13,8 @@ export type ShootCardData = {
   canton: string;
   shoot_date: string;
   duration_hours?: number;
-  budget_min_chf: number;
-  budget_max_chf: number;
+  budget_min_chf: number | null;
+  budget_max_chf: number | null;
 };
 
 /** Editorial shoot card (Atelier browse style): grayscale cover, uppercase meta,
@@ -86,7 +86,7 @@ export async function ShootCard({
           {shoot.title}
         </h3>
         <p className="mt-1 tabular text-ink">
-          {formatCHFRange(shoot.budget_min_chf, shoot.budget_max_chf)}
+          {formatBudget(shoot.budget_min_chf, shoot.budget_max_chf, tShoot("budgetOpen"))}
         </p>
         {offersCount !== undefined && (
           <p className="label mt-2 text-mute">

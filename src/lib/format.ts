@@ -19,6 +19,15 @@ export function formatCHFRange(min: number, max: number): string {
   return `CHF ${chf(min)} – ${chf(max)}`;
 }
 
+/** Budget for display; a client who left it open ("Noch unklar") has null/null. */
+export function formatBudget(
+  min: number | null,
+  max: number | null,
+  openLabel: string
+): string {
+  return min === null || max === null ? openLabel : formatCHFRange(min, max);
+}
+
 /** "2026-08-14" -> "14.08.2026" */
 export function formatSwissDate(isoDate: string): string {
   const [y, m, d] = isoDate.split("-");

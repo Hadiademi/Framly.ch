@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useForm, useWatch, type FieldErrors } from "react-hook-form";
 import { localizedZodResolver } from "@/lib/validation/resolver";
 import { useValidationMessage } from "@/lib/validation/use-validation-message";
@@ -9,19 +9,38 @@ import { useRouter, Link } from "@/i18n/navigation";
 import { createShootSchema, type CreateShootInput } from "@/lib/validation/shoot";
 import { SHOOT_TYPES, DISCIPLINES } from "@/lib/validation/photographer";
 import { createShootAction, addShootImage } from "@/lib/actions/shoots";
+import { useShootFormTracking } from "@/lib/use-shoot-form-tracking";
 import { errorKey } from "@/lib/error-messages";
 import { track } from "@/lib/track";
 import { downscaleImage } from "@/lib/image-downscale";
 import { Spinner } from "@/components/ui/spinner";
 import {
+  ANON_DRAFT_KEY,
+  browserDraftStorage,
   draftKey,
-  deserializeDraft,
-  isMeaningfulDraft,
-  serializeDraft,
+  openDraft,
+  openingStep,
+  pickDraftValues,
+  writeDraft,
+  type DraftAccount,
+  type DraftContent,
 } from "@/lib/shoot-draft";
+import {
+  createDraftPhotoSaver,
+  createIdbPhotoStore,
+  dropDraft,
+  openDraftPhotos,
+  saveDraftNow,
+} from "@/lib/shoot-draft-photos";
 import { cantonOptions } from "@/lib/canton-names";
+import { PhotographerCannotPost } from "@/components/photographer-cannot-post";
+import AccountStep, { type RestoredAccount, type VerifiedAccount } from "./account-step";
+import PasswordStep from "./password-step";
 
-const STEP_COUNT = 3;
+// Type, where and when, details. Visitors (and an account that still owes its
+// first password) get a 4th step, "Konto", after them.
+const FORM_STEP_COUNT = 3;
+const ACCOUNT_STEP = FORM_STEP_COUNT;
 const MAX_REF_IMAGES = 6;
 const DRAFT_SAVE_DELAY = 500;
 
@@ -30,13 +49,14 @@ const DEFAULT_VALUES: Partial<CreateShootInput> = {
   type: undefined,
   discipline: "photo",
   durationHours: 4,
+  budgetUnclear: false,
 };
 
 // Fields per step — used for per-step validation gating
 const STEP_FIELDS: Array<Array<keyof CreateShootInput>> = [
   ["discipline", "type"],
   ["locationCity", "locationPostcode", "canton", "shootDate", "durationHours"],
-  ["title", "brief", "budgetMinChf", "budgetMaxChf"],
+  ["title", "brief", "budgetUnclear", "budgetMinChf", "budgetMaxChf"],
 ];
 
 // `text-base` (16px) is explicit here so touch keyboards never trigger iOS's
@@ -45,8 +65,24 @@ const STEP_FIELDS: Array<Array<keyof CreateShootInput>> = [
 const inputClass =
   "w-full border border-line bg-surface px-4 py-3 text-base text-ink placeholder:text-mute-2 transition-colors focus:border-ink focus:outline-none";
 
-export default function NewShootForm({ userId }: { userId: string }) {
+/**
+ * Where the visitor stands on the account step: still has to confirm the
+ * email code, turned out to be a photographer, owes the first password, or
+ * may publish.
+ */
+type AccountState = "visitor" | "photographer" | "needsPassword" | "ready";
+
+type NewShootFormProps = {
+  userId: string | null;
+  needsPassword: boolean;
+  googleEnabled: boolean;
+};
+
+type RefImage = { file: File; url: string };
+
+export default function NewShootForm({ userId, needsPassword, googleEnabled }: NewShootFormProps) {
   const t = useTranslations("createShoot");
+  const tAccount = useTranslations("shootAccount");
   const validationMessage = useValidationMessage();
   const tShoot = useTranslations("shoot");
   const tHelp = useTranslations("clientHelp");
@@ -54,20 +90,55 @@ export default function NewShootForm({ userId }: { userId: string }) {
   const tCommon = useTranslations("common");
   const locale = useLocale();
   const router = useRouter();
+  // The props describe who opened the form. A correct email code signs the
+  // visitor in and Next re-renders the page with new props; the form keeps
+  // going on its own state (steps, account), and only the draft moves to the
+  // user's key (see the adoption effect below).
+  const [initialUserId] = useState(userId);
+  const [account, setAccount] = useState<AccountState>(
+    userId === null ? "visitor" : needsPassword ? "needsPassword" : "ready"
+  );
+  const [hasAccountStep, setHasAccountStep] = useState(account !== "ready");
+  const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
+  const [verifiedName, setVerifiedName] = useState<string | null>(null);
+  const [accountOpened, setAccountOpened] = useState(false);
+  const stepCount = hasAccountStep ? FORM_STEP_COUNT + 1 : FORM_STEP_COUNT;
   const [step, setStep] = useState(0);
+  // Without the account step the details step publishes; with it, it leads
+  // on, and the account step publishes once the account may.
+  const canAdvance = step < stepCount - 1;
+  const canPublishHere = hasAccountStep
+    ? step === ACCOUNT_STEP && account === "ready"
+    : step === FORM_STEP_COUNT - 1;
   const [serverError, setServerError] = useState<string | null>(null);
   const [draftRestored, setDraftRestored] = useState(false);
+  // The draft had reference photos that could not be brought back.
+  const [photosLost, setPhotosLost] = useState(false);
+  // The visitor's account step as last reported (name, email, code sent at),
+  // and as restored from the draft (read once when the step mounts).
+  const [accountDraft, setAccountDraft] = useState<DraftAccount | undefined>(undefined);
+  const [restoredAccount, setRestoredAccount] = useState<RestoredAccount | null>(null);
   // Reference images are held in memory and uploaded after the shoot is created
-  // (the upload needs the new shoot id, which only exists post-insert).
-  const [refImages, setRefImages] = useState<{ file: File; url: string }[]>([]);
+  // (the upload needs the new shoot id, which only exists post-insert). A
+  // downscaled copy is kept in IndexedDB with the draft.
+  const [refImages, setRefImages] = useState<RefImage[]>([]);
+  const [photoSaver] = useState(() =>
+    createDraftPhotoSaver(createIdbPhotoStore(), downscaleImage)
+  );
+  // Where the draft is saved: the anon key until the visitor signs in, then
+  // the user's key.
+  const draftKeyRef = useRef(userId ? draftKey(userId) : ANON_DRAFT_KEY);
   // Step changes the user makes move focus to the new step's heading; the
   // buttons that triggered them are replaced, so focus would otherwise drop
   // to <body>.
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const trackForm = useShootFormTracking();
   const focusHeadingOnStep = useRef(false);
   function goToStep(next: number) {
+    const target = Math.max(0, Math.min(stepCount - 1, next));
+    if (target === ACCOUNT_STEP) setAccountOpened(true);
     focusHeadingOnStep.current = true;
-    setStep(Math.max(0, Math.min(STEP_COUNT - 1, next)));
+    setStep(target);
   }
   useEffect(() => {
     if (!focusHeadingOnStep.current) return;
@@ -75,26 +146,40 @@ export default function NewShootForm({ userId }: { userId: string }) {
     headingRef.current?.focus();
   }, [step]);
 
+  // Count how far people get: once per visit per step (the hook dedupes).
+  // The account step reports its own events.
+  useEffect(() => {
+    if (step < FORM_STEP_COUNT) {
+      trackForm(`step_${step + 1}` as "step_1" | "step_2" | "step_3");
+    }
+  }, [step, trackForm]);
+
+  function changeRefImages(next: RefImage[]) {
+    setRefImages(next);
+    void photoSaver.save(
+      () => draftKeyRef.current,
+      next.map((r) => r.file)
+    );
+  }
+
   function addRefFiles(files: FileList | null) {
     if (!files) return;
     const incoming = Array.from(files).filter((f) =>
       f.type.startsWith("image/")
     );
-    setRefImages((prev) => {
-      const room = MAX_REF_IMAGES - prev.length;
-      const next = incoming
-        .slice(0, Math.max(0, room))
-        .map((file) => ({ file, url: URL.createObjectURL(file) }));
-      return [...prev, ...next];
-    });
+    const room = MAX_REF_IMAGES - refImages.length;
+    if (room <= 0 || incoming.length === 0) return;
+    setPhotosLost(false);
+    changeRefImages([
+      ...refImages,
+      ...incoming.slice(0, room).map((file) => ({ file, url: URL.createObjectURL(file) })),
+    ]);
   }
 
   function removeRefImage(url: string) {
-    setRefImages((prev) => {
-      const target = prev.find((r) => r.url === url);
-      if (target) URL.revokeObjectURL(target.url);
-      return prev.filter((r) => r.url !== url);
-    });
+    const target = refImages.find((r) => r.url === url);
+    if (target) URL.revokeObjectURL(target.url);
+    changeRefImages(refImages.filter((r) => r.url !== url));
   }
 
   const today = new Date().toISOString().split("T")[0];
@@ -107,6 +192,7 @@ export default function NewShootForm({ userId }: { userId: string }) {
     trigger,
     reset,
     getValues,
+    clearErrors,
     formState: { errors, isSubmitting },
   } = useForm<CreateShootInput>({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -115,61 +201,145 @@ export default function NewShootForm({ userId }: { userId: string }) {
     mode: "onTouched",
   });
 
+  // One publish at a time, and none after a success (the page is already on
+  // its way to the new shoot): a double click must never create two shoots.
+  const publishing = useRef(false);
+  const published = useRef(false);
+
+  const budgetUnclear = useWatch({ control, name: "budgetUnclear" });
   const selectedType = useWatch({ control, name: "type" });
   const selectedDiscipline = useWatch({ control, name: "discipline" });
   // All form values, reactive — drives the debounced autosave below.
   const watchedValues = useWatch({ control });
 
-  const key = draftKey(userId);
+  // The draft as it stands now (values, step, photo count, account step).
+  function currentDraft(): DraftContent {
+    return {
+      values: pickDraftValues(getValues()),
+      step,
+      photoCount: refImages.length,
+      account: account === "visitor" ? accountDraft : undefined,
+    };
+  }
 
-  // Restore a saved draft once on mount.
+  // Restore once on mount: a visitor's draft (younger than 24 h), or the
+  // user's, adopting a visitor draft left on this device (reload after the
+  // email code, back from Google). Text at once, photos when IndexedDB answers.
   useEffect(() => {
-    try {
-      const draft = deserializeDraft(localStorage.getItem(key));
-      if (draft && isMeaningfulDraft(draft.values)) {
-        reset({ ...DEFAULT_VALUES, ...draft.values });
-        // One-time sync of local state from localStorage (an external store),
-        // matching the repo's theme-toggle pattern.
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setStep(draft.step);
-        setDraftRestored(true);
+    const opened = openDraft(browserDraftStorage(), userId ? draftKey(userId) : null);
+    draftKeyRef.current = opened.key;
+    const { draft } = opened;
+    /* eslint-disable react-hooks/set-state-in-effect -- one-time sync from
+       localStorage (an external store), like the repo's theme toggle. */
+    if (draft) {
+      reset({ ...DEFAULT_VALUES, ...draft.values });
+      const opening = openingStep(draft.step, {
+        hasAccountStep,
+        needsPassword: account === "needsPassword",
+      });
+      setStep(opening);
+      if (account === "visitor" && draft.account) {
+        setAccountDraft(draft.account);
+        setRestoredAccount({ account: draft.account, now: opened.openedAt });
       }
-    } catch {
-      // Malformed/old payload — ignore and start fresh.
+      if (account === "visitor" && opening === ACCOUNT_STEP) setAccountOpened(true);
+      setDraftRestored(true);
     }
-    // Restore is intentionally per-user and mount-only.
+    /* eslint-enable react-hooks/set-state-in-effect */
+    let cancelled = false;
+    void openDraftPhotos(photoSaver.store, opened).then(({ files, lost }) => {
+      if (cancelled) return;
+      photoSaver.keep(files);
+      if (files.length > 0) {
+        setRefImages((prev) =>
+          prev.length > 0 ? prev : files.map((file) => ({ file, url: URL.createObjectURL(file) }))
+        );
+      }
+      setPhotosLost(lost);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // Restore is intentionally mount-only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, []);
 
-  // Debounced autosave of the current values + step. Never persists an
-  // all-default draft (so a fresh page load leaves no draft behind). The
-  // autosave effect skips its OWN first invocation (the mount render) so a
-  // freshly-loaded page — or the mount-time restore — never writes back
-  // before the user has actually touched anything; this guard is local to the
-  // effect and does not depend on effect-declaration ordering.
+  // Debounced autosave of the draft. Never persists an all-default draft (so
+  // a fresh page load leaves no draft behind). The effect skips its OWN first
+  // invocation (the mount render) so a freshly-loaded page never writes back
+  // before the user has touched anything; every later render restarts the
+  // delay, so what is written is always one consistent render.
+  const persistDraft = useEffectEvent(() => {
+    if (published.current) return;
+    writeDraft(browserDraftStorage(), draftKeyRef.current, currentDraft());
+  });
   const saveEffectRuns = useRef(0);
   useEffect(() => {
     saveEffectRuns.current += 1;
     if (saveEffectRuns.current === 1) return;
-    const timer = setTimeout(() => {
-      try {
-        const values = getValues();
-        if (isMeaningfulDraft(values)) {
-          localStorage.setItem(key, serializeDraft(values, step));
-        }
-      } catch {
-        // Storage unavailable (private mode / quota) — autosave is best-effort.
-      }
-    }, DRAFT_SAVE_DELAY);
+    const timer = setTimeout(() => persistDraft(), DRAFT_SAVE_DELAY);
     return () => clearTimeout(timer);
-  }, [watchedValues, step, key, getValues]);
+  }, [watchedValues, step, account, accountDraft, refImages.length]);
+
+  // The account step reports name, email and when the code was sent. A new
+  // code is saved at once, not after the delay: the visitor is about to
+  // switch to the mail app, and phones often reload the tab on the way back.
+  function onAccountDraftChange(next: DraftAccount) {
+    setAccountDraft(next);
+    if (next.codeSentAt !== null && next.codeSentAt !== accountDraft?.codeSentAt) {
+      writeDraft(browserDraftStorage(), draftKeyRef.current, {
+        ...currentDraft(),
+        account: next,
+      });
+    }
+  }
+
+  // The visitor is signed in now (the email code, or its link opened in
+  // another tab; the page re-rendered with a user id): the order moves to
+  // the user's key, photos included, so a reload or Back from here finds it.
+  const adoptIntoUserKey = useEffectEvent((id: string) => {
+    const userKey = draftKey(id);
+    draftKeyRef.current = userKey;
+    if (published.current) return;
+    const storage = browserDraftStorage();
+    writeDraft(storage, userKey, { ...currentDraft(), account: undefined });
+    storage.removeItem(ANON_DRAFT_KEY);
+    const files = refImages.map((r) => r.file);
+    if (files.length > 0) {
+      // This tab's photos are the order's. Stored from memory, not moved:
+      // another tab that opened the email link may already have moved the
+      // visitor's copies, and moving an empty key would delete them.
+      void photoSaver
+        .save(() => userKey, files)
+        .then(() => photoSaver.store.clear(ANON_DRAFT_KEY));
+    } else {
+      void photoSaver.store.move(ANON_DRAFT_KEY, userKey);
+    }
+  });
+  useEffect(() => {
+    if (userId && draftKeyRef.current === ANON_DRAFT_KEY) adoptIntoUserKey(userId);
+  }, [userId]);
+
+  // Google leaves the page: draft and photos are stored first, not after the
+  // autosave delay.
+  async function saveBeforeGoogle() {
+    await saveDraftNow(
+      browserDraftStorage(),
+      photoSaver,
+      draftKeyRef.current,
+      currentDraft(),
+      refImages.map((r) => r.file)
+    );
+  }
 
   function discardDraft() {
-    try {
-      localStorage.removeItem(key);
-    } catch {
-      // ignore
-    }
+    void dropDraft(browserDraftStorage(), photoSaver, draftKeyRef.current);
+    for (const r of refImages) URL.revokeObjectURL(r.url);
+    setRefImages([]);
+    setPhotosLost(false);
+    setAccountOpened(false);
+    setAccountDraft(undefined);
+    setRestoredAccount(null);
     reset(DEFAULT_VALUES);
     setStep(0);
     setDraftRestored(false);
@@ -193,15 +363,21 @@ export default function NewShootForm({ userId }: { userId: string }) {
     const result = await createShootAction(values);
     if (!result.ok) {
       setServerError(tErr(errorKey(result.error)));
+      if (result.error === "needs_password") {
+        // The account still owes its first password: show that step.
+        setHasAccountStep(true);
+        setAccount("needsPassword");
+        focusHeadingOnStep.current = true;
+        setStep(ACCOUNT_STEP);
+      }
       return;
     }
+    published.current = true;
     track("post_shoot");
-    // The shoot exists now — drop the saved draft so the next visit is clean.
-    try {
-      localStorage.removeItem(key);
-    } catch {
-      // ignore
-    }
+    trackForm("published");
+    // The shoot exists now — drop the saved draft (and its photos) so the
+    // next visit is clean.
+    void dropDraft(browserDraftStorage(), photoSaver, draftKeyRef.current);
     // Upload reference images now that we have the shoot id. Failures are
     // non-fatal (the shoot already exists), but must not be silently swallowed
     // or let an exception strand the user on the form — count them and tell the
@@ -212,7 +388,7 @@ export default function NewShootForm({ userId }: { userId: string }) {
         const fd = new FormData();
         // Phone originals (5–8 MB) exceed the upload limit; send at most
         // 2000px like every other uploader in the app.
-        fd.append("file", await downscaleImage(file), "reference.jpg");
+        fd.append("file", await photoSaver.small(file), "reference.jpg");
         const r = await addShootImage(result.id, fd);
         if (!r.ok) failed++;
       } catch {
@@ -226,17 +402,79 @@ export default function NewShootForm({ userId }: { userId: string }) {
     router.refresh();
   }
 
-  const stepHeadings = [t("stepType"), t("stepWhere"), t("stepDetails")];
+  async function publish() {
+    if (publishing.current || published.current) return;
+    publishing.current = true;
+    try {
+      await handleSubmit(onSubmit, onInvalid)();
+    } catch {
+      // The request itself failed (connection lost); the draft is kept.
+      setServerError(tErr("generic"));
+    } finally {
+      publishing.current = false;
+    }
+  }
+
+  async function onVerified({ role, needsPassword, email, name }: VerifiedAccount) {
+    setServerError(null);
+    if (role === "photographer") {
+      // Signed in now, but only clients post. The draft stays.
+      setAccount("photographer");
+      return;
+    }
+    setVerifiedEmail(email);
+    setVerifiedName(name);
+    if (needsPassword) {
+      setAccount("needsPassword");
+      return;
+    }
+    setAccount("ready");
+    await publish();
+  }
+
+  // Signed in without this tab's code check: the visitor tapped the link in
+  // the code email in this browser, and the page came back signed in (the
+  // account step refreshes it when the tab is shown again). Go on to the
+  // password step, or to "ready" with the publish button: never publish by
+  // itself here, the order may already have been sent from the other tab.
+  // (A photographer gets the page's own message instead of this form.)
+  // After this tab's own code check onVerified runs too and publishes as
+  // before; both set the same state.
+  const continueSignedIn = useEffectEvent(() => {
+    if (account !== "visitor") return;
+    trackForm("code_ok");
+    setVerifiedEmail(accountDraft?.email || null);
+    setVerifiedName(accountDraft?.name || null);
+    setAccount(needsPassword ? "needsPassword" : "ready");
+  });
+  useEffect(() => {
+    // Reacts once to the server's session (an external system) arriving
+    // through the props.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (userId) continueSignedIn();
+  }, [userId]);
+
+  async function onPasswordSet() {
+    setAccount("ready");
+    await publish();
+  }
+
+  const stepHeadings = [
+    t("stepType"),
+    t("stepWhere"),
+    t("stepDetails"),
+    t("stepAccount"),
+  ];
 
   return (
     <div className="mx-auto max-w-3xl">
       {/* Progress bar + close */}
       <div className="flex items-center gap-6">
         <span className="label tabular shrink-0 text-mute">
-          {String(step + 1).padStart(2, "0")} / {String(STEP_COUNT).padStart(2, "0")}
+          {String(step + 1).padStart(2, "0")} / {String(stepCount).padStart(2, "0")}
         </span>
         <div className="flex flex-1 gap-1.5">
-          {Array.from({ length: STEP_COUNT }).map((_, i) => (
+          {Array.from({ length: stepCount }).map((_, i) => (
             <span
               key={i}
               className={`h-px flex-1 transition-colors ${
@@ -246,7 +484,7 @@ export default function NewShootForm({ userId }: { userId: string }) {
           ))}
         </div>
         <Link
-          href="/home"
+          href={initialUserId ? "/home" : "/"}
           aria-label={t("back")}
           className="press shrink-0 text-mute hover:text-ink"
         >
@@ -282,6 +520,47 @@ export default function NewShootForm({ userId }: { userId: string }) {
           >
             {t("discardDraft")}
           </button>
+          {photosLost && (
+            <p data-testid="shoot-photos-lost" className="basis-full text-ink">
+              {t("photosLost")}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* ── Account step (visitors; accounts that owe their first password).
+          Above the shoot <form>, not in it: it has forms of its own. The
+          shoot form below then holds only the error and Back / Publish.
+          Once opened, the visitor's part stays mounted (hidden on the other
+          steps), so going Back to fix a detail keeps the name, the email
+          and the code already sent. ── */}
+      {account === "visitor" && accountOpened && (
+        <div hidden={step !== ACCOUNT_STEP} className="mt-10">
+          <AccountStep
+            onVerified={onVerified}
+            restored={restoredAccount}
+            onDraftChange={onAccountDraftChange}
+            googleEnabled={googleEnabled}
+            onBeforeGoogle={saveBeforeGoogle}
+          />
+        </div>
+      )}
+      {step === ACCOUNT_STEP && account !== "visitor" && (
+        <div className="mt-10 flex flex-col gap-5">
+          {account === "photographer" && <PhotographerCannotPost headingLevel="h2" />}
+          {account === "needsPassword" && (
+            <PasswordStep
+              email={verifiedEmail}
+              displayName={verifiedName}
+              publishing={isSubmitting}
+              onPasswordSet={onPasswordSet}
+            />
+          )}
+          {account === "ready" && (
+            <p role="status" className="text-[15px] leading-relaxed text-mute">
+              {isSubmitting ? tAccount("publishing") : tAccount("ready")}
+            </p>
+          )}
         </div>
       )}
 
@@ -292,14 +571,11 @@ export default function NewShootForm({ userId }: { userId: string }) {
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
       <form
         onSubmit={(e) => {
-          // Only the last step may submit. Anything else (a click whose
+          // Only a publishing step may submit. Anything else (a click whose
           // default action lands after the step flipped, a stray Enter) is
           // swallowed, so advancing can never publish or validate early.
-          if (step < STEP_COUNT - 1) {
-            e.preventDefault();
-            return;
-          }
-          return handleSubmit(onSubmit, onInvalid)(e);
+          e.preventDefault();
+          if (canPublishHere) void publish();
         }}
         onKeyDown={(e) => {
           // Enter in a field advances the step (matching the last step's
@@ -309,7 +585,7 @@ export default function NewShootForm({ userId }: { userId: string }) {
           if (
             e.key === "Enter" &&
             !e.shiftKey &&
-            step < STEP_COUNT - 1 &&
+            canAdvance &&
             tag !== "TEXTAREA" &&
             tag !== "BUTTON"
           ) {
@@ -318,7 +594,7 @@ export default function NewShootForm({ userId }: { userId: string }) {
           }
         }}
         noValidate
-        className="mt-10 flex flex-col gap-5"
+        className={`${step === ACCOUNT_STEP ? "mt-5" : "mt-10"} flex flex-col gap-5`}
       >
         {/* ── Step 0: Type of shoot — editorial option rows ── */}
         {step === 0 && (
@@ -436,6 +712,7 @@ export default function NewShootForm({ userId }: { userId: string }) {
           <div className="flex flex-col gap-5">
             <div className="flex flex-col gap-1.5">
               <label htmlFor="shoot-title" className="label text-mute">{t("fieldTitle")}</label>
+        <p className="text-[13px] text-mute">{t("titleOptionalHint")}</p>
               <input id="shoot-title" data-testid="shoot-title" type="text" {...register("title")} className={inputClass} />
               {errors.title && <p className="text-[13px] text-accent break-words">{validationMessage(errors.title)}</p>}
             </div>
@@ -446,6 +723,26 @@ export default function NewShootForm({ userId }: { userId: string }) {
               {errors.brief && <p className="text-[13px] text-accent break-words">{validationMessage(errors.brief)}</p>}
             </div>
 
+            <label className="flex items-center gap-3 text-[15px] text-ink">
+              <input
+                type="checkbox"
+                data-testid="shoot-budget-unclear"
+                className="h-5 w-5 accent-ink"
+                {...register("budgetUnclear", {
+                  onChange: (e) => {
+                    if (e.target.checked) {
+                      setValue("budgetMinChf", undefined);
+                      setValue("budgetMaxChf", undefined);
+                      clearErrors(["budgetMinChf", "budgetMaxChf"]);
+                    }
+                  },
+                })}
+              />
+              {t("budgetUnclear")}
+            </label>
+
+            {!budgetUnclear && (
+              <>
             <div className="flex flex-col gap-1.5">
               <label htmlFor="shoot-budget-min" className="label text-mute">{t("fieldBudgetMin")}</label>
               <input id="shoot-budget-min" data-testid="shoot-budget-min" type="number" min={1} {...register("budgetMinChf", { valueAsNumber: true })} className={inputClass} />
@@ -457,6 +754,8 @@ export default function NewShootForm({ userId }: { userId: string }) {
               <input id="shoot-budget-max" data-testid="shoot-budget-max" type="number" min={1} {...register("budgetMaxChf", { valueAsNumber: true })} className={inputClass} />
               {errors.budgetMaxChf && <p className="text-[13px] text-accent break-words">{validationMessage(errors.budgetMaxChf)}</p>}
             </div>
+              </>
+            )}
 
             {/* Reference images — optional */}
             <div className="flex flex-col gap-2">
@@ -470,6 +769,7 @@ export default function NewShootForm({ userId }: { userId: string }) {
                     <img
                       src={img.url}
                       alt=""
+                      data-testid="shoot-ref-image"
                       width={96}
                       height={96}
                       loading="lazy"
@@ -508,7 +808,11 @@ export default function NewShootForm({ userId }: { userId: string }) {
           </div>
         )}
 
-        {serverError && <p className="text-[14px] text-accent">{serverError}</p>}
+        {serverError && (
+          <p role="alert" className="text-[14px] text-accent">
+            {serverError}
+          </p>
+        )}
 
         {/* Navigation */}
         <div className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-8">
@@ -522,7 +826,7 @@ export default function NewShootForm({ userId }: { userId: string }) {
             {t("back")}
           </button>
 
-          {step < STEP_COUNT - 1 ? (
+          {canAdvance ? (
             <button
               key="next"
               type="button"
@@ -541,7 +845,7 @@ export default function NewShootForm({ userId }: { userId: string }) {
                 <path d="M5 12h14M13 6l6 6-6 6" />
               </svg>
             </button>
-          ) : (
+          ) : canPublishHere ? (
             <button
               key="submit"
               type="submit"
@@ -561,7 +865,7 @@ export default function NewShootForm({ userId }: { userId: string }) {
                 </svg>
               )}
             </button>
-          )}
+          ) : null}
         </div>
       </form>
     </div>

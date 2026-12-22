@@ -5,14 +5,15 @@ import type { Database } from "./database.types";
 const LOCALES = ["de", "fr", "en"] as const;
 // Routes that require a session. Public marketplace browsing (/shoots,
 // /shoots/[id], /photographers) is intentionally NOT listed — anyone may browse;
-// the login wall is at the moment of action (post/bid/message/save/contact).
+// the login wall is at the moment of action (bid/message/save/contact).
+// /shoots/new is open too: visitors fill in the order and sign up at its end
+// with an email code; the shoot itself is only created with a session.
 const PROTECTED = [
   "/home",
   "/profile",
   "/my-shoots",
   "/my-bids",
   "/onboarding",
-  "/shoots/new",
   "/messages",
   "/admin",
 ];

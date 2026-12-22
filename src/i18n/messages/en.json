@@ -103,6 +103,8 @@
     "resetLinkInvalid": "The link is invalid or expired.",
     "resetSubtitle": "Choose a new password for your account.",
     "resetTitle": "New password",
+    "setPasswordTitle": "Choose a password",
+    "setPasswordSubtitle": "Your account was opened with the email code in the order form and has no password of your own yet. A password you chose earlier when registering does not apply. Choose it here.",
     "roleClient": "Client",
     "roleClientHint": "I’m hiring a photographer or videographer",
     "rolePhotoVideo": "Photographer & Videographer",
@@ -222,6 +224,9 @@
     "stepType": "Type of shoot",
     "stepWhere": "Where and when",
     "stepDetails": "Details and budget",
+    "stepAccount": "Account",
+    "autoTitle": "{type} in {city}",
+    "titleOptionalHint": "Can stay empty, we create a title for you.",
     "fieldTitle": "Title",
     "fieldBrief": "Brief",
     "briefPlaceholder": "Describe the flow, style and expectations.",
@@ -232,6 +237,7 @@
     "fieldDuration": "Duration (hours)",
     "fieldBudgetMin": "Budget from (CHF)",
     "fieldBudgetMax": "Budget to (CHF)",
+    "budgetUnclear": "Not sure yet",
     "next": "Next",
     "back": "Back",
     "submit": "Publish",
@@ -242,9 +248,37 @@
     "editTitle": "Edit shoot",
     "saveChanges": "Save changes",
     "draftRestored": "Draft restored",
-    "discardDraft": "Discard"
+    "discardDraft": "Discard",
+    "photosLost": "Please add your reference photos again."
+  },
+  "shootAccount": {
+    "intro": "Almost done. We send you a 6-digit code by email. It confirms your address, so the photographers’ offers reach you safely.",
+    "name": "Your name",
+    "sendCode": "Send code",
+    "codeSentTo": "We sent a 6-digit code to <strong>{email}</strong>. It is valid for 1 hour.",
+    "spamHint": "Nothing yet? Check your spam folder too.",
+    "codeLabel": "Code from the email",
+    "verify": "Confirm",
+    "resend": "Send the code again",
+    "resendIn": "Send the code again ({seconds} s)",
+    "resent": "We sent you a new code. Please use the newest one.",
+    "changeEmail": "Change email",
+    "codeFormat": "Please enter the 6-digit code from the email.",
+    "codeInvalid": "The code is wrong or has expired. If you opened the link in the email, this code is already used up: please request a new one.",
+    "sendLimit": "Too many codes were requested just now. Please try again in a few minutes or write to us at <mail>{email}</mail>. What you entered is kept.",
+    "resendLimit": "Please wait a moment before asking for a new code. The code we already sent you still works.",
+    "verifyLimit": "Too many attempts. Please wait a few minutes, then try again.",
+    "passwordIntro": "Now choose a password. You will use it to sign in later and compare the offers.",
+    "passwordRejected": "That password can’t be used. Please choose another one with at least 8 characters.",
+    "publish": "Publish shoot",
+    "ready": "You are signed in. Your shoot is ready to publish.",
+    "publishing": "Publishing your shoot …",
+    "photographerTitle": "You are signed in as a photographer",
+    "photographerText": "Only clients post shoots. With your photographer account you can browse shoots and send offers.",
+    "photographerLink": "Browse open shoots"
   },
   "shoot": {
+    "budgetOpen": "Budget open",
     "date": "Date",
     "location": "Location",
     "duration": "Duration",
@@ -635,7 +669,9 @@
     "invalid_link": "That doesn’t look like a link. Example: www.your-site.ch or @instagram",
     "invalid_link_label": "The name can be at most 40 characters.",
     "invalid_rate": "Please enter a whole amount in CHF, e.g. 150.",
-    "shoot_not_deletable": "A booked shoot or one with a dispute can’t be deleted – suspend it instead."
+    "shoot_not_deletable": "A booked shoot or one with a dispute can’t be deleted – suspend it instead.",
+    "invalid_code": "That code is wrong or has expired. Check it or request a new one.",
+    "needs_password": "Please set a password first."
   },
   "validation": {
     "required": "Please fill in this field.",
@@ -1004,7 +1040,22 @@
     "roleLabel": {
       "photographer": "Photographer",
       "client": "Client"
-    }
+    },
+    "formFunnelTitle": "Order form",
+    "formFunnelDays7": "Last 7 days",
+    "formFunnelDays30": "Last 30 days",
+    "formFunnelEvent": "Step",
+    "formFunnelVisitors": "Visitors",
+    "formFunnelClients": "Clients",
+    "formFunnelPercent": "% = share of the previous step, within each group (visitors or clients). A visit counts as a visitor if any of its steps happened without signing in.",
+    "formEvent_step_1": "Step 1 seen",
+    "formEvent_step_2": "Step 2 seen",
+    "formEvent_step_3": "Step 3 seen",
+    "formEvent_account": "Account step seen",
+    "formEvent_code_sent": "Code sent",
+    "formEvent_code_ok": "Code confirmed",
+    "formEvent_password": "Password set",
+    "formEvent_published": "Order published"
   },
   "pagination": {
     "label": "Pagination",
@@ -1014,7 +1065,7 @@
   },
   "marketplace": {
     "loginToBid": "Log in to place a bid",
-    "loginToPost": "Log in to post a shoot",
+    "postShoot": "Post a shoot",
     "browseAll": "Browse all shoots"
   },
   "account": {

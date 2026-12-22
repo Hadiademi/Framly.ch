@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
-import { formatCHF, formatCHFRange, formatSwissDate } from "@/lib/format";
+import { formatCHF, formatBudget, formatSwissDate } from "@/lib/format";
 import type { Database } from "@/lib/supabase/database.types";
 
 type BidStatus = Database["public"]["Enums"]["bid_status"];
@@ -20,8 +20,8 @@ export interface MyBidRow {
   shootDate: string;
   title: string;
   createdAt: string;
-  budgetMin: number;
-  budgetMax: number;
+  budgetMin: number | null;
+  budgetMax: number | null;
   amountChf: number;
   status: BidStatus;
   shootStatus: ShootStatus;
@@ -174,7 +174,7 @@ export function MyBidsList({ rows }: { rows: MyBidRow[] }) {
                 <div className="shrink-0">
                   <p className="label text-mute">{t("budget")}</p>
                   <p className="tabular text-sm text-ink">
-                    {formatCHFRange(row.budgetMin, row.budgetMax)}
+                    {formatBudget(row.budgetMin, row.budgetMax, tShoot("budgetOpen"))}
                   </p>
                 </div>
                 <div className="shrink-0">

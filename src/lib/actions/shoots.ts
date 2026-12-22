@@ -2,12 +2,17 @@
 
 import { dbError, isDbRefusal } from "@/lib/action-error";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser, getProfile } from "@/lib/auth";
 import { createShootSchema } from "@/lib/validation/shoot";
 import { notifyEmail, type EmailKind } from "@/lib/email";
 import { rateLimit } from "@/lib/rate-limit";
 import { isAllowedImage } from "@/lib/uploads";
+import { getLocale, getTranslations } from "next-intl/server";
+import { resolveShootTitle } from "@/lib/shoot-title";
+import { sendNewShootNotice } from "@/lib/emails/new-shoot-notice";
+import { captureError } from "@/lib/observability";
 
 type ErrResult = { ok: false; error: string };
 
@@ -39,6 +44,20 @@ async function emailBidOutcome(
 
 const MAX_SHOOT_IMAGES = 6;
 
+/** Title as typed, or "<type> in <city>" in the poster's language. */
+async function shootTitle(v: { title?: string; type: string; locationCity: string }) {
+  if (v.title?.trim()) return resolveShootTitle(v.title, "");
+  const locale = await getLocale();
+  const t = await getTranslations({ locale });
+  return resolveShootTitle(
+    v.title,
+    t("createShoot.autoTitle", {
+      type: t(`shoot.types.${v.type}`),
+      city: v.locationCity.trim(),
+    })
+  );
+}
+
 function imageExt(file: File): string {
   const rawExt = file.name.includes(".")
     ? file.name.split(".").pop()!.toLowerCase()
@@ -68,16 +87,21 @@ export async function createShootAction(
   const profile = await getProfile();
   if (!profile || profile.role !== "client")
     return { ok: false, error: "forbidden" };
+  // Signed up through the order form's email code and has not set a password
+  // yet (src/lib/actions/shoot-account.ts): the password step comes first.
+  if (user.app_metadata?.needs_password === true)
+    return { ok: false, error: "needs_password" };
   if (!(await rateLimit(`shoot:${user.id}`, 10, 3_600_000)))
     return { ok: false, error: "limit_reached" };
 
   const v = parsed.data;
   const supabase = await createClient();
+  const title = await shootTitle(v);
   const { data, error } = await supabase
     .from("shoots")
     .insert({
       client_id: user.id,
-      title: v.title,
+      title,
       type: v.type,
       discipline: v.discipline,
       brief: v.brief,
@@ -86,8 +110,8 @@ export async function createShootAction(
       canton: v.canton,
       shoot_date: v.shootDate,
       duration_hours: v.durationHours,
-      budget_min_chf: v.budgetMinChf,
-      budget_max_chf: v.budgetMaxChf,
+      budget_min_chf: v.budgetUnclear ? null : (v.budgetMinChf ?? null),
+      budget_max_chf: v.budgetUnclear ? null : (v.budgetMaxChf ?? null),
     })
     .select("id")
     .single();
@@ -96,6 +120,29 @@ export async function createShootAction(
 
   revalidatePath("/[locale]/(app)/my-shoots", "page");
   revalidatePath("/[locale]/(app)/home", "page");
+
+  // Internal heads-up to the team; best-effort, after the response.
+  const budgetOpen = v.budgetUnclear;
+  after(async () => {
+    try {
+      await sendNewShootNotice({
+        shootId: data.id,
+        title,
+        type: v.type,
+        discipline: v.discipline,
+        city: v.locationCity,
+        canton: v.canton,
+        shootDate: v.shootDate,
+        durationHours: v.durationHours,
+        budgetMin: budgetOpen ? null : (v.budgetMinChf ?? null),
+        budgetMax: budgetOpen ? null : (v.budgetMaxChf ?? null),
+        clientName: profile.display_name,
+        clientEmail: user.email ?? "",
+      });
+    } catch (err) {
+      captureError(err, { scope: "email.new_shoot_notice" });
+    }
+  });
 
   return { ok: true, id: data.id };
 }
@@ -120,7 +167,7 @@ export async function updateShootAction(
   const { data, error } = await supabase
     .from("shoots")
     .update({
-      title: v.title,
+      title: await shootTitle(v),
       type: v.type,
       discipline: v.discipline,
       brief: v.brief,
@@ -129,8 +176,8 @@ export async function updateShootAction(
       canton: v.canton,
       shoot_date: v.shootDate,
       duration_hours: v.durationHours,
-      budget_min_chf: v.budgetMinChf,
-      budget_max_chf: v.budgetMaxChf,
+      budget_min_chf: v.budgetUnclear ? null : (v.budgetMinChf ?? null),
+      budget_max_chf: v.budgetUnclear ? null : (v.budgetMaxChf ?? null),
     })
     .eq("id", shootId)
     .eq("client_id", user.id)

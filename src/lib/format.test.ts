@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCHF, formatCHFRange, formatSwissDate, formatClockTime, formatMessageTime, zurichDayKey } from "./format";
+import { formatCHF, formatBudget, formatCHFRange, formatSwissDate, formatClockTime, formatMessageTime, zurichDayKey } from "./format";
 
 describe("formatCHF", () => {
   it("formats with apostrophe thousands separator", () => {
@@ -16,6 +16,15 @@ describe("formatCHF", () => {
 describe("formatCHFRange", () => {
   it("formats a budget range with en dash", () => {
     expect(formatCHFRange(3200, 4500)).toBe("CHF 3'200 – 4'500");
+  });
+});
+
+describe("formatBudget", () => {
+  it("shows the open label for a null pair", () => {
+    expect(formatBudget(null, null, "Budget offen")).toBe("Budget offen");
+  });
+  it("formats a range otherwise", () => {
+    expect(formatBudget(500, 900, "x")).toBe("CHF 500 – 900");
   });
 });
 

@@ -765,6 +765,33 @@ export type Database = {
           },
         ]
       }
+      shoot_form_events: {
+        Row: {
+          created_at: string
+          event: string
+          id: number
+          locale: string
+          signed_in: boolean
+          visit_id: string
+        }
+        Insert: {
+          created_at?: string
+          event: string
+          id?: never
+          locale: string
+          signed_in: boolean
+          visit_id: string
+        }
+        Update: {
+          created_at?: string
+          event?: string
+          id?: never
+          locale?: string
+          signed_in?: boolean
+          visit_id?: string
+        }
+        Relationships: []
+      }
       shoot_images: {
         Row: {
           created_at: string
@@ -847,8 +874,8 @@ export type Database = {
         Row: {
           accepted_bid_id: string | null
           brief: string
-          budget_max_chf: number
-          budget_min_chf: number
+          budget_max_chf: number | null
+          budget_min_chf: number | null
           cancellation_reason: string | null
           canton: Database["public"]["Enums"]["canton"]
           client_id: string
@@ -869,8 +896,8 @@ export type Database = {
         Insert: {
           accepted_bid_id?: string | null
           brief: string
-          budget_max_chf: number
-          budget_min_chf: number
+          budget_max_chf: number | null
+          budget_min_chf: number | null
           cancellation_reason?: string | null
           canton: Database["public"]["Enums"]["canton"]
           client_id: string
@@ -891,8 +918,8 @@ export type Database = {
         Update: {
           accepted_bid_id?: string | null
           brief?: string
-          budget_max_chf?: number
-          budget_min_chf?: number
+          budget_max_chf?: number | null
+          budget_min_chf?: number | null
           cancellation_reason?: string | null
           canton?: Database["public"]["Enums"]["canton"]
           client_id?: string
@@ -1089,6 +1116,22 @@ export type Database = {
     Functions: {
       accept_bid: { Args: { p_bid_id: string }; Returns: undefined }
       admin_liquidity_stats: { Args: never; Returns: Json }
+      admin_shoot_form_funnel: {
+        Args: { p_since: string }
+        Returns: {
+          clients: number
+          event: string
+          visitors: number
+        }[]
+      }
+      auth_email_account_state: {
+        Args: { p_email: string }
+        Returns: {
+          confirmed: boolean
+          needs_password: boolean
+          user_id: string
+        }[]
+      }
       blocked_by: { Args: { p_other: string }; Returns: boolean }
       can_invite_to_shoot: { Args: { p_shoot_id: string }; Returns: boolean }
       can_view_shoot: { Args: { p_shoot_id: string }; Returns: boolean }

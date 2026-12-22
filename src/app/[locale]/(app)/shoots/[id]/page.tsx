@@ -5,7 +5,7 @@ import { Link } from "@/i18n/navigation";
 import { getProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createPublicClient } from "@/lib/supabase/public";
-import { formatCHF, formatCHFRange, formatSwissDate } from "@/lib/format";
+import { formatCHF, formatBudget, formatSwissDate } from "@/lib/format";
 import { getBidQuotaUsage } from "@/lib/billing/entitlements";
 import { shootImage } from "@/lib/shoot-image";
 import { buildAlternates } from "@/lib/seo";
@@ -231,7 +231,7 @@ export default async function ShootDetailPage({
   // Hoisted out of `shoot` so the nested `budgetBox` closure below doesn't
   // need to re-narrow `shoot` past the `notFound()` null-check (TS control
   // flow narrowing doesn't carry into nested function bodies).
-  const budgetRange = formatCHFRange(shoot.budget_min_chf, shoot.budget_max_chf);
+  const budgetRange = formatBudget(shoot.budget_min_chf, shoot.budget_max_chf, tShoot("budgetOpen"));
 
   // Two-column details grid: [DATE|DURATION], [LOCATION|TYPE], [BUDGET|CLIENT].
   const gridRows: { label: string; value: string; tabular?: boolean }[][] = [
@@ -480,6 +480,7 @@ export default async function ShootDetailPage({
         <BidSheet
           shootId={id}
           budgetRange={budgetRange}
+          budgetOpen={shoot.budget_min_chf === null}
           clientName={clientProfile?.display_name ?? null}
           quota={{ used, limit: Number.isFinite(limit) ? limit : null }}
         />

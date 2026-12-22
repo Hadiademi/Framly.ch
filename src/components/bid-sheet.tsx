@@ -15,11 +15,14 @@ import { useToast } from "@/components/ui/toaster";
 export function BidSheet({
   shootId,
   budgetRange,
+  budgetOpen = false,
   clientName,
   quota,
 }: {
   shootId: string;
   budgetRange: string;
+  /** Open budget: budgetRange is just the "Budget offen" label, shown unprefixed. */
+  budgetOpen?: boolean;
   /** Who gets notified — named in the confirmation. */
   clientName: string | null;
   quota: { used: number; limit: number | null }; // limit null = unlimited (premium)
@@ -96,7 +99,7 @@ export function BidSheet({
             />
           </div>
           <p className="text-sm text-mute">
-            {t("clientBudget", { range: budgetRange })}
+            {budgetOpen ? budgetRange : t("clientBudget", { range: budgetRange })}
           </p>
           {errors.amountChf ? (
             <p className="text-sm text-accent break-words">{validationMessage(errors.amountChf)}</p>

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
-import { formatCHFRange, formatSwissDate } from "@/lib/format";
+import { formatBudget, formatSwissDate } from "@/lib/format";
 import type { Database } from "@/lib/supabase/database.types";
 
 type ShootStatus = Database["public"]["Enums"]["shoot_status"];
@@ -19,8 +19,8 @@ export interface MyShootRow {
   canton: string;
   shootDate: string;
   title: string;
-  budgetMin: number;
-  budgetMax: number;
+  budgetMin: number | null;
+  budgetMax: number | null;
   status: ShootStatus;
   offerCount: number;
 }
@@ -137,7 +137,7 @@ export function MyShootsList({ rows }: { rows: MyShootRow[] }) {
                       {row.title}
                     </h2>
                     <p className="mt-0.5 tabular text-sm text-mute">
-                      {formatCHFRange(row.budgetMin, row.budgetMax)} ·{" "}
+                      {formatBudget(row.budgetMin, row.budgetMax, tShoot("budgetOpen"))} ·{" "}
                       {tShoot("bidsCount", { count: row.offerCount })}
                     </p>
                   </div>
