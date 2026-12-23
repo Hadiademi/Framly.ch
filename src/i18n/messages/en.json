@@ -88,7 +88,7 @@
     "photographerLegend": "Red dots are open shoots. Elevation data © swisstopo",
     "shootsNearby": "Open shoots near you",
     "noShootsTitle": "No shoot is open right now",
-    "noShootsText": "Create your profile. As soon as a shoot comes up in your cantons, we write to you.",
+    "noShootsText": "With a profile, you get a notification on Framly as soon as a shoot comes up in your cantons.",
     "kmAway": "{place}, {km} km",
     "onSite": "{place}, right there",
     "shootWhen": "{date}, {hours, plural, one {# hour} other {# hours}}",

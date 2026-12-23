@@ -88,7 +88,7 @@
     "photographerLegend": "Rote Punkte sind offene Aufträge. Höhendaten © swisstopo",
     "shootsNearby": "Offene Aufträge in deiner Nähe",
     "noShootsTitle": "Gerade ist kein Auftrag offen",
-    "noShootsText": "Leg dein Profil an. Sobald ein Auftrag in deinen Kantonen dazukommt, schreiben wir dir.",
+    "noShootsText": "Mit einem Profil bekommst du auf Framly eine Meldung, sobald in deinen Kantonen ein Auftrag dazukommt.",
     "kmAway": "{place}, {km} km",
     "onSite": "{place}, vor Ort",
     "shootWhen": "{date}, {hours, plural, one {# Stunde} other {# Stunden}}",

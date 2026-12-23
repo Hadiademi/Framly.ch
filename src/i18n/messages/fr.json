@@ -88,7 +88,7 @@
     "photographerLegend": "Les points rouges sont des missions ouvertes. Données d'altitude © swisstopo",
     "shootsNearby": "Missions ouvertes près de chez toi",
     "noShootsTitle": "Aucune mission ouverte pour l'instant",
-    "noShootsText": "Crée ton profil. Dès qu'une mission arrive dans tes cantons, nous t'écrivons.",
+    "noShootsText": "Avec un profil, tu reçois une notification sur Framly dès qu'une mission arrive dans tes cantons.",
     "kmAway": "{place}, {km} km",
     "onSite": "{place}, sur place",
     "shootWhen": "{date}, {hours, plural, one {# heure} other {# heures}}",
