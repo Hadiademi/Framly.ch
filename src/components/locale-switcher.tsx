@@ -9,13 +9,13 @@ import { setPreferredLocale } from "@/lib/actions/settings";
 const PERSIST_TIMEOUT_MS = 1500;
 
 /**
- * `persist` (signed-in surfaces): the choice also becomes the account's
- * language for emails and notifications (profiles.locale).
+ * Switches this page to another language. `persist` (signed-in surfaces): the
+ * choice also becomes the account's language for emails and notifications
+ * (profiles.locale).
  */
-export function LocaleSwitcher({ persist = false }: { persist?: boolean }) {
+export function useLocaleChange(persist: boolean) {
   const locale = useLocale();
   const pathname = usePathname();
-  const t = useTranslations("common");
   const [switching, setSwitching] = useState(false);
 
   // Hard navigation (full reload) rather than a soft router push: switching the
@@ -35,6 +35,20 @@ export function LocaleSwitcher({ persist = false }: { persist?: boolean }) {
     window.location.assign(`/${next}${pathname === "/" ? "" : pathname}`);
   }
 
+  return { locale, switching, changeLocale };
+}
+
+/** `plain`: no box, in the colour of the text around it (the landing page). */
+export function LocaleSwitcher({
+  persist = false,
+  plain = false,
+}: {
+  persist?: boolean;
+  plain?: boolean;
+}) {
+  const t = useTranslations("common");
+  const { locale, switching, changeLocale } = useLocaleChange(persist);
+
   return (
     <div className="relative inline-flex items-center">
       <select
@@ -43,7 +57,11 @@ export function LocaleSwitcher({ persist = false }: { persist?: boolean }) {
         disabled={switching}
         aria-label={t("languageAria")}
         data-testid="locale-switcher"
-        className="label press cursor-pointer appearance-none border border-line bg-paper py-1.5 pl-2.5 pr-7 text-ink transition-colors hover:border-ink focus:border-ink focus:outline-none"
+        className={
+          plain
+            ? "h-11 cursor-pointer appearance-none bg-transparent pr-4 text-inherit [&>option]:bg-paper [&>option]:text-ink"
+            : "label press cursor-pointer appearance-none border border-line bg-paper py-1.5 pl-2.5 pr-7 text-ink transition-colors hover:border-ink focus:border-ink focus:outline-none"
+        }
       >
         {routing.locales.map((l) => (
           <option key={l} value={l}>
@@ -52,14 +70,14 @@ export function LocaleSwitcher({ persist = false }: { persist?: boolean }) {
         ))}
       </select>
       <svg
-        width="12"
-        height="12"
+        width={plain ? 14 : 12}
+        height={plain ? 14 : 12}
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
         strokeWidth="2"
         aria-hidden="true"
-        className="pointer-events-none absolute right-2 text-mute"
+        className={`pointer-events-none absolute ${plain ? "right-0" : "right-2 text-mute"}`}
       >
         <path d="M6 9l6 6 6-6" />
       </svg>

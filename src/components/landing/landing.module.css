@@ -1,0 +1,1134 @@
+/* The home page. Wide layout first; everything below 1000px is in the media
+   queries at the end, where the pieces around the map become one column.
+
+   --gutter and --room-* are used throughout: a "room" is the part of the page
+   that turns black on the photographers' side. */
+
+.page {
+  --gutter: clamp(20px, 2.8vw, 48px);
+  --soft: #5c5c58;
+  --softer: #6b6b67;
+  --quiet: #767672;
+  --unpicked: #8c8c88;
+  --verified: #b53f27;
+  --glow-rgb: 217 100 74;
+  overflow-x: clip;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 17px;
+  line-height: 1.45;
+  font-feature-settings: normal;
+}
+:global([data-theme="dark"]) .page {
+  --soft: #b9b9b4;
+  --softer: #a3a39e;
+  --quiet: #8f8f8a;
+  --unpicked: #7a7a75;
+  --verified: var(--accent);
+}
+.page a:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  text-decoration-thickness: 1px;
+}
+.page :focus-visible {
+  outline-offset: 4px;
+  border-radius: 0;
+}
+
+.room {
+  --room-ink: var(--ink);
+  --room-paper: var(--paper);
+  --room-soft: var(--soft);
+  --room-hover: var(--chip);
+  background: var(--room-paper);
+  color: var(--room-ink);
+  transition: background-color 0.7s ease, color 0.7s ease;
+}
+.room[data-side="photographer"],
+.nightBand {
+  --room-ink: #fff;
+  --room-paper: #0a0a0a;
+  --room-soft: #b9b9b4;
+  --room-hover: rgb(255 255 255 / 0.14);
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────── */
+.primary,
+.secondary {
+  display: block;
+  box-sizing: border-box;
+  height: 60px;
+  padding: 0 28px;
+  background: var(--room-ink);
+  color: var(--room-paper);
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 60px;
+  text-align: center;
+  white-space: nowrap;
+}
+.secondary {
+  padding: 0 24px;
+  border: 1px solid var(--room-ink);
+  background: var(--room-paper);
+  color: inherit;
+  line-height: 58px;
+}
+.page .primary:hover {
+  background: color-mix(in srgb, var(--room-ink) 86%, var(--room-paper));
+  text-decoration: none;
+}
+.page .secondary:hover,
+.page .headerAction:hover {
+  background: var(--room-ink);
+  color: var(--room-paper);
+  text-decoration: none;
+}
+
+/* ── Header and menu ─────────────────────────────────────────────── */
+.header {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 12px clamp(20px, 3vw, 44px);
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 20px var(--gutter) 0;
+  line-height: 44px;
+}
+.brand {
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+.page .brand:hover {
+  text-decoration: none;
+}
+.brand span {
+  color: var(--accent);
+}
+.header nav {
+  display: flex;
+  gap: 0 28px;
+}
+.headerEnd {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  margin-left: auto;
+}
+.headerAction {
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 20px;
+  border: 1px solid var(--room-ink);
+  font-weight: 500;
+  line-height: 42px;
+  white-space: nowrap;
+}
+.narrowOnly {
+  display: none;
+}
+
+.menu {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  overscroll-behavior: contain;
+  background: var(--paper);
+  color: var(--ink);
+  --room-ink: var(--ink);
+  --room-paper: var(--paper);
+}
+.menuInner {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.menuTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 20px;
+  line-height: 44px;
+}
+.menuTop .brand {
+  font-size: 29px;
+}
+.menuTop button {
+  font-weight: 500;
+}
+.menu nav {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 40px 20px 24px;
+  font-size: 46px;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 64px;
+}
+.menuInner > :last-child {
+  padding: 0 20px max(34px, env(safe-area-inset-bottom));
+}
+.menuLocales {
+  display: flex;
+  gap: 24px;
+  padding-bottom: 18px;
+  color: var(--softer);
+  line-height: 44px;
+}
+.menuLocales [aria-current] {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+/* ── The stage: map, question, time ──────────────────────────────── */
+.stage {
+  position: relative;
+  max-width: 1680px;
+  margin: 0 auto;
+  aspect-ratio: 1800 / 1000;
+}
+/* The day map has shadows that run out of the picture; the gap below is part
+   of the room, so it turns black with it. */
+.room:has(> .stage) {
+  display: flow-root;
+  padding: 14px 0 28px;
+}
+
+.switch {
+  position: absolute;
+  z-index: 5;
+  top: 16px;
+  left: var(--gutter);
+  display: inline-flex;
+  border: 1px solid var(--room-ink);
+}
+.switch button {
+  height: 44px;
+  padding: 0 20px;
+  font-size: 17px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.switch button:hover {
+  background: var(--room-hover);
+}
+.switch [aria-pressed="true"],
+.switch [aria-pressed="true"]:hover {
+  background: var(--room-ink);
+  color: var(--room-paper);
+}
+
+.window,
+.map,
+.relief,
+.day,
+.night,
+.nightStill,
+.canvas {
+  position: absolute;
+  inset: 0;
+}
+.day,
+.night,
+.nightStill {
+  background-size: 100% 100%;
+}
+.day {
+  background-image: url("/relief/v1/light-l/27.webp");
+}
+:global([data-theme="dark"]) .day {
+  background-image: url("/relief/v1/dark-l/27.webp");
+}
+.night,
+.nightStill {
+  background-image: url("/relief/v1/night-l.webp");
+}
+.canvas {
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.canvas[data-live="true"] {
+  opacity: 1;
+  transition: opacity 0.45s ease;
+}
+.night {
+  /* 2px larger than its picture on every side: at equal size, the white day
+     picture below shines through as a thin line along the edge. */
+  inset: -2px;
+  background-color: #0a0a0a;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: calc(100% - 4px) calc(100% - 4px);
+  opacity: 0;
+  transition: opacity 0.7s ease;
+}
+.night[data-on="true"] {
+  opacity: 1;
+}
+
+.person,
+.shoot,
+.markerDot {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 50%;
+}
+.person,
+.shoot {
+  transform: translate(-50%, -50%);
+}
+.person {
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--paper);
+  background: var(--ink);
+}
+.shoot {
+  width: 10px;
+  height: 10px;
+  background: rgb(var(--glow-rgb));
+  box-shadow: 0 0 12px 3px rgb(var(--glow-rgb) / 0.35);
+}
+.shoot[data-on="true"] {
+  width: 18px;
+  height: 18px;
+  box-shadow: 0 0 34px 12px rgb(var(--glow-rgb) / 0.45);
+}
+.marker {
+  position: absolute;
+  z-index: 1;
+  width: 0;
+  height: 0;
+  transition: left 0.9s cubic-bezier(0.6, 0, 0.15, 1), top 0.9s cubic-bezier(0.6, 0, 0.15, 1);
+}
+.markerDot {
+  top: -12px;
+  left: -12px;
+  width: 24px;
+  height: 24px;
+  border: 3px solid var(--room-paper);
+  background: var(--accent);
+}
+.room[data-side="photographer"] .markerDot {
+  background: #fff;
+}
+.marker[data-glow] .markerDot {
+  top: -9px;
+  left: -9px;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  background: rgb(var(--glow-rgb));
+  box-shadow: 0 0 34px 12px rgb(var(--glow-rgb) / 0.42);
+}
+.tag {
+  position: absolute;
+  top: -16px;
+  padding: 0 11px;
+  background: var(--room-ink);
+  color: var(--room-paper);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 32px;
+  white-space: nowrap;
+}
+.tag[data-side="right"] {
+  left: 20px;
+}
+.tag[data-side="left"] {
+  right: 20px;
+}
+
+.print {
+  position: absolute;
+  top: 16px;
+  right: var(--gutter);
+  width: clamp(160px, 15vw, 250px);
+}
+.page .print:hover {
+  text-decoration: none;
+}
+.printFrame {
+  display: block;
+  padding: 8px 8px 0;
+  background: #fff;
+}
+.printPhoto {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 5 / 6;
+}
+.printPhoto img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.fadeIn {
+  animation: fadeIn 0.4s ease;
+}
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+.printText {
+  display: block;
+  padding: 10px 2px 11px;
+  color: #555552;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  line-height: 20px;
+}
+.printName {
+  display: block;
+  color: #0a0a0a;
+  font-weight: 500;
+}
+.print:hover .printName {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+.card {
+  position: absolute;
+  top: 16px;
+  right: var(--gutter);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: clamp(200px, 17.5vw, 290px);
+  padding: 20px;
+  background: #fff;
+  color: #0a0a0a;
+  font-size: 16px;
+  line-height: 23px;
+}
+.cardKind {
+  padding-bottom: 10px;
+  font-size: clamp(24px, 2vw, 32px);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+.cardBudget {
+  padding-top: 10px;
+  font-weight: 500;
+}
+.cardButton {
+  margin-top: 16px;
+  background: #0a0a0a;
+  color: #fff;
+  font-weight: 500;
+  line-height: 48px;
+  text-align: center;
+}
+.page .cardButton:hover {
+  background: #2b2b2b;
+  text-decoration: none;
+}
+
+.question {
+  position: absolute;
+  z-index: 4;
+  top: 74px;
+  left: var(--gutter);
+}
+.question h1 {
+  font-size: clamp(54px, 5.2vw, 88px);
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  white-space: pre-line;
+}
+.search {
+  position: relative;
+  max-width: 290px;
+  margin-top: 10px;
+}
+.placeInput {
+  box-sizing: border-box;
+  width: 100%;
+  height: 52px;
+  padding: 0 0 2px;
+  border: 0;
+  border-bottom: 1.5px solid var(--room-ink);
+  background: transparent;
+  color: inherit;
+  font-size: 26px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  line-height: 1;
+}
+.placeInput::placeholder {
+  color: var(--quiet);
+}
+.page .placeInput:focus {
+  border-bottom-width: 3px;
+  padding-bottom: 0.5px;
+  outline: none;
+}
+.matches {
+  position: absolute;
+  z-index: 6;
+  top: 52px;
+  right: 0;
+  left: 0;
+  min-width: 290px;
+  border: 1.5px solid #0a0a0a;
+  border-top: 0;
+  background: #fff;
+  color: #0a0a0a;
+}
+.match {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 46px;
+  padding: 0 12px;
+  font-size: 18px;
+  cursor: pointer;
+}
+.match:hover,
+.match[aria-selected="true"] {
+  background: #f4f4f2;
+}
+.matchCode {
+  color: #6b6b67;
+  font-variant-numeric: tabular-nums;
+}
+.matchName {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.start {
+  position: absolute;
+  bottom: 3.2%;
+  left: var(--gutter);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 22px;
+}
+.start p {
+  max-width: 19em;
+  color: var(--room-soft);
+  font-size: clamp(17px, 1.32vw, 21px);
+  line-height: 1.42;
+}
+.start > div {
+  display: flex;
+  gap: 12px;
+}
+
+.time {
+  position: absolute;
+  right: var(--gutter);
+  bottom: 3.2%;
+  width: 25%;
+}
+.clock {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 19px;
+  font-weight: 500;
+}
+.clock span:first-child {
+  font-size: clamp(46px, 4.6vw, 76px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+.clock span:last-child {
+  text-align: right;
+}
+.slider {
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin: 4px 0 0;
+  appearance: none;
+  background: linear-gradient(var(--room-ink), var(--room-ink)) center / 100% 1.5px no-repeat;
+  cursor: grab;
+}
+.slider::-webkit-slider-thumb {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  appearance: none;
+  background: var(--room-ink);
+  box-shadow: 0 0 0 5px var(--room-paper);
+}
+.slider::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--room-ink);
+  box-shadow: 0 0 0 5px var(--room-paper);
+}
+.legend {
+  margin-top: 6px;
+  color: var(--room-soft);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.time h2 {
+  margin-bottom: 6px;
+  font-size: 19px;
+  font-weight: 500;
+}
+.job button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  border-top: 1px solid rgb(255 255 255 / 0.28);
+  text-align: left;
+}
+.job button:hover {
+  background: rgb(255 255 255 / 0.09);
+}
+.job button span:nth-child(1) {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgb(var(--glow-rgb) / 0.45);
+}
+.job button[aria-pressed="true"] span:nth-child(1) {
+  background: rgb(var(--glow-rgb));
+}
+.job button span:nth-child(2) {
+  flex: 1 1 0;
+  min-width: 0;
+  font-weight: 500;
+}
+.job button span:nth-child(3) {
+  color: #b9b9b4;
+}
+/* Phones have no room for the card, so the details open in the list. */
+.jobMore {
+  display: none;
+}
+.noShoots {
+  padding-top: 12px;
+  border-top: 1px solid rgb(255 255 255 / 0.28);
+}
+
+/* ── Sections ────────────────────────────────────────────────────── */
+.section {
+  box-sizing: border-box;
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: clamp(96px, 11vw, 170px) var(--gutter) 0;
+}
+.section h2 {
+  font-size: clamp(36px, 3.5vw, 60px);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+}
+
+.types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px 40px;
+}
+.typeWords {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.typeWords > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding-top: 10px;
+}
+.typeWords button {
+  min-height: 44px;
+  color: var(--unpicked);
+  font-size: clamp(36px, 3.5vw, 60px);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.22;
+  text-align: left;
+  transition: color 0.2s;
+}
+.typeWords button:hover,
+.typeWords button[aria-pressed="true"] {
+  color: var(--ink);
+}
+.typeWords button span {
+  color: transparent;
+}
+.typeWords button[aria-pressed="true"] span {
+  color: var(--accent);
+}
+.typePhotos {
+  flex: 2.1 1 500px;
+  min-width: 0;
+  max-width: 100%;
+}
+.typeFrame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+}
+.typeFrame > div {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 12px;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+.typeFrame > div[data-on="true"] {
+  opacity: 1;
+}
+.typeFrame img {
+  min-width: 0;
+  height: auto;
+}
+.typePhotos > p {
+  margin-top: 12px;
+  color: var(--softer);
+  font-size: 16px;
+  line-height: 24px;
+  text-align: right;
+}
+.typePhotos > p a {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.whoHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 40px;
+}
+.whoHead h2 span {
+  color: var(--quiet);
+}
+.whoHead a {
+  font-size: 19px;
+  line-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  text-decoration-thickness: 1px;
+}
+.row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  padding-top: 72px;
+}
+.whoHead + .row {
+  padding-top: 44px;
+}
+.row a {
+  flex: 0 1 var(--share);
+  min-width: 0;
+}
+.page .row a:hover {
+  text-decoration: none;
+}
+.row img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--ratio);
+  object-fit: cover;
+}
+.personName,
+.personMore {
+  display: flex;
+  justify-content: space-between;
+}
+.personName {
+  gap: 16px;
+  padding-top: 14px;
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 26px;
+}
+.row a:hover .personName span:first-child {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  text-decoration-thickness: 1px;
+}
+.verified {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--verified);
+  font-size: 16px;
+  font-weight: 400;
+}
+.personMore {
+  flex-wrap: wrap;
+  gap: 0 16px;
+  color: var(--softer);
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.how {
+  padding: clamp(110px, 12vw, 190px) var(--gutter);
+}
+.how > p {
+  max-width: 23em;
+  margin-top: 10px;
+  color: var(--quiet);
+  font-size: clamp(36px, 3.5vw, 60px);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.14;
+  text-wrap: balance;
+}
+.how > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px 48px;
+  padding-top: 52px;
+  color: var(--soft);
+  font-size: 18px;
+}
+.how > div p {
+  flex: 0 1 310px;
+}
+.how a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+}
+
+/* ── Night band and footer ───────────────────────────────────────── */
+.nightBand {
+  padding: 28px 0 44px;
+  background: var(--room-paper);
+  color: var(--room-ink);
+}
+.nightInner {
+  position: relative;
+  max-width: 1680px;
+  margin: 0 auto;
+  aspect-ratio: 1800 / 1000;
+}
+.nightInner h2 {
+  position: absolute;
+  z-index: 2;
+  top: 7%;
+  left: var(--gutter);
+  font-size: clamp(50px, 5vw, 84px);
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  white-space: pre-line;
+}
+.nightText {
+  position: absolute;
+  bottom: 0;
+  left: var(--gutter);
+  width: 26%;
+}
+.nightText p {
+  color: var(--room-soft);
+  font-size: clamp(17px, 1.32vw, 21px);
+  line-height: 1.42;
+}
+.nightText > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 26px;
+  padding-top: 24px;
+}
+.nightText a:not(.primary) {
+  font-size: 18px;
+  line-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  text-decoration-thickness: 1px;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 40px;
+  box-sizing: border-box;
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 36px var(--gutter) 44px;
+  font-size: 16px;
+  line-height: 44px;
+}
+.footer nav,
+.footer > div,
+.footerLocales {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 26px;
+}
+.footer nav > span {
+  color: var(--softer);
+}
+.footerLocales [aria-current] {
+  font-weight: 500;
+}
+
+/* ── 1000 to 1320px: the same composition, tighter ───────────────── */
+@media (min-width: 1000px) and (max-width: 1320px) {
+  .room:has(> .stage) {
+    padding: 0 0 56px;
+  }
+  .stage {
+    margin-top: -14px;
+  }
+  .switch {
+    top: 34px;
+  }
+  .question {
+    top: 90px;
+  }
+  .search {
+    max-width: 236px;
+    margin-top: 6px;
+  }
+  /* Smaller than elsewhere, or it would lie on Davos and the Engadin. */
+  .print {
+    top: 18px;
+    width: 132px;
+  }
+  .printText {
+    font-size: 13.5px;
+    line-height: 18px;
+  }
+  .card {
+    top: 36px;
+  }
+  .start,
+  .time {
+    bottom: -30px;
+  }
+}
+
+/* ── Below 1000px: one column ────────────────────────────────────── */
+@media (max-width: 999px) {
+  .header .wideOnly {
+    display: none;
+  }
+  .narrowOnly {
+    display: flex;
+    gap: 24px;
+  }
+  .narrowOnly button {
+    height: 44px;
+    font-weight: 500;
+  }
+
+  .stage,
+  .nightInner {
+    --window: max(276px, 52vw);
+    /* The map keeps a readable size and the window shows the part around the
+       chosen place (mapFocus in map-parts.tsx). */
+    --map: max(100vw, 780px);
+    max-width: none;
+    aspect-ratio: auto;
+  }
+  .stage {
+    display: flex;
+    flex-direction: column;
+  }
+  .nightInner {
+    --window: max(316px, 52vw);
+    padding: 44px 20px 0;
+  }
+  .stage > *,
+  .nightInner > *,
+  .nightInner > h2 {
+    position: static;
+    width: auto;
+    max-width: none;
+  }
+  .room:has(> .stage) {
+    padding-top: 0;
+  }
+  .stage > .window,
+  .nightInner > .window {
+    position: relative;
+    height: var(--window);
+    overflow: hidden;
+  }
+  .nightInner > .window {
+    margin: 26px -20px 30px;
+  }
+  .map {
+    inset: 0 auto auto 0;
+    width: var(--map);
+    height: calc(var(--map) / 1.8);
+    /* 110px and --slack: the pictures fade into the page at their edges, so
+       a little emptiness beside the map does not show. */
+    transform: translate(
+      clamp(100vw - var(--map) - 110px, var(--hold-x) - var(--px) * var(--map), 0px),
+      clamp(
+        var(--window) - var(--map) / 1.8,
+        var(--hold-y) - var(--py) * var(--map) / 1.8,
+        var(--slack)
+      )
+    );
+    transition: transform 0.9s cubic-bezier(0.6, 0, 0.15, 1);
+  }
+  .tag,
+  .tag[data-side="left"],
+  .tag[data-side="right"] {
+    top: 17px;
+    right: auto;
+    left: 0;
+    font-size: 16px;
+    line-height: 29px;
+    transform: translateX(-50%);
+  }
+
+  .stage > .switch {
+    display: flex;
+    order: -1;
+    margin: 8px 20px 10px;
+  }
+  .switch button {
+    flex: 1 1 50%;
+    padding: 0;
+  }
+  .card {
+    display: none;
+  }
+  .print {
+    top: 4px;
+    right: 20px;
+    width: 112px;
+  }
+  .printFrame {
+    padding: 5px 5px 0;
+  }
+  .printText {
+    padding: 5px 1px 6px;
+    font-size: 12.5px;
+    line-height: 15px;
+  }
+
+  .question {
+    padding: 12px 20px 0;
+  }
+  .question h1 {
+    font-size: 54px;
+  }
+  .search {
+    max-width: none;
+    margin-top: 14px;
+  }
+  .time {
+    padding: 14px 20px 0;
+  }
+  .clock span:first-child {
+    font-size: 44px;
+  }
+  .start {
+    gap: 14px;
+    order: 4;
+    padding: 16px 20px 0;
+  }
+  .start p {
+    order: 2;
+    max-width: none;
+    font-size: 17px;
+  }
+  .start > div {
+    flex-direction: column;
+    align-self: stretch;
+  }
+  .start a,
+  .nightText .primary {
+    padding: 0;
+  }
+  .nightText .primary {
+    flex: 1 0 100%;
+  }
+  .personName {
+    flex-wrap: wrap;
+    gap: 0 14px;
+  }
+  .jobMore {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 0 0 14px 22px;
+    color: #b9b9b4;
+    font-size: 16px;
+    line-height: 23px;
+  }
+  .jobMore span:nth-child(2) {
+    color: #fff;
+    font-weight: 500;
+  }
+  .jobMore a {
+    color: #fff;
+    line-height: 44px;
+    text-decoration: underline;
+    text-underline-offset: 5px;
+    text-decoration-thickness: 1px;
+  }
+}
+
+/* ── Phones: lighter pictures, photo rows to swipe ───────────────── */
+@media (max-width: 640px) {
+  .day {
+    background-image: url("/relief/v1/light-s/27.webp");
+  }
+  :global([data-theme="dark"]) .day {
+    background-image: url("/relief/v1/dark-s/27.webp");
+  }
+  .night,
+  .nightStill {
+    background-image: url("/relief/v1/night-s.webp");
+  }
+  .row,
+  .whoHead + .row {
+    justify-content: flex-start;
+    gap: 16px;
+    margin: 0 -20px;
+    padding: 30px 20px 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .row a {
+    flex: 0 0 calc(250px * var(--ratio));
+  }
+}

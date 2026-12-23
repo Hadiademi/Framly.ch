@@ -1,36 +1,15 @@
 "use client";
-import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
+import { setTheme, useTheme } from "@/lib/use-theme";
 
 export function ThemeToggle() {
   const t = useTranslations("theme");
-  // Initial value "light" matches the server-rendered data-theme="light".
-  // After mount we sync with the actual DOM value (ThemeScript may have changed it to dark).
-  const [theme, setTheme] = useState<"light" | "dark">("light");
-
-  useEffect(() => {
-    // Reading DOM state set by ThemeScript (pre-paint) to sync initial React state.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setTheme(
-      document.documentElement.getAttribute("data-theme") === "dark"
-        ? "dark"
-        : "light"
-    );
-  }, []);
-
-  function toggle() {
-    const next = theme === "dark" ? "light" : "dark";
-    document.documentElement.setAttribute("data-theme", next);
-    try {
-      localStorage.setItem("theme", next);
-    } catch {}
-    setTheme(next);
-  }
+  const theme = useTheme();
 
   return (
     <button
       type="button"
-      onClick={toggle}
+      onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
       aria-label={t("toggle")}
       data-testid="theme-toggle"
       className="press -m-2 flex h-10 w-10 items-center justify-center text-mute hover:text-ink"

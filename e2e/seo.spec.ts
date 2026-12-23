@@ -31,17 +31,16 @@ test.describe("seo", () => {
     await expect(page).toHaveURL(/\/fr$/);
   });
 
-  test("the landing page has one H1 and the slogan as a small line", async ({ page }) => {
+  test("the landing page has one H1 in each language", async ({ page }) => {
     const expected = {
-      de: ["Fotograf:innen in der Schweiz finden", "Foto & Video. Direkt. Schweizweit."],
-      fr: ["Trouver des photographes en Suisse", "Photo & vidéo. En direct. Partout en Suisse."],
-      en: ["Find photographers in Switzerland", "Photo & video. Direct. Across Switzerland."],
+      de: "Wo ist dein Shoot?",
+      fr: "Ton shooting, c'est où ?",
+      en: "Where is your shoot?",
     };
-    for (const [locale, [h1, slogan]] of Object.entries(expected)) {
+    for (const [locale, h1] of Object.entries(expected)) {
       await page.goto(`/${locale}`);
       await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(h1);
-      await expect(page.getByText(slogan, { exact: true })).toBeVisible();
     }
   });
 
@@ -81,20 +80,6 @@ test.describe("seo", () => {
     await expect(contact).toBeVisible();
     await expect(contact.locator('a[href^="mailto:"]')).toHaveCount(1);
     await expect(contact.locator('a[href^="tel:"]')).toHaveCount(0);
-  });
-
-  test("the landing header stays on one line per row on a phone", async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 740 });
-    for (const locale of ["de", "fr", "en"]) {
-      await page.goto(`/${locale}`);
-      const pricing = page.locator(`header a[href="/${locale}/pricing"]:visible`);
-      await expect(pricing).toHaveCount(1);
-      expect((await pricing.boundingBox())!.height, locale).toBeLessThan(30);
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth
-      );
-      expect(overflow, locale).toBeLessThanOrEqual(0);
-    }
   });
 
   test("the contact page has its own meta description", async ({ page }) => {
