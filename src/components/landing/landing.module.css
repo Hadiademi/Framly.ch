@@ -261,8 +261,13 @@
   transition: opacity 0.45s ease;
 }
 .night {
-  /* Or the day picture below shines through at its very edge. */
-  box-shadow: 0 0 0 1px #0a0a0a;
+  /* 2px larger than its picture on every side: at equal size, the white day
+     picture below shines through as a thin line along the edge. */
+  inset: -2px;
+  background-color: #0a0a0a;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: calc(100% - 4px) calc(100% - 4px);
   opacity: 0;
   transition: opacity 0.7s ease;
 }
