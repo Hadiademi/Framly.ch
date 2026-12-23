@@ -73,6 +73,8 @@ const inputClass =
 type AccountState = "visitor" | "photographer" | "needsPassword" | "ready";
 
 type NewShootFormProps = {
+  /** The place chosen on the landing page; a saved draft's own place wins. */
+  place: Pick<CreateShootInput, "locationCity" | "canton"> | null;
   userId: string | null;
   needsPassword: boolean;
   googleEnabled: boolean;
@@ -80,7 +82,12 @@ type NewShootFormProps = {
 
 type RefImage = { file: File; url: string };
 
-export default function NewShootForm({ userId, needsPassword, googleEnabled }: NewShootFormProps) {
+export default function NewShootForm({
+  place,
+  userId,
+  needsPassword,
+  googleEnabled,
+}: NewShootFormProps) {
   const t = useTranslations("createShoot");
   const tAccount = useTranslations("shootAccount");
   const validationMessage = useValidationMessage();
@@ -197,7 +204,7 @@ export default function NewShootForm({ userId, needsPassword, googleEnabled }: N
   } = useForm<CreateShootInput>({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     resolver: localizedZodResolver(createShootSchema) as any,
-    defaultValues: DEFAULT_VALUES,
+    defaultValues: { ...DEFAULT_VALUES, ...place },
     mode: "onTouched",
   });
 
@@ -232,7 +239,7 @@ export default function NewShootForm({ userId, needsPassword, googleEnabled }: N
     /* eslint-disable react-hooks/set-state-in-effect -- one-time sync from
        localStorage (an external store), like the repo's theme toggle. */
     if (draft) {
-      reset({ ...DEFAULT_VALUES, ...draft.values });
+      reset({ ...DEFAULT_VALUES, ...(draft.values.locationCity ? null : place), ...draft.values });
       const opening = openingStep(draft.step, {
         hasAccountStep,
         needsPassword: account === "needsPassword",
@@ -340,7 +347,7 @@ export default function NewShootForm({ userId, needsPassword, googleEnabled }: N
     setAccountOpened(false);
     setAccountDraft(undefined);
     setRestoredAccount(null);
-    reset(DEFAULT_VALUES);
+    reset({ ...DEFAULT_VALUES, ...place });
     setStep(0);
     setDraftRestored(false);
   }

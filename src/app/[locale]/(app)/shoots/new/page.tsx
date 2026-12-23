@@ -5,6 +5,7 @@ import { PhotographerCannotPost } from "@/components/photographer-cannot-post";
 import NewShootForm from "./new-shoot-form";
 import { GOOGLE_AUTH_ENABLED } from "@/lib/google-auth";
 import { NOINDEX } from "@/lib/seo-indexing";
+import { CANTONS } from "@/lib/validation/photographer";
 
 export const metadata: Metadata = { robots: NOINDEX };
 
@@ -13,7 +14,13 @@ export const dynamic = "force-dynamic";
 // Open to visitors: they fill in the order and sign up at its end with an
 // email code (account step in the form). Signed-in clients get the form;
 // photographers get a message instead of a silent redirect.
-export default async function NewShootPage() {
+//
+// `ort` and `kanton` prefill the place chosen on the landing page's map.
+export default async function NewShootPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ ort?: string | string[]; kanton?: string | string[] }>;
+}) {
   const profile = await getProfile();
 
   if (profile && profile.role !== "client") {
@@ -26,9 +33,17 @@ export default async function NewShootPage() {
   const user = profile ? await getSessionUser() : null;
   const needsPassword = user?.app_metadata?.needs_password === true;
 
+  const { ort, kanton } = await searchParams;
+  const canton = CANTONS.find((c) => c === kanton);
+  const place =
+    typeof ort === "string" && ort.trim() && ort.length <= 120 && canton
+      ? { locationCity: ort.trim(), canton }
+      : null;
+
   return (
     <>
       <NewShootForm
+        place={place}
         userId={profile?.id ?? null}
         needsPassword={needsPassword}
         googleEnabled={GOOGLE_AUTH_ENABLED}

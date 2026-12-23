@@ -189,7 +189,7 @@ async function fillOrderAsVisitor(
   { photo = false, navigate = true }: { photo?: boolean; navigate?: boolean } = {}
 ): Promise<void> {
   if (navigate) await page.goto("/de/shoots/new");
-  await expect(page).toHaveURL(/\/de\/shoots\/new$/);
+  await expect(page).toHaveURL(/\/de\/shoots\/new(\?|$)/);
   await expect(page.getByText("01 / 04")).toBeVisible();
 
   await page.getByTestId("shoot-type-portrait").click();
@@ -794,7 +794,7 @@ test.describe("post a shoot without an account", () => {
     await page.evaluate(() => ((window as unknown as { inApp: boolean }).inApp = true));
     const inApp = () =>
       page.evaluate(() => (window as unknown as { inApp?: boolean }).inApp === true);
-    await page.locator('#main a[href="/de/shoots/new"]').first().click();
+    await page.locator('#main a[href^="/de/shoots/new"]').first().click();
     await fillOrderAsVisitor(page, title, { navigate: false });
     expect(await inApp()).toBe(true);
     await fillAccountDetails(page, email);
@@ -811,7 +811,8 @@ test.describe("post a shoot without an account", () => {
     await page.goBack();
     await expect(page).toHaveURL(/\/de$/);
     await page.goForward();
-    await expect(page).toHaveURL(/\/de\/shoots\/new$/);
+    // From the landing page, the address carries the chosen place.
+    await expect(page).toHaveURL(/\/de\/shoots\/new\?ort=/);
     // Both ways stayed in the app (no page load), so this went through the
     // router's cache, not a reload (that case has its own test above).
     expect(await inApp()).toBe(true);

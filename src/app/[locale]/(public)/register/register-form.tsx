@@ -13,7 +13,7 @@ import { GOOGLE_AUTH_ENABLED } from "@/lib/google-auth";
 import { track } from "@/lib/track";
 import { useState } from "react";
 
-export default function RegisterForm() {
+export default function RegisterForm({ defaultRole }: { defaultRole: RegisterInput["role"] }) {
   const t = useTranslations("auth");
   const validationMessage = useValidationMessage();
   const tErr = useTranslations("errors");
@@ -31,7 +31,7 @@ export default function RegisterForm() {
   } = useForm<RegisterInput>({
     resolver: localizedZodResolver(registerSchema),
     defaultValues: {
-      role: "client",
+      role: defaultRole,
       locale,
       acceptTerms: false as unknown as true,
     },
@@ -137,6 +137,7 @@ export default function RegisterForm() {
           <button
             type="button"
             data-testid="register-role-client"
+            aria-pressed={selectedRole === "client"}
             onClick={() => setValue("role", "client", { shouldValidate: true })}
             className={[
               "press flex flex-col gap-1 border px-4 py-3 text-left transition-colors",
@@ -155,6 +156,7 @@ export default function RegisterForm() {
           <button
             type="button"
             data-testid="register-role-photographer"
+            aria-pressed={selectedRole === "photographer"}
             onClick={() =>
               setValue("role", "photographer", { shouldValidate: true })
             }

@@ -93,6 +93,13 @@ const nextConfig: NextConfig = {
         source: "/(.*)",
         headers: [...securityHeaders, { key: "Content-Security-Policy", value: cspDirectives }],
       },
+      {
+        // The landing page's relief pictures (2-4 MB). Files in /public are
+        // revalidated on every visit by default; these never change, a new
+        // set goes into a new folder (v2).
+        source: "/relief/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
     ];
   },
 };

@@ -9,12 +9,17 @@ import { NOINDEX } from "@/lib/seo-indexing";
 
 export const metadata: Metadata = { robots: NOINDEX };
 
-export default async function RegisterPage() {
+// `?role=photographer` preselects the role for links that speak to photographers.
+export default async function RegisterPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ role?: string | string[] }>;
+}) {
   const locale = await getLocale();
   const user = await getSessionUser();
   if (user) redirect({ href: "/home", locale });
 
-  const t = await getTranslations("auth");
+  const [t, { role }] = await Promise.all([getTranslations("auth"), searchParams]);
 
   return (
     <AuthShell
@@ -35,7 +40,7 @@ export default async function RegisterPage() {
         </p>
       }
     >
-      <RegisterForm />
+      <RegisterForm defaultRole={role === "photographer" ? "photographer" : "client"} />
     </AuthShell>
   );
 }

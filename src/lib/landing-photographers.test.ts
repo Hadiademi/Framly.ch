@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DirectoryEntry } from "@/lib/photographer-directory";
-import { pickOfTheDay, selectLandingPhotographers } from "@/lib/landing-photographers";
+import { selectLandingPhotographers, selectTypePhotos } from "@/lib/landing-photographers";
+import { LANDING_TYPES, PHOTOGRAPHER_PICKS, TYPE_PICKS } from "@/lib/landing/picks";
 
 function entry(
   id: string,
@@ -9,11 +10,12 @@ function entry(
     cover?: string | null;
     tier?: DirectoryEntry["effective_tier"];
     avg?: number;
+    specialties?: string[];
   } = {}
 ): DirectoryEntry {
   return {
     profile_id: id,
-    specialties: null,
+    specialties: o.specialties ?? null,
     coverage_cantons: null,
     hourly_rate_chf: null,
     verification_status: "pending",
@@ -33,65 +35,88 @@ function entry(
   };
 }
 
-describe("selectLandingPhotographers", () => {
-  const photos = (...ids: string[]) =>
-    new Map(ids.map((id) => [id, `${id}-first.jpg`] as [string, string]));
+/** Each id with these photos, or with one first photo of its own. */
+const portfolios = (all: Record<string, string[]>) => new Map(Object.entries(all));
+const firsts = (...ids: string[]) =>
+  portfolios(Object.fromEntries(ids.map((id) => [id, [`${id}-first.jpg`, `${id}-second.jpg`]])));
 
+describe("selectLandingPhotographers", () => {
   it("keeps the directory's default ranking", () => {
-    const list = [
-      entry("a"),
-      entry("b", { tier: "premium" }),
-      entry("c", { avg: 4.5 }),
-    ];
-    const out = selectLandingPhotographers(list, photos("a", "b", "c"));
+    const list = [entry("a"), entry("b", { tier: "premium" }), entry("c", { avg: 4.5 })];
+    const out = selectLandingPhotographers(list, firsts("a", "b", "c"));
     expect(out.map((x) => x.entry.profile_id)).toEqual(["b", "c", "a"]);
   });
 
   it("uses the first portfolio photo, not the cover", () => {
-    const list = [entry("a", { cover: "banner.jpg" }), entry("b")];
-    const out = selectLandingPhotographers(list, photos("a", "b"));
-    expect(out.map((x) => x.photoPath)).toEqual(["a-first.jpg", "b-first.jpg"]);
+    const list = [entry("a", { cover: "banner.jpg" })];
+    const [a] = selectLandingPhotographers(list, firsts("a"));
+    expect(a).toMatchObject({ print: "a-first.jpg", wall: "a-first.jpg", focus: null });
   });
 
   it("skips photographers without portfolio photos, even with a cover", () => {
     const list = [entry("a", { cover: "banner.jpg" }), entry("b"), entry("c")];
-    const out = selectLandingPhotographers(list, photos("c"));
+    const out = selectLandingPhotographers(list, firsts("c"));
     expect(out.map((x) => x.entry.profile_id)).toEqual(["c"]);
+  });
+
+  it("prefers Framly's pick, but only while that photo is in the portfolio", () => {
+    const [id, pick] = Object.entries(PHOTOGRAPHER_PICKS).find(([, p]) => p.focus)!;
+    const online = selectLandingPhotographers(
+      [entry(id)],
+      portfolios({ [id]: ["other.jpg", pick.wall, pick.print] })
+    )[0];
+    expect(online).toMatchObject({ print: pick.print, focus: pick.focus, wall: pick.wall });
+    const removed = selectLandingPhotographers([entry(id)], portfolios({ [id]: ["other.jpg"] }))[0];
+    expect(removed).toMatchObject({ print: "other.jpg", focus: null, wall: "other.jpg" });
   });
 
   it("does not mutate the input array", () => {
     const list = [entry("a"), entry("b", { tier: "premium" })];
-    const copy = [...list];
-    selectLandingPhotographers(list, photos("a", "b"));
-    expect(list).toEqual(copy);
+    selectLandingPhotographers(list, firsts("a", "b"));
     expect(list.map((x) => x.profile_id)).toEqual(["a", "b"]);
   });
 });
 
-describe("pickOfTheDay", () => {
-  const list = [{ id: "c" }, { id: "a" }, { id: "b" }];
-  const day = (n: number) => new Date(Date.UTC(2026, 11, 17 + n, 12));
+describe("selectTypePhotos", () => {
+  const { photographerId, paths } = TYPE_PICKS.wedding;
 
-  it("gives everyone one day before anyone gets a second", () => {
-    const round = [0, 1, 2].map((n) => pickOfTheDay(list, day(n))!.id);
-    expect([...round].sort()).toEqual(["a", "b", "c"]);
-    expect(pickOfTheDay(list, day(3))!.id).toBe(round[0]);
+  it("shows the picked photos of a listed photographer", () => {
+    const out = selectTypePhotos([entry(photographerId)], portfolios({ [photographerId]: ["x.jpg", ...paths] }));
+    expect(out).toEqual([
+      expect.objectContaining({ type: "wedding", paths }),
+    ]);
   });
 
-  it("stays the same all day and changes at midnight in Zurich", () => {
-    const first = pickOfTheDay(list, new Date("2026-12-16T23:00:00Z")); // 00:00 Zurich
-    expect(pickOfTheDay(list, new Date("2026-12-17T22:59:59Z"))).toBe(first); // 23:59:59
-    expect(pickOfTheDay(list, new Date("2026-12-17T23:00:00Z"))).not.toBe(first);
+  it("drops a deleted photo and keeps the other one", () => {
+    const out = selectTypePhotos([entry(photographerId)], portfolios({ [photographerId]: [paths[1]] }));
+    expect(out[0].paths).toEqual([paths[1]]);
   });
 
-  it("does not depend on the ranking and leaves the list alone", () => {
-    const ranked = [{ id: "b" }, { id: "c" }, { id: "a" }];
-    expect(pickOfTheDay(ranked, day(0))!.id).toBe(pickOfTheDay(list, day(0))!.id);
-    expect(list.map((x) => x.id)).toEqual(["c", "a", "b"]);
+  it("falls back to the specialist when the pick is gone or its owner is not listed", () => {
+    const list = [
+      entry("all", { specialties: ["portrait", "wedding", "event"], tier: "premium" }),
+      entry("only", { specialties: ["wedding"] }),
+      entry("nophoto", { specialties: ["wedding"], tier: "premium" }),
+    ];
+    const out = selectTypePhotos(list, firsts("all", "only"));
+    expect(out.map((x) => [x.type, x.entry.profile_id, x.paths])).toEqual([
+      ["wedding", "only", ["only-first.jpg"]],
+      ["portrait", "all", ["all-first.jpg"]],
+      ["event", "all", ["all-first.jpg"]],
+    ]);
   });
 
-  it("copes with nobody and with one person", () => {
-    expect(pickOfTheDay([], day(0))).toBeNull();
-    expect(pickOfTheDay([{ id: "a" }], day(5))!.id).toBe("a");
+  it("leaves out what nobody offers", () => {
+    expect(selectTypePhotos([], new Map())).toEqual([]);
+  });
+
+  it("only picks photos from the photographer's own folder", () => {
+    for (const type of LANDING_TYPES) {
+      const pick = TYPE_PICKS[type];
+      for (const path of pick.paths) expect(path.startsWith(`${pick.photographerId}/`)).toBe(true);
+    }
+    for (const [id, pick] of Object.entries(PHOTOGRAPHER_PICKS)) {
+      expect(pick.print.startsWith(`${id}/`) && pick.wall.startsWith(`${id}/`)).toBe(true);
+    }
   });
 });

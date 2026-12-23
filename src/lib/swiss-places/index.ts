@@ -1,0 +1,171 @@
+/**
+ * Every Swiss locality with its place on the landing page's relief map.
+ *
+ * `places.json` is generated from the official directory of localities
+ * (Ortschaftenverzeichnis, © swisstopo) and projected with the same camera the
+ * relief pictures were rendered with: `x`/`y` are fractions of the picture, so
+ * they stay valid for `public/relief/v1` only. This module holds the pure
+ * rules; the data is passed in, because the browser loads it on demand.
+ */
+
+/** [postcode, name, canton, x * 1e4, y * 1e4, east, north] (LV95, 100 m units). */
+type PlaceRow = [string, string, string, number, number, number, number];
+
+/** `morePostcodes`: further postcodes of a place (8005 is Zürich, too). */
+export type PlacesFile = { places: PlaceRow[]; morePostcodes: Record<string, number> };
+
+export type Place = {
+  postcode: string;
+  name: string;
+  canton: string;
+  /** Position on the relief picture, 0 to 1. */
+  x: number;
+  y: number;
+  /** LV95 kilometres, for distances. */
+  east: number;
+  north: number;
+};
+
+function toPlace(row: PlaceRow, postcode = row[0]): Place {
+  return {
+    postcode,
+    name: row[1],
+    canton: row[2],
+    x: row[3] / 1e4,
+    y: row[4] / 1e4,
+    east: row[5] / 10,
+    north: row[6] / 10,
+  };
+}
+
+/** Lower case, no accents, single spaces: "St. Gallen" and "st gallen" meet. */
+export function normalizePlaceName(name: string): string {
+  return name
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+// The directory knows each place by its local name only. These are the names
+// people from the other language regions type, and short forms (normalized ->
+// normalized).
+const OTHER_NAMES: Record<string, string> = {
+  altdorf: "altdorf ur",
+  bale: "basel",
+  bellinzone: "bellinzona",
+  berne: "bern",
+  biel: "biel bienne",
+  bienne: "biel bienne",
+  coire: "chur",
+  davos: "davos platz",
+  delsberg: "delemont",
+  freiburg: "fribourg",
+  geneva: "geneve",
+  genf: "geneve",
+  ginevra: "geneve",
+  glaris: "glarus",
+  losanna: "lausanne",
+  lucerne: "luzern",
+  lucerna: "luzern",
+  martinach: "martigny",
+  morat: "murten",
+  neuenburg: "neuchatel",
+  pruntrut: "porrentruy",
+  "saint gall": "st gallen",
+  "saint moritz": "st moritz",
+  "sankt gallen": "st gallen",
+  "sankt moritz": "st moritz",
+  schaffhouse: "schaffhausen",
+  schwytz: "schwyz",
+  siders: "sierre",
+  sitten: "sion",
+  soleure: "solothurn",
+  thoune: "thun",
+  viege: "visp",
+  winterthour: "winterthur",
+  zoug: "zug",
+  zurigo: "zurich",
+};
+
+/** Places for what is typed in the field: a postcode, or (part of) a name. */
+export function searchPlaces(file: PlacesFile, query: string, limit = 5): Place[] {
+  const q = normalizePlaceName(query);
+  if (!q) return [];
+
+  if (/^\d+$/.test(q)) {
+    const main = file.places.filter((r) => r[0].startsWith(q)).map((r) => toPlace(r));
+    const more = Object.entries(file.morePostcodes)
+      .filter(([postcode]) => postcode.startsWith(q))
+      .map(([postcode, index]) => toPlace(file.places[index], postcode));
+    return [...main, ...more].slice(0, limit);
+  }
+
+  // "gen" is already the start of "genf", so Genève shows from there on.
+  const viaOtherName = new Set(
+    Object.entries(OTHER_NAMES)
+      .filter(([other]) => other === q || (q.length >= 3 && other.startsWith(q)))
+      .map(([, local]) => local)
+  );
+  const exact: Place[] = [];
+  const starts: Place[] = [];
+  const contains: Place[] = [];
+  for (const row of file.places) {
+    const name = normalizePlaceName(row[1]);
+    if (name === q || viaOtherName.has(name)) exact.push(toPlace(row));
+    else if (name.startsWith(q)) starts.push(toPlace(row));
+    else if (name.includes(` ${q}`)) contains.push(toPlace(row));
+  }
+  return [...exact, ...starts, ...contains].slice(0, limit);
+}
+
+/** Main place of each canton, for addresses that name no known locality. */
+const CANTON_CAPITALS: Record<string, string> = {
+  AG: "Aarau", AI: "Appenzell", AR: "Herisau", BE: "Bern", BL: "Liestal",
+  BS: "Basel", FR: "Fribourg", GE: "Genève", GL: "Glarus", GR: "Chur",
+  JU: "Delémont", LU: "Luzern", NE: "Neuchâtel", NW: "Stans", OW: "Sarnen",
+  SG: "St. Gallen", SH: "Schaffhausen", SO: "Solothurn", SZ: "Schwyz",
+  TG: "Frauenfeld", TI: "Bellinzona", UR: "Altdorf UR", VD: "Lausanne",
+  VS: "Sion", ZG: "Zug", ZH: "Zürich",
+};
+
+/**
+ * The place meant by a city people typed into a profile or a shoot, together
+ * with its canton: "8005 Zürich", "Genf", "Davos". `exact` is false when only
+ * the canton is known and its main place stands in.
+ */
+export function resolvePlace(
+  file: PlacesFile,
+  city: string | null,
+  canton: string | null
+): { place: Place; exact: boolean } | null {
+  const name = normalizePlaceName((city ?? "").replace(/\d+/g, " ").split(/[,/(]/)[0]);
+  if (name) {
+    const local = OTHER_NAMES[name] ?? name;
+    const rows = canton ? file.places.filter((r) => r[2] === canton) : file.places;
+    const found =
+      rows.find((r) => normalizePlaceName(r[1]) === local) ??
+      // "Klosters" -> "Klosters Dorf"; without the canton that would be a guess.
+      (canton && rows.find((r) => normalizePlaceName(r[1]).startsWith(`${local} `)));
+    if (found) return { place: toPlace(found), exact: true };
+  }
+  const capital = canton ? CANTON_CAPITALS[canton] : undefined;
+  const row = capital && file.places.find((r) => r[1] === capital && r[2] === canton);
+  return row ? { place: toPlace(row), exact: false } : null;
+}
+
+type Coordinates = Pick<Place, "east" | "north">;
+
+/** Distance as the crow flies, in kilometres. */
+export function distanceKm(a: Coordinates, b: Coordinates): number {
+  return Math.hypot(a.east - b.east, a.north - b.north);
+}
+
+/** "in Chur", "à Sion", "au Locle", "aux Breuleux". */
+export function atPlace(name: string, locale: string): string {
+  if (locale !== "fr") return `in ${name}`;
+  if (name.startsWith("Le ")) return `au ${name.slice(3)}`;
+  if (name.startsWith("Les ")) return `aux ${name.slice(4)}`;
+  return `à ${name}`;
+}
