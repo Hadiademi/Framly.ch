@@ -1,6 +1,8 @@
 "use client";
 import { useEffect } from "react";
 import { useTranslations } from "next-intl";
+import { leadClass, Section, Title } from "@/components/kit/text";
+import { Button } from "@/components/ui/button";
 import { reportClientError } from "@/lib/actions/observability";
 
 export default function Error({
@@ -21,11 +23,12 @@ export default function Error({
     });
   }, [error]);
   return (
-    <main className="min-h-[60vh] flex flex-col items-center justify-center gap-4 bg-paper text-ink px-6 text-center">
-      <h1 className="text-xl font-medium">{t("errorTitle")}</h1>
-      <button onClick={reset} className="press bg-ink text-paper px-5 py-2.5">
+    <Section space="gap" role="alert">
+      <Title>{t("errorTitle")}</Title>
+      <p className={`${leadClass} pb-9 pt-6 text-mute`}>{t("errorBody")}</p>
+      <Button size="lg" onClick={reset}>
         {t("errorRetry")}
-      </button>
-    </main>
+      </Button>
+    </Section>
   );
 }

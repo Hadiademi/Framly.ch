@@ -34,7 +34,6 @@ export function ReviewForm({ shootId }: { shootId: string }) {
         celebrate({
           tone: "calm",
           emblem: "star",
-          eyebrow: tm("eyebrow"),
           title: tm("title"),
           body: tm("body"),
           primary: { label: tm("newShoot"), href: "/shoots/new" },

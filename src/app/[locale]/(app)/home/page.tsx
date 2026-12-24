@@ -386,7 +386,6 @@ export default async function HomePage() {
           id={`verified:${approval.id}`}
           moment={{
             emblem: "shield",
-            eyebrow: tv("eyebrow"),
             title: tv("title"),
             body: tv("body"),
             primary: { label: tv("view"), href: `/photographers/${profile.id}` },

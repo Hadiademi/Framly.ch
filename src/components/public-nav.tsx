@@ -1,85 +1,111 @@
-import { getTranslations } from "next-intl/server";
-import { Link } from "@/i18n/navigation";
-import { ThemeToggle } from "@/components/theme-toggle";
-import { LocaleSwitcher } from "@/components/locale-switcher";
+"use client";
 
-/** The browse links of the public header (shoots, directory, pricing). */
-export async function PublicBrowseLinks() {
-  const t = await getTranslations("nav");
-  return (
-    <>
-      <Link
-        href="/shoots"
-        className="whitespace-nowrap text-mute transition-colors hover:text-ink"
-      >
-        {t("browseShoots")}
-      </Link>
-      <Link
-        href="/photographers"
-        className="whitespace-nowrap text-mute transition-colors hover:text-ink"
-      >
-        {t("photographers")}
-      </Link>
-      <Link
-        href="/pricing"
-        className="whitespace-nowrap text-mute transition-colors hover:text-ink"
-      >
-        {t("pricing")}
-      </Link>
-    </>
-  );
-}
+import { useRef } from "react";
+import { useTranslations } from "next-intl";
+import { Link, usePathname } from "@/i18n/navigation";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { LocaleLinks } from "@/components/landing/locale-links";
+import { buttonClass } from "@/components/ui/button";
+import s from "./shell.module.css";
+
+const LINKS = [
+  { href: "/photographers", label: "photographers" },
+  { href: "/shoots", label: "browseShoots" },
+  { href: "/pricing", label: "pricing" },
+] as const;
 
 /**
- * Header shown to anonymous visitors browsing the public marketplace (open
- * shoots, photographer directory & profiles). Logged-in users get <AppNav>
- * instead — see the (app) layout.
+ * Header for visitors outside the landing page (directory, profiles, shoots,
+ * prices, legal pages): the same words as there. Signed-in people get AppNav.
  */
-export async function PublicNav() {
-  const t = await getTranslations("nav");
+export function PublicNav() {
+  const t = useTranslations("nav");
+  const tLanding = useTranslations("landing");
+  const tCommon = useTranslations("common");
+  const pathname = usePathname();
+  const menu = useRef<HTMLDialogElement>(null);
+  const close = () => menu.current?.close();
+
+  const brand = (
+    <Link href="/" aria-label={tLanding("home")} className={s.brand} onClick={close}>
+      Framly<span>.</span>
+    </Link>
+  );
+  const isOpen = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
   return (
-    <header className="border-b border-line">
-      <div className="mx-auto max-w-7xl px-5 py-3.5 sm:px-8">
-        {/* Row 1: brand + browse (sm+ inline) + auth cluster */}
-        <div className="flex items-center gap-6">
-          <Link
-            href="/"
-            className="shrink-0 text-base font-medium tracking-tight text-ink sm:text-lg"
-          >
-            Framly<span className="text-accent">.</span>
+    <header className={`app-head ${s.head}`}>
+      <div className={s.bar}>
+        {brand}
+        <nav aria-label={t("main")} className={s.links}>
+          {LINKS.map(({ href, label }) => (
+            <Link key={href} href={href} aria-current={isOpen(href) ? "page" : undefined}>
+              {t(label)}
+              {isOpen(href) ? (
+                <span aria-hidden="true" className={s.period}>
+                  .
+                </span>
+              ) : null}
+            </Link>
+          ))}
+        </nav>
+        <div className={s.end}>
+          <ThemeToggle />
+          <Link href="/login" className="whitespace-nowrap hover:underline">
+            {t("login")}
           </Link>
-          <nav className="hidden items-center gap-5 text-sm sm:flex">
-            <PublicBrowseLinks />
-          </nav>
-          <div className="ml-auto flex items-center gap-2 sm:gap-4">
-            <Link
-              href="/login"
-              className="whitespace-nowrap text-sm text-ink hover:underline"
-            >
+          <Link href="/shoots/new" className={s.action}>
+            {t("createShoot")}
+          </Link>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            data-testid="public-menu-open"
+            className="h-11 font-medium lg:hidden"
+            onClick={() => menu.current?.showModal()}
+          >
+            {tLanding("menu")}
+          </button>
+        </div>
+      </div>
+
+      <dialog
+        ref={menu}
+        aria-label={tLanding("menu")}
+        data-testid="public-menu"
+        className="m-0 h-dvh max-h-none w-full max-w-none overscroll-contain bg-paper text-ink"
+      >
+        <div className="flex min-h-full flex-col">
+          <div className={`${s.bar} w-full justify-between`}>
+            {brand}
+            <button type="button" className="font-medium" onClick={close}>
+              {tCommon("close")}
+            </button>
+          </div>
+          <nav
+            aria-label={t("main")}
+            className="flex flex-1 flex-col items-start px-(--gutter) pb-6 pt-10 text-[46px] font-medium leading-[64px] tracking-[-0.03em]"
+          >
+            {LINKS.map(({ href, label }) => (
+              <Link key={href} href={href} onClick={close}>
+                {t(label)}
+              </Link>
+            ))}
+            <Link href="/login" onClick={close}>
               {t("login")}
             </Link>
-            <Link
-              href="/register"
-              className="press whitespace-nowrap bg-ink px-3 py-1.5 text-sm text-paper"
-            >
+            <Link href="/register" onClick={close}>
               {t("register")}
             </Link>
-            {/* Theme toggle is a nicety — drop it on the tight anon mobile bar
-                (system colour-scheme still applies); keep locale (CH trilingual). */}
-            <span className="hidden sm:inline-flex">
-              <ThemeToggle />
-            </span>
-            <LocaleSwitcher />
+          </nav>
+          <div className="px-(--gutter) pb-[max(34px,env(safe-area-inset-bottom))]">
+            <LocaleLinks persist={false} className={`${s.locales} pb-4 leading-[44px] text-mute`} />
+            <Link href="/shoots/new" className={buttonClass("primary", "lg")} onClick={close}>
+              {t("createShoot")}
+            </Link>
           </div>
         </div>
-        {/* Row 2 (mobile only): browse links. flex-wrap guards against
-            overflow when locale labels (e.g. German) are wide at narrow
-            widths, so the row never forces page-level horizontal scroll. */}
-        <nav className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm sm:hidden">
-          <PublicBrowseLinks />
-        </nav>
-      </div>
+      </dialog>
     </header>
   );
 }

@@ -44,7 +44,7 @@ export function ImageLightbox({
       role="dialog"
       aria-modal="true"
       onClick={onClose}
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-ink/85 p-4 backdrop-blur-sm sm:p-8"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/95 p-4 sm:p-8"
     >
       {/* This only stops click-bubbling to the backdrop above so clicking the
           image itself doesn't dismiss the dialog; it triggers no action a
@@ -63,10 +63,10 @@ export function ImageLightbox({
           // eager (loading="lazy" would only delay what the user just asked
           // to see, and there's no surrounding page layout to shift).
           decoding="async"
-          className="min-h-0 max-w-full flex-1 rounded object-contain shadow-2xl"
+          className="min-h-0 max-w-full flex-1 object-contain"
         />
         {caption && (
-          <figcaption className="max-w-2xl text-center text-[14px] leading-relaxed text-paper/90">
+          <figcaption className="max-w-2xl text-center text-white">
             {caption}
           </figcaption>
         )}
@@ -75,7 +75,7 @@ export function ImageLightbox({
         type="button"
         onClick={onClose}
         aria-label={tCommon("close")}
-        className="press absolute right-4 top-[calc(1rem+env(safe-area-inset-top))] flex h-11 w-11 items-center justify-center rounded-full bg-paper/90 text-xl leading-none text-ink shadow-lg hover:bg-paper"
+        className="press absolute right-4 top-[calc(1rem+env(safe-area-inset-top))] flex h-11 w-11 items-center justify-center text-2xl leading-none text-white"
       >
         ✕
       </button>

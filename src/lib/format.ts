@@ -1,12 +1,13 @@
-/** Swiss number formatting: 3200 -> "3'200" */
+/** Swiss number formatting: 3200 -> "3’200" */
 function chf(n: number): string {
   return Math.round(n)
     .toString()
-    .replace(/\B(?=(\d{3})+(?!\d))/g, "'");
+    .replace(/\B(?=(\d{3})+(?!\d))/g, "’");
 }
 
+/** "CHF 3’200"; the space does not break, so the amount never wraps. */
 export function formatCHF(n: number): string {
-  return `CHF ${chf(n)}`;
+  return `CHF\u00a0${chf(n)}`;
 }
 
 /** Swiss-grouped number only, no currency prefix — for composing with an
@@ -16,7 +17,7 @@ export function formatChfAmount(n: number): string {
 }
 
 export function formatCHFRange(min: number, max: number): string {
-  return `CHF ${chf(min)} – ${chf(max)}`;
+  return `CHF\u00a0${chf(min)} – ${chf(max)}`;
 }
 
 /** Budget for display; a client who left it open ("Noch unklar") has null/null. */
@@ -26,6 +27,21 @@ export function formatBudget(
   openLabel: string
 ): string {
   return min === null || max === null ? openLabel : formatCHFRange(min, max);
+}
+
+/** BCP 47 tag for dates and numbers of a page: "de" -> "de-CH", "en" -> "en-GB". */
+export function regionTag(locale: string): string {
+  return locale === "en" ? "en-GB" : `${locale}-CH`;
+}
+
+/** "2027-06-19" -> "19. Juni 2027", "19 juin 2027", "19 June 2027". */
+export function formatLongDate(isoDate: string, locale: string): string {
+  return new Intl.DateTimeFormat(regionTag(locale), {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${isoDate}T00:00:00Z`));
 }
 
 /** "2026-08-14" -> "14.08.2026" */

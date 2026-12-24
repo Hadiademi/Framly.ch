@@ -138,6 +138,23 @@ describe("open budget", () => {
     );
   });
 
+  it("createShootAction stores the hour, or null while it is open", async () => {
+    rateLimit.mockResolvedValue(true);
+    getProfile.mockResolvedValue({ role: "client" });
+    const insert = vi.fn(() => ({
+      select: () => ({ single: vi.fn().mockResolvedValue({ data: { id: "s1" }, error: null }) }),
+    }));
+    createClient.mockResolvedValue({ from: vi.fn(() => ({ insert })) });
+    await createShootAction({ ...openShoot, startTime: "17:30" });
+    await createShootAction({ ...openShoot, startTime: "" });
+    expect(insert).toHaveBeenNthCalledWith(1, expect.objectContaining({ start_time: "17:30" }));
+    expect(insert).toHaveBeenNthCalledWith(2, expect.objectContaining({ start_time: null }));
+    await expect(createShootAction({ ...openShoot, startTime: "25:00" })).resolves.toEqual({
+      ok: false,
+      error: "invalid_input",
+    });
+  });
+
   it("createShootAction drops stale numbers when budgetUnclear is set", async () => {
     rateLimit.mockResolvedValue(true);
     getProfile.mockResolvedValue({ role: "client" });
@@ -214,7 +231,7 @@ describe("new order notice", () => {
 
   it("schedules the notice after the response with the inserted data", async () => {
     setup();
-    await expect(createShootAction({ ...openShoot, budgetUnclear: false, budgetMinChf: 800, budgetMaxChf: 1200 })).resolves.toEqual({ ok: true, id: "s1" });
+    await expect(createShootAction({ ...openShoot, startTime: "17:30", budgetUnclear: false, budgetMinChf: 800, budgetMaxChf: 1200 })).resolves.toEqual({ ok: true, id: "s1" });
     expect(after).toHaveBeenCalledTimes(1);
     expect(sendNewShootNotice).toHaveBeenCalledWith({
       shootId: "s1",
@@ -224,6 +241,7 @@ describe("new order notice", () => {
       city: "Zermatt",
       canton: "VS",
       shootDate: "2099-08-14",
+      startTime: "17:30",
       durationHours: 10,
       budgetMin: 800,
       budgetMax: 1200,

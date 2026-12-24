@@ -1,17 +1,7 @@
-/** Brand wordmark — "Framly" with a terracotta accent period, per the Atelier design. */
-export function Wordmark({
-  className = "",
-  tone = "ink",
-}: {
-  className?: string;
-  tone?: "ink" | "paper";
-}) {
+/** Brand wordmark: "Framly" with a red period. Size and weight come from around it. */
+export function Wordmark({ className = "" }: { className?: string }) {
   return (
-    <span
-      className={`font-medium tracking-tight ${
-        tone === "paper" ? "text-paper" : "text-ink"
-      } ${className}`}
-    >
+    <span className={`font-semibold tracking-[-0.035em] ${className}`}>
       Framly<span className="text-accent">.</span>
     </span>
   );

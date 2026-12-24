@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
-import { Link } from "@/i18n/navigation";
+import { NotFoundContent } from "@/components/not-found-content";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations({ locale: await getLocale(), namespace: "states" });
@@ -8,16 +8,10 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("notFoundTitle").replace(/\.$/, "") };
 }
 
-export default async function NotFound() {
-  const locale = await getLocale();
-  const t = await getTranslations({ locale, namespace: "states" });
+export default function NotFound() {
   return (
-    <main className="min-h-[60vh] flex flex-col items-center justify-center gap-4 bg-paper text-ink px-6 text-center">
-      <p className="label text-mute-2">404</p>
-      <h1 className="text-xl font-medium">{t("notFoundTitle")}</h1>
-      <Link href="/" className="press bg-ink text-paper px-5 py-2.5">
-        {t("notFoundHome")}
-      </Link>
+    <main className="min-h-dvh text-[17px] leading-[1.45]">
+      <NotFoundContent />
     </main>
   );
 }

@@ -189,7 +189,6 @@ export default function OnboardingForm({
         // the layout, so it stays up across the push to /home.
         celebrate({
           emblem: "spark",
-          eyebrow: tWelcome("eyebrow"),
           title: tWelcome("title"),
           body: tWelcome("body"),
           primary: { label: tWelcome("browse"), href: "/shoots" },

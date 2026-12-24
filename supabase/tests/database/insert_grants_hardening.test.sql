@@ -50,7 +50,7 @@ create function pg_temp.insert_cols(p_table text) returns text language sql as $
     and has_column_privilege('authenticated', a.attrelid, a.attnum, 'INSERT')
 $$;
 select is(pg_temp.insert_cols('shoots'),
-  'brief,budget_max_chf,budget_min_chf,canton,client_id,discipline,duration_hours,location_city,location_postcode,shoot_date,title,type',
+  'brief,budget_max_chf,budget_min_chf,canton,client_id,discipline,duration_hours,location_city,location_postcode,shoot_date,start_time,title,type',
   'shoots: only the posting form''s columns are insertable');
 select is(pg_temp.insert_cols('bids'), 'amount_chf,message,photographer_id,shoot_id',
   'bids: only shoot, photographer, amount and message are insertable');

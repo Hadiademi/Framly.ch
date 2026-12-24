@@ -888,6 +888,7 @@ export type Database = {
           location_city: string
           location_postcode: string | null
           shoot_date: string
+          start_time: string | null
           status: Database["public"]["Enums"]["shoot_status"]
           suspended_reason: string | null
           title: string
@@ -910,6 +911,7 @@ export type Database = {
           location_city: string
           location_postcode?: string | null
           shoot_date: string
+          start_time?: string | null
           status?: Database["public"]["Enums"]["shoot_status"]
           suspended_reason?: string | null
           title: string
@@ -932,6 +934,7 @@ export type Database = {
           location_city?: string
           location_postcode?: string | null
           shoot_date?: string
+          start_time?: string | null
           status?: Database["public"]["Enums"]["shoot_status"]
           suspended_reason?: string | null
           title?: string

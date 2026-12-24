@@ -509,7 +509,6 @@ export default async function ShootDetailPage({
         <ShowMomentOnce
           id={`won:${myBid.id}`}
           moment={{
-            eyebrow: tWon("eyebrow"),
             title: tWon("title"),
             body: tWon("body", { client: clientName }),
             details: [
@@ -736,7 +735,6 @@ export default async function ShootDetailPage({
         clearParam="published"
         moment={{
           emblem: "spark",
-          eyebrow: tPub("eyebrow"),
           title: tPub("title"),
           body:
             matches > 0

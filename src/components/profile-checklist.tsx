@@ -121,7 +121,6 @@ function CompletionMoment({ userId, score }: { userId: string; score: number }) 
     if (!shouldCelebrateCompletion(storage, userId, score)) return;
     markMomentSeen(storage, `profile-complete:${userId}`);
     celebrate({
-      eyebrow: tm("eyebrow"),
       title: tm("title"),
       body: tm("body"),
       primary: { label: tm("view"), href: `/photographers/${userId}` },

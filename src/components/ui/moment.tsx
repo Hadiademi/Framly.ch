@@ -13,6 +13,7 @@ import {
 } from "react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
+import { linkClass } from "@/components/kit/text";
 import { buttonClass } from "@/components/ui/button";
 import { DialogCloseButton, SheetDialog } from "@/components/ui/sheet-dialog";
 import { confettiPieces } from "@/lib/confetti";
@@ -41,7 +42,6 @@ export type Moment = {
   /** Confetti or a quiet entrance. */
   tone?: "celebrate" | "calm";
   emblem?: MomentEmblem;
-  eyebrow: string;
   title: string;
   body?: string;
   details?: { label: string; value: string }[];
@@ -181,18 +181,15 @@ function MomentDialog({
         <div
           tabIndex={-1}
           data-autofocus
-          className="relative px-6 pb-6 pt-9 text-center outline-none sm:px-9 sm:pb-8 sm:pt-11"
+          className="relative px-(--gutter) pb-6 pt-8 outline-none sm:p-9"
         >
           <DialogCloseButton label={t("close")} onClick={requestClose} />
 
           <Emblem kind={moment.emblem ?? "check"} />
 
-          <p className="moment-rise label mt-6 text-accent" style={{ "--d": "120ms" } as CSSProperties}>
-            {moment.eyebrow}
-          </p>
           <h2
             id={titleId}
-            className="moment-rise mx-auto mt-2 max-w-[22ch] text-balance text-[26px] font-semibold leading-[1.15] tracking-tight text-ink sm:text-[28px]"
+            className="moment-rise mt-7 text-balance text-[34px] font-medium leading-[1.08] tracking-[-0.03em]"
             style={{ "--d": "170ms" } as CSSProperties}
           >
             {moment.title}
@@ -200,7 +197,7 @@ function MomentDialog({
           {moment.body && (
             <p
               id={bodyId}
-              className="moment-rise mx-auto mt-3 max-w-[36ch] text-pretty text-[15px] leading-relaxed text-mute"
+              className="moment-rise mt-3 text-pretty text-mute"
               style={{ "--d": "220ms" } as CSSProperties}
             >
               {moment.body}
@@ -209,11 +206,11 @@ function MomentDialog({
 
           {moment.details && moment.details.length > 0 && (
             <dl
-              className="moment-rise mt-6 divide-y divide-line border-y border-line text-left text-sm"
+              className="moment-rise mt-6 divide-y divide-line border-y border-line"
               style={{ "--d": "270ms" } as CSSProperties}
             >
               {moment.details.map((d) => (
-                <div key={d.label} className="flex items-baseline justify-between gap-4 py-2.5">
+                <div key={d.label} className="flex items-baseline justify-between gap-4 py-3">
                   <dt className="shrink-0 text-mute">{d.label}</dt>
                   <dd className="tabular min-w-0 break-words text-right font-medium text-ink">
                     {d.value}
@@ -225,24 +222,19 @@ function MomentDialog({
 
           {moment.steps && moment.steps.length > 0 && (
             <div
-              className={`moment-rise text-left ${
+              className={`moment-rise ${
                 moment.details?.length ? "mt-5" : "mt-6 border-t border-line pt-5"
               }`}
               style={{ "--d": "300ms" } as CSSProperties}
             >
               {moment.stepsTitle && (
-                <p className="label text-mute">{moment.stepsTitle}</p>
+                <p className="font-medium">{moment.stepsTitle}</p>
               )}
-              <ol className="mt-3 space-y-3">
-                {moment.steps.map((step, i) => (
-                  <li key={step} className="flex gap-3.5">
-                    <span className="tabular mt-[3px] text-[11px] font-semibold text-accent">
-                      {String(i + 1).padStart(2, "0")}
-                    </span>
-                    <span className="text-[14px] leading-snug text-ink">{step}</span>
-                  </li>
+              <ul className="mt-2 space-y-2 text-mute">
+                {moment.steps.map((step) => (
+                  <li key={step}>{step}</li>
                 ))}
-              </ol>
+              </ul>
             </div>
           )}
 
@@ -271,8 +263,8 @@ function MomentButton({
   onDone: () => void;
 }) {
   const className = primary
-    ? buttonClass("primary", "lg", "w-full min-h-12")
-    : "press inline-flex min-h-11 w-full items-center justify-center text-sm font-medium text-mute transition-colors hover:text-ink";
+    ? buttonClass("primary", "lg", "w-full")
+    : `${linkClass} self-start`;
   if (action.href) {
     return (
       <Link
@@ -303,15 +295,15 @@ function MomentButton({
 
 function Emblem({ kind }: { kind: MomentEmblem }) {
   return (
-    <div className="relative mx-auto h-[72px] w-[72px]">
+    <div className="relative h-14 w-14">
       <span aria-hidden="true" className="moment-ring absolute inset-0 rounded-full border border-accent" />
       <span
         aria-hidden="true"
-        className="moment-emblem absolute inset-0 grid place-items-center rounded-full bg-accent text-white shadow-[0_10px_30px_-8px_rgb(var(--accent-rgb)/0.6)]"
+        className="moment-emblem absolute inset-0 grid place-items-center rounded-full bg-accent text-white"
       >
         <svg
-          width="32"
-          height="32"
+          width="26"
+          height="26"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -352,7 +344,7 @@ function Confetti({ seed }: { seed: number }) {
     // Origin = the emblem's centre (card top padding + half the emblem).
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute left-1/2 top-[calc(2.25rem+36px)] z-20 h-0 w-0 sm:top-[calc(2.75rem+36px)]"
+      className="pointer-events-none absolute left-[calc(var(--gutter)+28px)] top-[60px] z-20 h-0 w-0 sm:left-16 sm:top-16"
     >
       {pieces.map((p, i) => (
         <span

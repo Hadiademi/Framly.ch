@@ -47,7 +47,20 @@
     "messages": "Messages",
     "admin": "Admin",
     "pricing": "Pour les pros",
-    "subscription": "Abonnement"
+    "subscription": "Abonnement",
+    "account": "Compte",
+    "ownProfile": "Ton profil",
+    "main": "Navigation principale",
+    "findShoots": "Trouver des missions",
+    "short": {
+      "home": "Accueil",
+      "photographers": "Photographes",
+      "myShoots": "Missions",
+      "browseShoots": "Missions",
+      "myBids": "Offres",
+      "messages": "Messages",
+      "subscription": "Abo"
+    }
   },
   "landing": {
     "cta": "Créer une mission",
@@ -666,7 +679,6 @@
       "securedByStripe": "Paiements sécurisés par Stripe",
       "trustNoCommission": "0% de commission",
       "trustCancel": "Résiliable à tout moment",
-      "eyebrow": "Pour les photographes",
       "footerLine": "Premier mois gratuit · Résiliable à tout moment · Prix en CHF, hors TVA",
       "faqTitle": "Questions fréquentes",
       "faqQ1": "Peux-tu changer de formule à tout moment ?",
@@ -764,7 +776,6 @@
     "agbS9B": "Framly n'est pas responsable de la prestation photographique elle-même. La responsabilité est limitée, dans les limites légales, au dol et à la faute grave.",
     "agbS9T": "9. Responsabilité",
     "agbTitle": "Conditions générales",
-    "agbUpdated": "Mise à jour : juin 2026",
     "agbVersionNote": "Version : août 2026",
     "datenschutzTitle": "Politique de confidentialité",
     "dsContactPlaceholder": "Pour toute question relative à la protection des données, contacte-nous à {email}.",
@@ -794,14 +805,17 @@
     "impressumIntro": "Identification du prestataire conformément aux obligations de transparence applicables.",
     "impressumOperator": "Exploitant",
     "impressumOperatorBody": "Rinor Mustafi – Rintakez\nRaison individuelle\nVia Calundis 19a\n7013 Domat/Ems\nSuisse\nIDE : CHE-466.681.384",
-    "impressumTitle": "Mentions légales"
+    "impressumTitle": "Mentions légales",
+    "footerRelief": "Relief © swisstopo"
   },
   "states": {
     "errorTitle": "Une erreur est survenue.",
     "errorRetry": "Réessayer",
     "notFoundTitle": "Page introuvable.",
     "notFoundHome": "Accueil",
-    "loading": "Chargement…"
+    "errorBody": "C’est de notre faute, pas de la tienne. Réessaie. Si cela continue, écris-nous.",
+    "notFoundBody": "Elle a peut-être été supprimée.",
+    "notFoundPhotographers": "Voir les photographes"
   },
   "bidSheet": {
     "submitTitle": "Soumettre une offre",
@@ -853,7 +867,8 @@
     "loadMore": "Voir plus",
     "viewAll": "Tout voir",
     "today": "Aujourd'hui",
-    "yesterday": "Hier"
+    "yesterday": "Hier",
+    "bellUnread": "{count, plural, one {# nouveauté} other {# nouveautés}}"
   },
   "review": {
     "title": "Évaluation",
@@ -1216,7 +1231,6 @@
     }
   },
   "contact": {
-    "emailLabel": "E-mail",
     "intro": "Des questions sur Framly, ton compte ou un mandat ? Nous t'aidons volontiers — écris-nous.",
     "legalNote": "Les informations sur l'exploitant figurent dans les mentions légales.",
     "responseNote": "Nous répondons en général dans un délai d'un jour ouvrable.",
@@ -1249,7 +1263,6 @@
   },
   "moments": {
     "booked": {
-      "eyebrow": "Réservé",
       "title": "{name} prend en charge ta mission",
       "body": "{name} a reçu une notification. Vous voyez maintenant chacun·e les coordonnées de l'autre.",
       "date": "Date",
@@ -1262,7 +1275,6 @@
       "toShoot": "Voir la mission"
     },
     "won": {
-      "eyebrow": "Mission décrochée",
       "title": "Bravo – la mission est à toi !",
       "body": "{client} a accepté ton offre. Prends contact maintenant pour régler les détails.",
       "shoot": "Mission",
@@ -1273,7 +1285,6 @@
       "later": "Plus tard"
     },
     "published": {
-      "eyebrow": "Mission publiée",
       "title": "Ta mission est en ligne",
       "bodyMatches": "{count, plural, one {# photographe adapté·e {inCanton} peut désormais t'envoyer une offre.} other {# photographes adapté·es {inCanton} peuvent désormais t'envoyer des offres.}}",
       "bodyNoMatch": "Ta mission est maintenant visible par tou·tes les photographes sur Framly. Invite directement des profils adaptés pour recevoir des offres plus vite.",
@@ -1286,32 +1297,27 @@
       "find": "Trouver des photographes"
     },
     "welcome": {
-      "eyebrow": "Bienvenue sur Framly",
       "title": "Ton profil est en ligne",
       "body": "Les clients te trouvent désormais dans l'annuaire. Les nouvelles missions adaptées apparaissent aussitôt dans tes notifications.",
       "browse": "Voir les missions ouvertes",
       "overview": "Vers l'accueil"
     },
     "profileComplete": {
-      "eyebrow": "Profil complet",
       "title": "Ton profil est complet",
       "body": "Les client·e·s voient désormais tout ce qu'il leur faut pour faire leur choix.",
       "view": "Voir le profil"
     },
     "verified": {
-      "eyebrow": "Vérifié",
       "title": "Ton profil est vérifié",
       "body": "Le badge montre aux clients que nous avons vérifié ton profil.",
       "view": "Voir le profil"
     },
     "reviewed": {
-      "eyebrow": "Avis envoyé",
       "title": "Merci pour ton avis",
       "body": "Tu aides ainsi les autres à choisir – et le bon travail à être vu.",
       "newShoot": "Créer une nouvelle mission"
     },
     "planActive": {
-      "eyebrow": "Abonnement actif",
       "title": "Bienvenue dans {plan}",
       "body": "Merci de ta confiance. Tes nouveaux avantages sont actifs dès maintenant.",
       "quota": "Offres par mois",
@@ -1319,11 +1325,30 @@
       "browse": "Voir les missions"
     },
     "planPending": {
-      "eyebrow": "Abonnement souscrit",
       "title": "Merci ! Ton abonnement s'active",
       "body": "Cela ne prend généralement que quelques secondes. Recharge la page si ton nouveau plan ne s'affiche pas encore.",
       "reload": "Recharger la page"
     },
     "close": "Fermer"
+  },
+  "kit": {
+    "monthBack": "Précédent",
+    "monthNext": "Suivant",
+    "kmAway": "{place}, {km} km",
+    "onSite": "{place}, sur place",
+    "budgetRange": "CHF {min} à {max}",
+    "budgetOpen": "Budget ouvert",
+    "ratePerHour": "dès CHF {amount} de l’heure",
+    "reliefOf": "Relief autour de {place}",
+    "ratingOf": "{value} sur 5",
+    "hours": "{hours, plural, one {# heure} other {# heures}}",
+    "verified": "Vérifié",
+    "on": "Activé",
+    "off": "Désactivé",
+    "edit": "Modifier",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "photoBy": "Travail de {name}",
+    "fromTime": "{date}, dès {time}"
   }
 }

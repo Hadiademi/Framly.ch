@@ -114,7 +114,7 @@ function ConfirmDialog({
             type="button"
             data-testid="confirm-cancel"
             onClick={() => choose(false)}
-            className={buttonClass("secondary", "lg", "min-h-12 w-full sm:w-auto")}
+            className={buttonClass("secondary", "lg", "w-full sm:w-auto")}
             {...(danger ? { "data-autofocus": true } : {})}
           >
             {options.cancelLabel ?? t("cancel")}
@@ -125,35 +125,29 @@ function ConfirmDialog({
             type="button"
             data-testid="confirm-ok"
             onClick={() => choose(true)}
-            className={
-              danger
-                ? "press inline-flex min-h-12 w-full items-center justify-center border border-accent bg-accent px-6 py-3.5 text-sm font-medium text-paper transition-opacity hover:opacity-90 sm:w-auto"
-                : buttonClass("primary", "lg", "min-h-12 w-full sm:w-auto")
-            }
+            className={buttonClass(danger ? "danger" : "primary", "lg", "w-full sm:w-auto")}
             {...(danger ? {} : { "data-autofocus": true })}
           >
             {options.confirmLabel}
           </button>
         );
         return (
-          <div className="relative px-6 pb-6 pt-7 sm:px-8 sm:pb-7 sm:pt-8">
+          <div className="relative px-(--gutter) pb-6 pt-7 sm:p-9">
             <DialogCloseButton label={t("close")} onClick={() => choose(false)} />
             <h2
               id={titleId}
-              className="pr-8 text-[20px] font-semibold leading-snug tracking-tight text-ink"
+              className="pr-8 text-balance text-[30px] font-medium leading-[1.1] tracking-[-0.03em]"
             >
               {options.title}
             </h2>
             {options.body && (
-              <p id={bodyId} className="mt-2 text-[15px] leading-relaxed text-mute">
+              <p id={bodyId} className="mt-3 text-mute">
                 {options.body}
               </p>
             )}
-            {/* Thumb-reachable primary first on phones; desktop convention
-                (Cancel left, action right) from sm up. */}
-            <div className="mt-7 flex flex-col gap-2 sm:flex-row sm:justify-end">
-              <div className="order-1 sm:order-2">{ok}</div>
-              <div className="order-2 sm:order-1">{cancel}</div>
+            <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+              {ok}
+              {cancel}
             </div>
           </div>
         );

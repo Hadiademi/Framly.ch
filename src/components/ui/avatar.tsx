@@ -23,7 +23,7 @@ export function Avatar({
   const showImage = !!src && !failed;
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-chip text-mute ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-ink text-paper ${className}`}
       style={{ width: size, height: size }}
     >
       {showImage ? (
@@ -36,7 +36,7 @@ export function Avatar({
           loading="lazy"
           decoding="async"
           onError={() => setFailed(true)}
-          className="h-full w-full object-cover grayscale"
+          className="h-full w-full object-cover"
         />
       ) : (
         <span

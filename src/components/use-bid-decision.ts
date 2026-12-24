@@ -60,7 +60,6 @@ export function useBidDecision({
       }
       track("accept_bid");
       celebrate({
-        eyebrow: tm("eyebrow"),
         title: tm("title", { name }),
         body: tm("body", { name }),
         details: [

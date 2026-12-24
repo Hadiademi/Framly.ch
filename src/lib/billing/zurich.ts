@@ -52,6 +52,13 @@ export function monthStartZurich(now: Date): Date {
   return new Date(guessAsUtc.getTime() - offsetMinutes * 60_000);
 }
 
+/** The instant of a Swiss date and time: ("2027-06-19", "17:30"). */
+export function zurichInstant(isoDate: string, time: string): Date {
+  const asIfUtc = new Date(`${isoDate}T${time.slice(0, 5)}:00Z`);
+  // The offset around that time; the two switches a year happen at night.
+  return new Date(asIfUtc.getTime() - zurichOffsetMinutes(asIfUtc) * 60_000);
+}
+
 /** The Zurich-local hour (0-23) at the given instant. */
 export function zurichHour(now: Date): number {
   const p = formatParts(now);

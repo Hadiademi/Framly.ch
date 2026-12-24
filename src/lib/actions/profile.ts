@@ -51,7 +51,7 @@ export async function updateProfileBasics(
   if (error) return { ok: false, error: dbError(error, "profile") };
 
   revalidatePath("/[locale]/(app)/profile", "page");
-  revalidatePath("/[locale]/(public)/photographers/[id]", "page");
+  revalidatePath("/[locale]/(app)/photographers/[id]", "page");
   revalidateTag(`photographer:${user.id}`, "max");
   return { ok: true };
 }

@@ -1,47 +1,102 @@
 @import "tailwindcss";
 
-/* ── Atelier tokens, ported from prototype/theme.css ────────────── */
+/* ── Colours ────────────────────────────────────────────────────────
+   Black and white, one red. Three sets: light, dark (the reader's choice) and
+   night (the photographers' rooms, dark whatever the theme). */
 :root,
 [data-theme="light"] {
   --accent-rgb: 200 70 44;
   --paper-rgb: 255 255 255;
-  --surface-rgb: 250 250 249;
+  --surface-rgb: 244 244 242;
   --chip-rgb: 244 244 242;
   --ink-rgb: 10 10 10;
-  --mute-rgb: 115 115 115;
-  /* WCAG AA: ≥4.5:1 on both --paper (#fff) and --surface (#fafaf9). */
-  --mute-2-rgb: 110 110 110;
-  --line-rgb: 232 232 228;
-  --line-strong-rgb: 214 214 209;
+  --mute-rgb: 92 92 88;
+  /* WCAG AA: ≥4.5:1 on both --paper and --surface. */
+  --mute-2-rgb: 107 107 103;
+  /* Large text only: the second line of a heading, words not picked. */
+  --quiet-rgb: 118 118 114;
+  --line-rgb: 214 214 209;
+  --line-strong-rgb: 184 184 178;
+  --relief: url("/relief/v1/light-l/27.webp");
+  --relief-large: url("/relief/v1/light-l/27.webp");
 }
 
 [data-theme="dark"] {
   --accent-rgb: 217 100 74;
   --paper-rgb: 10 10 10;
-  --surface-rgb: 22 22 22;
-  --chip-rgb: 28 28 28;
+  --surface-rgb: 29 29 28;
+  --chip-rgb: 29 29 28;
   --ink-rgb: 245 244 240;
-  --mute-rgb: 136 136 132;
-  /* WCAG AA: ≥4.5:1 on both --paper (#0a0a0a) and --surface (#161616). */
-  --mute-2-rgb: 124 124 119;
-  --line-rgb: 34 34 32;
-  --line-strong-rgb: 48 48 45;
+  --mute-rgb: 185 185 180;
+  --mute-2-rgb: 163 163 158;
+  --quiet-rgb: 143 143 138;
+  --line-rgb: 66 66 63;
+  --line-strong-rgb: 96 96 92;
+  --relief: url("/relief/v1/dark-l/27.webp");
+  --relief-large: url("/relief/v1/dark-l/27.webp");
+}
+
+/* A page (or its top) that is night says so with data-night on its outermost
+   element; the header, and for a whole page also the footer and the phone's
+   tab bar, follow from here without knowing which page is open. */
+[data-night],
+.app-shell:has([data-night="page"]),
+.app-shell:has([data-night="top"]) > .app-head {
+  --accent-rgb: 217 100 74;
+  --paper-rgb: 10 10 10;
+  --surface-rgb: 29 29 28;
+  --chip-rgb: 29 29 28;
+  --ink-rgb: 255 255 255;
+  --mute-rgb: 185 185 180;
+  --mute-2-rgb: 163 163 158;
+  --quiet-rgb: 163 163 158;
+  --line-rgb: 78 78 76;
+  --line-strong-rgb: 110 110 106;
+  --relief: url("/relief/v1/night-l.webp");
+  --relief-large: url("/relief/v1/night-l.webp");
 }
 
 :root,
-[data-theme] {
+[data-theme],
+[data-night],
+.app-shell:has([data-night="page"]),
+.app-shell:has([data-night="top"]) > .app-head {
   --paper: rgb(var(--paper-rgb));
   --surface: rgb(var(--surface-rgb));
   --chip: rgb(var(--chip-rgb));
   --ink: rgb(var(--ink-rgb));
   --mute: rgb(var(--mute-rgb));
   --mute-2: rgb(var(--mute-2-rgb));
+  --quiet: rgb(var(--quiet-rgb));
   --line: rgb(var(--line-rgb));
   --line-strong: rgb(var(--line-strong-rgb));
   --accent: rgb(var(--accent-rgb));
 }
+[data-night],
+.app-shell,
+.app-head {
+  background: var(--paper);
+  color: var(--ink);
+}
+/* Phones get the map in 1200 x 667; only a big close-up needs the large one. */
+@media (max-width: 640px) {
+  :root,
+  [data-theme="light"] { --relief: url("/relief/v1/light-s/27.webp"); }
+  [data-theme="dark"] { --relief: url("/relief/v1/dark-s/27.webp"); }
+  [data-night],
+  .app-shell:has([data-night="page"]),
+  .app-shell:has([data-night="top"]) > .app-head { --relief: url("/relief/v1/night-s.webp"); }
+}
+/* Night to the edge of the screen when the page is pulled past its end. */
+html:has([data-night="page"]) body {
+  background: #0a0a0a;
+}
 
 /* Expose tokens as Tailwind utilities: bg-paper, text-ink, border-line, … */
+/* The app has one break: below 1000px everything is one column. */
+@theme {
+  --breakpoint-lg: 62.5rem;
+}
 @theme inline {
   --color-paper: var(--paper);
   --color-surface: var(--surface);
@@ -49,10 +104,16 @@
   --color-ink: var(--ink);
   --color-mute: var(--mute);
   --color-mute-2: var(--mute-2);
+  --color-quiet: var(--quiet);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-accent: var(--accent);
   --font-sans: var(--font-inter-tight), system-ui, sans-serif;
+}
+
+:root {
+  /* Space left and right of everything. */
+  --gutter: clamp(20px, 2.8vw, 48px);
 }
 
 body {
@@ -60,15 +121,12 @@ body {
   color: var(--ink);
   font-family: var(--font-inter-tight), system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
-  font-feature-settings: "ss01", "cv11";
 }
 
-/* Type helpers carried over from the prototype */
 .tabular { font-variant-numeric: tabular-nums; }
+/* A small word beside something: never a line above a heading. */
 .label {
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  font-size: 10.5px;
+  font-size: 14px;
   font-weight: 500;
 }
 .press { transition: transform 80ms ease, opacity 80ms ease; }
@@ -191,8 +249,7 @@ html, body {
 /* Visible keyboard focus (mouse clicks don't trigger :focus-visible). */
 :focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 3px;
+  outline-offset: 4px;
 }
 
 /* Respect users who prefer reduced motion. */

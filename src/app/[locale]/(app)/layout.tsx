@@ -49,11 +49,11 @@ export default async function AppLayout({
   return (
     <FeedbackProvider hasTabBar={!!profile}>
       {profile ? <FlashToast /> : null}
-      <div className="min-h-screen bg-paper">
+      <div className="app-shell min-h-dvh text-[17px] leading-[1.45]">
         <SkipToContent />
         {profile ? (
           <AppNav
-            role={profile.role as "client" | "photographer"}
+            role={profile.role === "photographer" ? "photographer" : "client"}
             displayName={profile.display_name ?? ""}
             userId={profile.id}
             avatarUrl={avatarUrl}
@@ -63,31 +63,15 @@ export default async function AppLayout({
           <PublicNav />
         )}
         {suspendedBanner ? (
-          <div
-            role="alert"
-            className="border-b border-red-300 bg-red-50 px-5 py-3 text-center text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
-          >
+          <div role="alert" className="mt-4 bg-accent px-5 py-3.5 text-center text-white">
             {suspendedBanner}
           </div>
         ) : null}
-        <div
-          id="main"
-          className="mx-auto max-w-7xl px-5 py-10 pb-24 sm:px-8 lg:pb-10"
-        >
+        {/* Pages bring their own width and gutters (kit/text.tsx: Section). */}
+        <main id="main" className="overflow-x-clip">
           {children}
-        </div>
-        {profile ? (
-          // pb clears the fixed mobile tab bar so the legal links stay tappable.
-          <div className="pb-20 lg:pb-0">
-            <SiteFooter />
-          </div>
-        ) : (
-          // Search traffic lands on these pages (directory, profiles, canton
-          // pages, pricing), so Impressum / Datenschutz / AGB must be
-          // reachable here too. No mobile tab bar for visitors, so no extra
-          // bottom padding.
-          <SiteFooter />
-        )}
+        </main>
+        <SiteFooter signedIn={!!profile} />
       </div>
     </FeedbackProvider>
   );

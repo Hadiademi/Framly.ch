@@ -46,6 +46,7 @@ export default async function EditShootPage({
     locationPostcode: shoot.location_postcode ?? "",
     canton: shoot.canton,
     shootDate: shoot.shoot_date,
+    startTime: shoot.start_time?.slice(0, 5) ?? "",
     durationHours: shoot.duration_hours,
     budgetUnclear: shoot.budget_min_chf === null,
     budgetMinChf: shoot.budget_min_chf ?? undefined,

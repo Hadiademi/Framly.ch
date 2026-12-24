@@ -13,6 +13,8 @@ export type NewShootNotice = {
   city: string;
   canton: string;
   shootDate: string;
+  /** "17:30", or null while it is open. */
+  startTime: string | null;
   durationHours: number;
   budgetMin: number | null;
   budgetMax: number | null;
@@ -30,6 +32,7 @@ export function renderNewShootNotice(
     ["Art", `${n.type} / ${n.discipline}`],
     ["Ort", `${n.city} (${n.canton})`],
     ["Datum", formatSwissDate(n.shootDate)],
+    ["Beginn", n.startTime ? `${n.startTime} Uhr` : "offen"],
     ["Dauer", `${n.durationHours} Std.`],
     ["Budget", formatBudget(n.budgetMin, n.budgetMax, "offen")],
     ["Kunde", `${n.clientName} <${n.clientEmail}>`],

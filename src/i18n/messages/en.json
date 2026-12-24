@@ -47,7 +47,20 @@
     "messages": "Messages",
     "admin": "Admin",
     "pricing": "For pros",
-    "subscription": "Subscription"
+    "subscription": "Subscription",
+    "account": "Account",
+    "ownProfile": "Your profile",
+    "main": "Main navigation",
+    "findShoots": "Find shoots",
+    "short": {
+      "home": "Home",
+      "photographers": "Photographers",
+      "myShoots": "Shoots",
+      "browseShoots": "Shoots",
+      "myBids": "Offers",
+      "messages": "Messages",
+      "subscription": "Plan"
+    }
   },
   "landing": {
     "cta": "Post a shoot",
@@ -666,7 +679,6 @@
       "securedByStripe": "Payments secured by Stripe",
       "trustNoCommission": "0% commission",
       "trustCancel": "Cancel anytime",
-      "eyebrow": "For photographers",
       "footerLine": "First month free · Cancel anytime · Prices in CHF, excl. VAT",
       "faqTitle": "FAQ",
       "faqQ1": "Can I switch plans anytime?",
@@ -764,7 +776,6 @@
     "agbS9B": "Framly is not liable for the photography service itself. Liability is limited, to the extent permitted by law, to intent and gross negligence.",
     "agbS9T": "9. Liability",
     "agbTitle": "Terms of Service",
-    "agbUpdated": "Last updated: June 2026",
     "agbVersionNote": "Version: August 2026",
     "datenschutzTitle": "Privacy policy",
     "dsContactPlaceholder": "For questions about data protection, contact us at {email}.",
@@ -794,14 +805,17 @@
     "impressumIntro": "Provider identification pursuant to applicable transparency obligations.",
     "impressumOperator": "Operator",
     "impressumOperatorBody": "Rinor Mustafi – Rintakez\nSole proprietorship\nVia Calundis 19a\n7013 Domat/Ems\nSwitzerland\nUID: CHE-466.681.384",
-    "impressumTitle": "Legal notice"
+    "impressumTitle": "Legal notice",
+    "footerRelief": "Relief © swisstopo"
   },
   "states": {
     "errorTitle": "Something went wrong.",
     "errorRetry": "Try again",
     "notFoundTitle": "Page not found.",
     "notFoundHome": "Home",
-    "loading": "Loading…"
+    "errorBody": "That is on us, not on you. Try again. If it keeps happening, write to us.",
+    "notFoundBody": "It may have been removed.",
+    "notFoundPhotographers": "See photographers"
   },
   "bidSheet": {
     "submitTitle": "Submit an offer",
@@ -853,7 +867,8 @@
     "loadMore": "Load more",
     "viewAll": "View all",
     "today": "Today",
-    "yesterday": "Yesterday"
+    "yesterday": "Yesterday",
+    "bellUnread": "{count, plural, one {# new notification} other {# new notifications}}"
   },
   "review": {
     "title": "Review",
@@ -1216,7 +1231,6 @@
     }
   },
   "contact": {
-    "emailLabel": "Email",
     "intro": "Questions about Framly, your account, or a shoot? We're happy to help — write to us.",
     "legalNote": "Operator details can be found in the legal notice.",
     "responseNote": "We usually reply within one business day.",
@@ -1249,7 +1263,6 @@
   },
   "moments": {
     "booked": {
-      "eyebrow": "Booked",
       "title": "{name} is taking on your shoot",
       "body": "{name} has been notified. You can now both see each other's contact details.",
       "date": "Date",
@@ -1262,7 +1275,6 @@
       "toShoot": "View shoot"
     },
     "won": {
-      "eyebrow": "Shoot won",
       "title": "Congratulations – the shoot is yours!",
       "body": "{client} accepted your offer. Get in touch now to sort out the details.",
       "shoot": "Shoot",
@@ -1273,7 +1285,6 @@
       "later": "Later"
     },
     "published": {
-      "eyebrow": "Shoot published",
       "title": "Your shoot is live",
       "bodyMatches": "{count, plural, one {# matching photographer {inCanton} can now send you an offer.} other {# matching photographers {inCanton} can now send you offers.}}",
       "bodyNoMatch": "Your shoot is now visible to every photographer on Framly. Invite matching profiles directly to get offers sooner.",
@@ -1286,32 +1297,27 @@
       "find": "Find photographers"
     },
     "welcome": {
-      "eyebrow": "Welcome to Framly",
       "title": "Your profile is live",
       "body": "Clients can now find you in the directory. Matching new shoots show up in your notifications right away.",
       "browse": "See open shoots",
       "overview": "Go to overview"
     },
     "profileComplete": {
-      "eyebrow": "Profile complete",
       "title": "Your profile is complete",
       "body": "Clients now see everything they need to make their choice.",
       "view": "View profile"
     },
     "verified": {
-      "eyebrow": "Verified",
       "title": "Your profile is verified",
       "body": "The badge shows clients that we've checked your profile.",
       "view": "View profile"
     },
     "reviewed": {
-      "eyebrow": "Review sent",
       "title": "Thanks for your review",
       "body": "You're helping others choose – and helping good work get seen.",
       "newShoot": "Post a new shoot"
     },
     "planActive": {
-      "eyebrow": "Subscription active",
       "title": "Welcome to {plan}",
       "body": "Thanks for your trust. Your new benefits apply right away.",
       "quota": "Bids per month",
@@ -1319,11 +1325,30 @@
       "browse": "See shoots"
     },
     "planPending": {
-      "eyebrow": "Subscribed",
       "title": "Thank you! Your plan is being activated",
       "body": "This usually takes just a few seconds. Reload the page if your new plan isn't showing yet.",
       "reload": "Reload page"
     },
     "close": "Close"
+  },
+  "kit": {
+    "monthBack": "Back",
+    "monthNext": "Next",
+    "kmAway": "{place}, {km} km",
+    "onSite": "{place}, right there",
+    "budgetRange": "CHF {min} to {max}",
+    "budgetOpen": "Budget open",
+    "ratePerHour": "from CHF {amount} an hour",
+    "reliefOf": "Relief around {place}",
+    "ratingOf": "{value} of 5",
+    "hours": "{hours, plural, one {# hour} other {# hours}}",
+    "verified": "Verified",
+    "on": "On",
+    "off": "Off",
+    "edit": "Change",
+    "save": "Save",
+    "cancel": "Cancel",
+    "photoBy": "Work by {name}",
+    "fromTime": "{date}, from {time}"
   }
 }

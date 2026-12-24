@@ -57,7 +57,7 @@ export function ToasterProvider({
   hasTabBar = true,
 }: {
   children: ReactNode;
-  /** Logged-in app pages have the fixed MobileTabBar to clear on phones. */
+  /** Logged-in app pages have the fixed phone tab bar to clear on phones. */
   hasTabBar?: boolean;
 }) {
   const t = useTranslations("toast");
@@ -86,7 +86,7 @@ export function ToasterProvider({
     <ToastContext.Provider value={value}>
       {children}
       {/* Positioning layer. Fixed so it clears the flow; sits above the
-          MobileTabBar on mobile (safe-area aware) and bottom-right on desktop.
+          phone tab bar on mobile (safe-area aware) and bottom-right on desktop.
           pointer-events-none lets clicks pass through the empty gaps. Each
           toast is its own live region: role="status" (polite) for
           confirmations, role="alert" (assertive) for errors. */}
@@ -176,14 +176,14 @@ function ToastItem({
       onAnimationEnd={(e) => {
         if (leaving && e.target === e.currentTarget) onDismiss(toast.id);
       }}
-      className="toast pointer-events-auto relative w-full max-w-sm overflow-hidden bg-ink text-paper shadow-[0_16px_40px_-12px_rgb(0_0_0/0.45)] lg:w-[380px]"
+      className="toast pointer-events-auto relative w-full max-w-sm overflow-hidden bg-ink text-paper lg:w-[380px]"
     >
       <div className="flex items-start gap-3 py-3.5 pl-4 pr-1">
         <ToastIcon variant={toast.variant} />
         <div className="min-w-0 flex-1 pt-px">
-          <p className="text-sm font-medium leading-5">{toast.message}</p>
+          <p className="text-[16px] font-medium leading-[22px]">{toast.message}</p>
           {toast.description && (
-            <p className="mt-0.5 text-[13px] leading-5 text-paper/65">
+            <p className="mt-0.5 text-[15px] leading-[21px] text-paper/70">
               {toast.description}
             </p>
           )}
@@ -191,10 +191,9 @@ function ToastItem({
             <Link
               href={toast.action.href}
               onClick={() => setLeaving(true)}
-              className="-mb-2.5 mt-0.5 inline-flex min-h-11 items-center gap-1.5 text-[13px] font-medium text-paper underline decoration-paper/30 underline-offset-4 transition-colors hover:decoration-paper"
+              className="-mb-2.5 mt-0.5 inline-flex min-h-11 items-center text-[15px] font-medium text-paper underline decoration-paper/30 underline-offset-4 transition-colors hover:decoration-paper"
             >
               {toast.action.label}
-              <span aria-hidden="true">→</span>
             </Link>
           )}
         </div>

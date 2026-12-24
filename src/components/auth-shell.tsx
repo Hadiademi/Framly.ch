@@ -43,7 +43,7 @@ export function AuthShell({
         <div className="absolute inset-0 bg-gradient-to-t from-ink/80 via-ink/25 to-ink/45" />
         <div className="relative flex h-full flex-col justify-between p-12">
           <Link href="/">
-            <Wordmark tone="paper" className="text-xl" />
+            <Wordmark className="text-xl" />
           </Link>
           <p className="max-w-sm text-3xl font-semibold leading-[1.1] tracking-tight text-paper">
             {tagline}
@@ -70,7 +70,7 @@ export function AuthShell({
           <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-paper via-paper/70 to-transparent" />
           <div className="relative flex items-start justify-between p-6">
             <Link href="/">
-              <Wordmark tone="paper" className="text-lg" />
+              <Wordmark className="text-lg" />
             </Link>
             {skipLabel && (
               <Link

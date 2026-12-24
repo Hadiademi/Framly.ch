@@ -75,7 +75,6 @@ export default async function PricingPage() {
         </p>
       )}
       <div className="mx-auto max-w-2xl text-center">
-        <p className="label text-mute">{t("pricing.eyebrow")}</p>
         <h1 className="mt-3 text-4xl font-semibold tracking-tight text-ink sm:text-5xl lg:text-6xl">
           {t("pricing.heading")}
         </h1>

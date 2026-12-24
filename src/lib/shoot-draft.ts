@@ -30,6 +30,7 @@ export const DRAFT_FIELDS = [
   "locationPostcode",
   "canton",
   "shootDate",
+  "startTime",
   "durationHours",
   "title",
   "brief",

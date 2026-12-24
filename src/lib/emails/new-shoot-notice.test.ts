@@ -23,6 +23,7 @@ const notice: NewShootNotice = {
   city: "Zermatt",
   canton: "VS",
   shootDate: "2099-08-14",
+  startTime: "17:30",
   durationHours: 10,
   budgetMin: 800,
   budgetMax: 1200,
