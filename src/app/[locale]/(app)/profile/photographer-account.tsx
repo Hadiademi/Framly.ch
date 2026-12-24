@@ -17,7 +17,7 @@ import { Part } from "./part";
 import { PhotoEditor } from "./photo-editor";
 import { PlanRow } from "./plan-row";
 import { PublicRows } from "./public-rows";
-import { DataPart, LeaveRow, OnFramlyRow, passwordState, type OwnAccount } from "./shared";
+import { DataPart, Jumps, LeaveRow, OnFramlyRow, passwordState, type OwnAccount } from "./shared";
 
 /** What e-mails about new shoots a plan brings. */
 const JOB_MAILS = {
@@ -74,6 +74,7 @@ export async function PhotographerAccount({
             {t("viewPublic")}
           </Link>
         </HeadRow>
+        <Jumps />
         <div id="profile.profile-portfolio" className="scroll-mt-6">
           <PhotoEditor initial={own.photos} name={account.display_name} />
         </div>

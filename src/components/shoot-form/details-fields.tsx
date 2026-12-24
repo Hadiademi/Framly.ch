@@ -66,6 +66,7 @@ export function DetailsFields({
             choices={DISCIPLINES.map((d) => ({ value: d, label: tShoot(`disciplines.${d}`) }))}
             onPick={(d) => setValue("discipline", d as CreateShootInput["discipline"])}
           />
+          <p className="pt-2 text-[15px] leading-[22px] text-mute">{t("mediumHint")}</p>
         </div>
       </div>
       <div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { fieldLabelClass, rangeClass } from "@/components/kit/field";
 import { linkClass } from "@/components/kit/text";
@@ -12,11 +12,13 @@ import {
   lightAt,
   RESTING_HOUR,
 } from "@/lib/landing/sun";
+import { parseClock } from "@/lib/parse-clock";
 import s from "./shoot-form.module.css";
 
 /**
- * When the shoot begins, chosen by its light. Optional: until somebody moves
- * the slider the time is open, and it can be left open again.
+ * When the shoot begins: typed, at any hour, or chosen by its light on the
+ * line below. Optional: until then the time is open, and it can be left open
+ * again.
  */
 export function LightField({
   value,
@@ -32,18 +34,39 @@ export function LightField({
   const t = useTranslations("createShoot");
   const tLanding = useTranslations("landing");
   const id = useId();
+  // As it is being typed; afterwards the field shows the time that was read.
+  const [typing, setTyping] = useState<string | null>(null);
   const hour = value ? hourOf(value) : RESTING_HOUR;
-  const light = summer ? tLanding(`light.${lightAt(hour)}`) : null;
+  // The light is only known for the hours on the line.
+  const known = summer && hour >= FIRST_HOUR && hour <= LAST_HOUR;
+  const light = value && known ? tLanding(`light.${lightAt(hour)}`) : null;
+
+  function type(text: string) {
+    setTyping(text);
+    const read = text.trim() ? parseClock(text) : "";
+    if (read !== null) onChange(read);
+  }
 
   return (
     <div>
-      <label htmlFor={id} className={fieldLabelClass}>
+      <label htmlFor={`${id}-clock`} className={fieldLabelClass}>
         {t("timeLabel")}
       </label>
-      <p className={s.clock} data-open={!value} aria-hidden="true">
-        <span>{value || t("timeOpen")}</span>
-        {value && light ? <span>{light}</span> : null}
-      </p>
+      <div className={s.clock}>
+        <input
+          id={`${id}-clock`}
+          data-testid="shoot-time-typed"
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={9}
+          value={typing ?? value ?? ""}
+          placeholder={t("timeOpen")}
+          aria-describedby={`${id}-hint`}
+          onChange={(e) => type(e.target.value)}
+          onBlur={() => setTyping(null)}
+        />
+        {light ? <span aria-hidden="true">{light}</span> : null}
+      </div>
       <input
         id={id}
         type="range"
@@ -54,10 +77,10 @@ export function LightField({
         max={LAST_HOUR}
         step={0.25}
         value={hour}
+        aria-label={t("timePull")}
         aria-valuetext={
           !value ? t("timeOpen") : light ? tLanding("hourValue", { time: value, light }) : value
         }
-        aria-describedby={`${id}-hint`}
         onChange={(e) => onChange(clockAt(Number(e.target.value)))}
         // A tap on the handle where it stands is a choice, too.
         onClick={() => {

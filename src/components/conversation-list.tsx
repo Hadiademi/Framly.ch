@@ -27,7 +27,7 @@ export function ConversationList({
   const shown = onlyUnread ? conversations.filter(isUnread) : conversations;
 
   function preview(c: ConversationSummary): string {
-    if (!c.lastIsPhoto && !c.lastBody) return c.shootTitle ?? "";
+    if (!c.lastIsPhoto && !c.lastBody) return t("nothingYet");
     const text = c.lastBody || t("photoAlt");
     return c.lastMine ? t("fromMe", { text }) : text;
   }
@@ -46,8 +46,10 @@ export function ConversationList({
       {shown.length === 0 ? <p className="py-6 text-mute">{t("noUnread")}</p> : null}
       <ul className={s.rows}>
         {shown.map((c) => {
-          // Two shoots with the same person: say which one this is.
+          // Which shoot it is about: with two for the same person, and as long
+          // as nothing has been said.
           const several = conversations.filter((o) => o.otherId === c.otherId).length > 1;
+          const showTitle = several || (!c.lastIsPhoto && !c.lastBody);
           // "Lena K." already ends in the period that turns red.
           const ownPeriod = c.otherName.endsWith(".");
           return (
@@ -74,7 +76,7 @@ export function ConversationList({
                     <span className={s.when}>{formatMessageTime(c.lastMessageAt, locale)}</span>
                   )}
                 </span>
-                {several && c.shootTitle ? (
+                {showTitle && c.shootTitle ? (
                   <span className={`block ${s.preview}`}>{c.shootTitle}</span>
                 ) : null}
                 <span className={`block ${s.preview}`}>{preview(c)}</span>

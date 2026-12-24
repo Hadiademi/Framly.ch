@@ -7,6 +7,7 @@ import { wordClass, wordsClass } from "@/components/kit/choice";
 import type { ShootForm } from "@/components/shoot-form/form";
 import { Link } from "@/i18n/navigation";
 import type { LandingTypePhotos } from "@/lib/landing-photographers";
+import { usualHours } from "@/lib/usual-hours";
 import { SHOOT_TYPES } from "@/lib/validation/photographer";
 import { useValidationMessage } from "@/lib/validation/use-validation-message";
 import s from "@/components/shoot-form/shoot-form.module.css";
@@ -28,11 +29,17 @@ export function TypeStep({
   const tShoot = useTranslations("shoot");
   const tLanding = useTranslations("landing");
   const validationMessage = useValidationMessage();
-  const chosen = useWatch({ control, name: "type" });
+  const [chosen, hours] = useWatch({ control, name: ["type", "durationHours"] });
   // Before a choice the first photos stand there; family and "something else"
   // have none.
   const example = chosen ? types.find((x) => x.type === chosen) : types[0];
   const photos = example ? sideBySide(example) : [];
+
+  function choose(type: (typeof SHOOT_TYPES)[number]) {
+    // The duration follows the type for as long as nobody has set it.
+    if (hours === usualHours(chosen)) setValue("durationHours", usualHours(type));
+    setValue("type", type, { shouldValidate: true });
+  }
 
   return (
     <div className={s.type}>
@@ -45,7 +52,7 @@ export function TypeStep({
               className={wordClass}
               data-testid={`shoot-type-${type}`}
               aria-pressed={type === chosen}
-              onClick={() => setValue("type", type, { shouldValidate: true })}
+              onClick={() => choose(type)}
             >
               {type === "other" ? t("otherType") : tShoot(`types.${type}`)}
               <span aria-hidden="true">.</span>

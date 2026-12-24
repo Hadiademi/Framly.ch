@@ -26,6 +26,7 @@ import {
   useShootFormTracking,
 } from "@/lib/use-shoot-form-tracking";
 import { errorKey } from "@/lib/error-messages";
+import { useStepHistory } from "@/lib/use-step-history";
 import { track } from "@/lib/track";
 import { downscaleImage } from "@/lib/image-downscale";
 import {
@@ -107,6 +108,12 @@ type NewShootFormProps = {
 
 type RefImage = { file: File; url: string };
 
+/** Where the answers so far lead to; publishing checks them all again. */
+function furthestStep({ type, locationCity, canton, shootDate }: Partial<CreateShootInput>) {
+  if (!type) return TYPE_STEP;
+  return locationCity && canton && shootDate ? ACCOUNT_STEP : WHERE_STEP;
+}
+
 /** The start for a restored draft: its place and postcode only go together. */
 function startWithout(draft: Partial<CreateShootInput>, start: ShootFormStart): ShootFormStart {
   if (!draft.locationCity) return start;
@@ -177,11 +184,17 @@ export default function NewShootForm({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const trackForm = useShootFormTracking();
   const focusHeadingOnStep = useRef(false);
-  function goToStep(next: number) {
-    const target = Math.max(0, Math.min(stepCount - 1, next));
+  function showStep(target: number) {
     if (target === ACCOUNT_STEP) setAccountOpened(true);
     focusHeadingOnStep.current = true;
     setStep(target);
+  }
+  const steps = useStepHistory({
+    show: showStep,
+    furthest: () => Math.min(stepCount - 1, furthestStep(getValues())),
+  });
+  function goToStep(next: number) {
+    steps.go(step, Math.max(0, Math.min(stepCount - 1, next)));
   }
   useEffect(() => {
     if (!focusHeadingOnStep.current) return;
@@ -285,6 +298,7 @@ export default function NewShootForm({
         needsPassword: account === "needsPassword",
       });
       setStep(opening);
+      steps.startAt(opening);
       // Back from Google or the email's link, the address says it no more.
       if (!askedHere && draft.asked) setAsked(draft.asked);
       if (account === "visitor" && draft.account) {
@@ -293,6 +307,8 @@ export default function NewShootForm({
       }
       if (account === "visitor" && opening === ACCOUNT_STEP) setAccountOpened(true);
       setDraftRestored(true);
+    } else {
+      steps.startAt(TYPE_STEP);
     }
     /* eslint-enable react-hooks/set-state-in-effect */
     let cancelled = false;
@@ -391,7 +407,8 @@ export default function NewShootForm({
     setRestoredAccount(null);
     setAsked(askedHere);
     reset({ ...DEFAULT_VALUES, ...start });
-    setStep(0);
+    setStep(TYPE_STEP);
+    steps.startAt(TYPE_STEP);
     setDraftRestored(false);
   }
 
@@ -421,8 +438,7 @@ export default function NewShootForm({
         // The account still owes its first password: show that step.
         setHasAccountStep(true);
         setAccount("needsPassword");
-        focusHeadingOnStep.current = true;
-        setStep(ACCOUNT_STEP);
+        steps.go(step, ACCOUNT_STEP);
       }
       return;
     }
@@ -720,7 +736,6 @@ export default function NewShootForm({
               {t("back")}
             </button>
           )}
-          <p data-testid="shoot-free-note">{tHelp("freeNote")}</p>
           {canAdvance ? (
             <Button
               key="next"
@@ -753,6 +768,9 @@ export default function NewShootForm({
             </Button>
           ) : null}
         </div>
+        <p className={s.free} data-testid="shoot-free-note">
+          {tHelp("freeNote")}
+        </p>
       </form>
     </Section>
   );

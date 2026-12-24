@@ -7,6 +7,7 @@ import { AuthNotice, AuthShell } from "@/components/auth-shell";
 import { GoogleButton } from "@/components/google-button";
 import { linkClass, TextLink, Title } from "@/components/kit/text";
 import { GOOGLE_AUTH_ENABLED } from "@/lib/google-auth";
+import { readNext } from "@/lib/login-next";
 import LoginForm from "./login-form";
 import { NOINDEX } from "@/lib/seo-indexing";
 
@@ -20,17 +21,18 @@ export default async function LoginPage({
     confirm?: string;
     error?: string;
     reset?: string;
+    next?: string | string[];
   }>;
 }) {
-  const locale = await getLocale();
-  const user = await getSessionUser();
-  if (user) redirect({ href: "/home", locale });
-
-  const [{ registered, confirm, error, reset }, t, dots] = await Promise.all([
+  const [locale, user, { registered, confirm, error, reset, next: named }] = await Promise.all([
+    getLocale(),
+    getSessionUser(),
     searchParams,
-    getTranslations("auth"),
-    getAuthMapDots(),
   ]);
+  const next = readNext(named) ?? "/home";
+  if (user) redirect({ href: next, locale });
+
+  const [t, dots] = await Promise.all([getTranslations("auth"), getAuthMapDots()]);
 
   const notice = registered
     ? t("registeredSuccess")
@@ -65,8 +67,8 @@ export default async function LoginPage({
           )}
         </AuthNotice>
       )}
-      <LoginForm />
-      {GOOGLE_AUTH_ENABLED && <GoogleButton />}
+      <LoginForm next={next} />
+      {GOOGLE_AUTH_ENABLED && <GoogleButton next={`/${locale}${next}`} />}
       <div className="flex flex-wrap justify-between gap-x-6">
         <TextLink href="/register">{t("submitRegister")}</TextLink>
         <TextLink href="/forgot-password">{t("forgotLink")}</TextLink>

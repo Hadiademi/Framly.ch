@@ -7,7 +7,7 @@ import { getClientNumbers } from "./data";
 import { MailRows } from "./mail-rows";
 import { Part } from "./part";
 import { PortraitRow } from "./portrait-row";
-import { DataPart, LeaveRow, OnFramlyRow, passwordState, type OwnAccount } from "./shared";
+import { DataPart, Jumps, LeaveRow, OnFramlyRow, passwordState, type OwnAccount } from "./shared";
 
 export async function ClientAccount({
   user,
@@ -29,6 +29,7 @@ export async function ClientAccount({
     <>
       <Section space="top">
         <Title second={email}>{account.display_name}</Title>
+        <Jumps />
       </Section>
 
       <Section space="near">

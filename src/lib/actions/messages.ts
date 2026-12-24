@@ -35,8 +35,7 @@ export type ConversationSummary = {
   lastBody: string | null;
   lastMine: boolean;
   unread: boolean;
-  /** Messages from the other side I have not read. 0 with `unread` set: the
-   *  conversation has just opened and nobody has written yet. */
+  /** Messages from the other side I have not read. */
   unreadCount: number;
   /** The last message is a photo without words. */
   lastIsPhoto: boolean;

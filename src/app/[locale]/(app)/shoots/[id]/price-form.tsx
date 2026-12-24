@@ -38,7 +38,7 @@ export function PriceForm({
   /** Resolves with what went wrong, in words, or null. */
   onSubmit: (values: CreateBidInput) => Promise<string | null>;
   onCancel?: () => void;
-  /** Beside the button; with `submitLabel` empty it stands in its place. */
+  /** Beside the button. */
   note?: ReactNode;
   testIds: { amount: string; message: string; submit: string };
 }) {
@@ -87,7 +87,7 @@ export function PriceForm({
           autoComplete="off"
           maxLength={11}
           value={text}
-          placeholder={budget ? formatChfAmount(suggestion(budget)) : "0"}
+          placeholder="0"
           aria-invalid={errors.amountChf ? true : undefined}
           aria-describedby={`${amountId}-state`}
           onChange={(e) => setAmount(parseAmount(e.target.value), e.target.value)}
@@ -107,7 +107,9 @@ export function PriceForm({
         className={`font-medium ${budget ? "" : "pt-5"} ${errors.amountChf ? "text-accent" : ""}`}
       >
         {errors.amountChf
-          ? validationMessage(errors.amountChf)
+          ? amount
+            ? validationMessage(errors.amountChf)
+            : t("amountMissing")
           : !amount
             ? t(budget ? "howMuch" : "howMuchOpen")
             : budget && amount < budget.min
@@ -128,11 +130,9 @@ export function PriceForm({
       />
 
       <div className={`${actionsClass} pt-7`}>
-        {submitLabel ? (
-          <Button type="submit" size="lg" pending={isPending} data-testid={testIds.submit}>
-            {submitLabel}
-          </Button>
-        ) : null}
+        <Button type="submit" size="lg" pending={isPending} data-testid={testIds.submit}>
+          {submitLabel}
+        </Button>
         {onCancel ? (
           <button type="button" className={linkClass} disabled={isPending} onClick={onCancel}>
             {t("cancel")}
@@ -149,7 +149,7 @@ export function PriceForm({
   );
 }
 
-/** A round number in the middle of the budget, shown until there is a price. */
+/** A round number in the middle of the budget: where the handle waits. */
 const suggestion = ({ min, max }: Budget) => Math.round((min + max) / 2 / 50) * 50 || max;
 
 /** The budget as the black part of a line, with room on both sides of it. */

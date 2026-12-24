@@ -25,12 +25,13 @@ export function myLastReadAt(
  * (Not exported from messages.ts, a "use server" file that may only export
  * async functions.)
  *
- * Unread iff something happened after my own read marker, or I never opened
+ * Unread iff the other side wrote after my own read marker, or I never opened
  * it. What I wrote last myself is never unread: the marker only moves when a
- * thread is opened or a message comes in, not when I send.
+ * thread is opened or a message comes in, not when I send. A conversation
+ * nobody has written in yet has nothing to read either.
  */
 export function isConversationUnread(c: UnreadCheckRow, userId: string): boolean {
-  if (c.last_sender_id === userId) return false;
+  if (c.last_sender_id === null || c.last_sender_id === userId) return false;
   const readAt = myLastReadAt(c, userId);
   return !readAt || c.last_message_at > readAt;
 }

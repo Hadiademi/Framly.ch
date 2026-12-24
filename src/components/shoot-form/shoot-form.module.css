@@ -15,18 +15,33 @@
 .head > p {
   flex: none;
 }
+/* Stays in sight while the step is longer than the screen. */
 .nav {
+  position: sticky;
+  z-index: 5;
+  bottom: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
   margin-top: 44px;
-  padding-top: 24px;
+  padding: 16px 0;
   border-top: 1px solid var(--line);
+  background: var(--paper);
 }
-.nav > p {
-  margin-left: auto;
+@media (max-height: 520px) {
+  .nav {
+    position: static;
+  }
+}
+.free {
+  padding-top: 8px;
   color: var(--mute);
+  text-align: right;
+}
+/* What is reached with the keyboard does not end up behind it. */
+.fields :is(input, select, textarea, button) {
+  scroll-margin-block: 110px;
 }
 .nav button[data-main] {
   min-width: 220px;
@@ -111,14 +126,23 @@
   font-size: 19px;
   font-weight: 500;
 }
-.clock > :first-child {
+.clock > input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  background: transparent;
   font-size: clamp(46px, 4.4vw, 72px);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.035em;
-  line-height: 1;
+  line-height: 1.1;
 }
-.clock[data-open="true"] {
+.clock > input::placeholder {
   color: var(--quiet);
+  opacity: 1;
+}
+.clock > input:focus-visible {
+  outline: none;
+  box-shadow: 0 3px 0 var(--ink);
 }
 /* Nobody has set it yet: a ring instead of the full handle. */
 .slider[data-open="true"]::-webkit-slider-thumb {
@@ -232,14 +256,15 @@
     padding-bottom: 14px;
   }
   .nav {
-    flex-wrap: wrap;
-    gap: 18px 24px;
     margin-top: 28px;
+    padding: 10px 0;
   }
-  .nav > p {
-    order: 1;
-    width: 100%;
-    margin: 0;
+  /* Above the bar with the five words, which only signed-in people have. */
+  :global(.app-shell:has([data-tabs="true"])) .nav {
+    bottom: calc(57px + max(8px, env(safe-area-inset-bottom)));
+  }
+  .free {
+    text-align: left;
   }
   .nav button[data-main] {
     flex: 1 1 auto;

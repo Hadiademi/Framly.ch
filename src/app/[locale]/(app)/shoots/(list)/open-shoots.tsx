@@ -23,7 +23,7 @@ export type ShootLine = {
   budget: string;
   isNew: boolean;
   /** The photographer looking at it has already sent an offer. */
-  sent: boolean;
+  offer: "sent" | "declined" | null;
 };
 
 /**
@@ -98,9 +98,9 @@ export function OpenShoots({
               >
                 <h2 className={s.name}>
                   <span>{x.title}</span>
-                  {x.sent ? (
+                  {x.offer ? (
                     <span className={`${s.mark} text-mute`} data-testid="shoot-card-bid-sent">
-                      {t("sent")}
+                      {t(x.offer === "declined" ? "notChosen" : "sent")}
                     </span>
                   ) : x.isNew ? (
                     <NewBadge label={t("new")} testId="shoot-card-new" className={s.mark} />

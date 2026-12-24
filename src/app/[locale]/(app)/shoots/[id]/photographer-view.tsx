@@ -12,7 +12,8 @@ import { buttonClass } from "@/components/ui/button";
 import { ShowMomentOnce } from "@/components/ui/moment";
 import { photographerNeedsOnboarding, type getProfile } from "@/lib/auth";
 import { getBidQuotaUsage } from "@/lib/billing/entitlements";
-import { formatCHF, formatLongDate } from "@/lib/format";
+import { zurichDateString } from "@/lib/billing/zurich";
+import { formatCHF, formatDayMonth, formatLongDate } from "@/lib/format";
 import { kmBetween, locate } from "@/lib/locate";
 import { createClient } from "@/lib/supabase/server";
 import type { ShootDetail } from "./data";
@@ -137,12 +138,15 @@ async function AskPrice({
   withdrawn: boolean;
 }) {
   const supabase = await createClient();
+  const now = new Date();
   const [t, { used, limit }, incomplete] = await Promise.all([
     getTranslations("bidSheet"),
-    getBidQuotaUsage(supabase, viewer.id, new Date()),
+    getBidQuotaUsage(supabase, viewer.id, now),
     photographerNeedsOnboarding(),
   ]);
-  const left = used >= limit ? -1 : limit - used - (withdrawn ? 0 : 1);
+  // Nothing to fill in that could not be sent.
+  if (used >= limit) return <UsedUp limit={limit} today={zurichDateString(now)} />;
+  const left = limit - used - (withdrawn ? 0 : 1);
   return (
     <div className={s.part}>
       <div>
@@ -166,7 +170,29 @@ async function AskPrice({
   );
 }
 
-/** Nothing to do here any more: what happened, and the way to other shoots. */
+/** This month's offers are out: when there are new ones, and how to get more now. */
+async function UsedUp({ limit, today }: { limit: number; today: string }) {
+  const [t, locale] = await Promise.all([getTranslations("bidSheet"), getLocale()]);
+  const [year, month] = today.split("-").map(Number);
+  const next = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
+  return (
+    <div data-testid="bid-quota-used-up">
+      <Heading
+        className={s.big}
+        second={t("quotaAgain", { date: formatDayMonth(next, locale), limit })}
+      >
+        {t("quotaUsedUp", { limit })}
+      </Heading>
+      <div className={`${actionsClass} pt-8`}>
+        <Link href="/pricing" className={buttonClass("primary", "lg")}>
+          {t("morePlans")}
+        </Link>
+        <TextLink href="/shoots">{t("moreShoots")}</TextLink>
+      </div>
+    </div>
+  );
+}
+
 type OwnOffer = { id: string; amountChf: number; message: string };
 
 const ownOffer = (bid: { id: string; amount_chf: number; message: string }): OwnOffer => ({
@@ -190,6 +216,7 @@ async function OfferFacts({ offer }: { offer: OwnOffer }) {
   );
 }
 
+/** Nothing to do here any more: what happened, and the way to other shoots. */
 async function Closed({
   title,
   second,

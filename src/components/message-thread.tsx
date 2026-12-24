@@ -7,6 +7,7 @@ import { createClient as createBrowserClient } from "@/lib/supabase/client";
 import { getRealtimeClient } from "@/lib/supabase/realtime";
 import { downscaleImage } from "@/lib/image-downscale";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { linkClass, TextLink } from "@/components/kit/text";
 import { MessageBubble, type LocalMessage } from "@/components/message-bubble";
@@ -61,6 +62,8 @@ export function MessageThread({
 }) {
   const t = useTranslations("messages");
   const tErr = useTranslations("errors");
+  const tc = useTranslations("confirm");
+  const { confirm } = useConfirm();
   const locale = useLocale();
 
   const [messages, setMessages] = useState<LocalMessage[]>(thread.messages);
@@ -310,6 +313,15 @@ export function MessageThread({
   }
 
   async function toggleBlock() {
+    if (!iBlocked) {
+      const sure = await confirm({
+        title: tc("blockTitle", { name: thread.otherName }),
+        body: tc("blockBody"),
+        confirmLabel: t("block"),
+        tone: "danger",
+      });
+      if (!sure) return;
+    }
     setBlocking(true);
     setError(null);
     const res = await (iBlocked ? unblockUser : blockUser)(thread.otherId);

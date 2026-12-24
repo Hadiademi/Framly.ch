@@ -1,13 +1,13 @@
 import type { User } from "@supabase/supabase-js";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Fact } from "@/components/kit/rows";
-import { Section, TextLink } from "@/components/kit/text";
+import { linkClass, Section, TextLink } from "@/components/kit/text";
 import { formatLongDate, regionTag, zurichDayKey } from "@/lib/format";
 import type { getProfile } from "@/lib/auth";
 import { DataRows } from "./data-rows";
 import { Part } from "./part";
 import type { PasswordState } from "./account-rows";
-import { SignOut } from "./sign-out";
+import { SignOut, SignOutLink } from "./sign-out";
 
 /** What both kinds of account show in the same way. */
 
@@ -19,6 +19,26 @@ export function passwordState({ app_metadata }: User): PasswordState {
   return Array.isArray(providers) && providers.length > 0 && !providers.includes("email")
     ? "google"
     : "own";
+}
+
+/** On phones the page is long: the way to its parts from the top, and out. */
+export async function Jumps() {
+  const t = await getTranslations("profile");
+  const parts = [
+    ["account", t("account")],
+    ["notifications", t("jumpMails")],
+    ["privacy", t("jumpData")],
+  ];
+  return (
+    <nav aria-label={t("jumpLabel")} className="flex flex-wrap gap-x-6 pt-2 lg:hidden">
+      {parts.map(([id, name]) => (
+        <a key={id} href={`#${id}`} className={linkClass}>
+          {name}
+        </a>
+      ))}
+      <SignOutLink />
+    </nav>
+  );
 }
 
 /** Who this is on Framly, since when, and what came of it. */

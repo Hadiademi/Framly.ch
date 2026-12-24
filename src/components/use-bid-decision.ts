@@ -21,6 +21,7 @@ export function useBidDecision({
   photographerName,
   amountChf,
   shootDateLabel,
+  otherOffers,
 }: {
   bidId: string;
   /** Null when the bidder's profile is gone; a neutral label is used. */
@@ -28,6 +29,8 @@ export function useBidDecision({
   amountChf: number;
   /** Already formatted on the server (Swiss date). */
   shootDateLabel: string;
+  /** How many offers accepting this one declines. */
+  otherOffers: number;
 }) {
   const tDetail = useTranslations("shootDetail");
   const tc = useTranslations("confirm");
@@ -45,8 +48,8 @@ export function useBidDecision({
 
   async function accept() {
     const ok = await confirm({
-      title: tc("acceptTitle", { name }),
-      body: tc("acceptBody"),
+      title: tc("acceptTitle", { name, price: formatCHF(amountChf) }),
+      body: tc("acceptBody", { name, date: shootDateLabel, others: otherOffers }),
       confirmLabel: tc("acceptAction"),
     });
     if (!ok) return;

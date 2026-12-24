@@ -11,7 +11,7 @@ import { loadShoot, loadShootAsAdmin, type ShootDetail } from "./data";
 import { OwnerView } from "./owner-view";
 import { Brief } from "./parts";
 import { PhotographerView } from "./photographer-view";
-import { VisitorView } from "./visitor-view";
+import { NotPublicView, VisitorView } from "./visitor-view";
 
 export const dynamic = "force-dynamic";
 
@@ -77,7 +77,8 @@ export default async function ShootDetailPage({
   const [{ id }, sp, profile] = await Promise.all([params, searchParams, getProfile()]);
   const shoot = await loadShoot(id);
   if (!shoot) {
-    const hidden = profile?.is_admin ? await loadShootAsAdmin(id) : null;
+    if (!profile) return <NotPublicView id={id} />;
+    const hidden = profile.is_admin ? await loadShootAsAdmin(id) : null;
     if (!hidden) notFound();
     return <HiddenShoot shoot={hidden} />;
   }

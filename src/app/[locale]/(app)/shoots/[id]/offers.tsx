@@ -96,7 +96,7 @@ export function Offers({
               key={offer.id}
               offer={offer}
               shootDate={shootDate}
-              wide={!several}
+              others={offers.length - 1}
               closed={closed}
             />
           ))}
@@ -110,14 +110,16 @@ export function Offers({
 function OfferCard({
   offer,
   shootDate,
-  wide,
+  others,
   closed,
 }: {
   offer: Offer;
   shootDate: string;
-  wide: boolean;
+  /** How many more there are to choose from. */
+  others: number;
   closed: boolean;
 }) {
+  const wide = others === 0;
   const t = useTranslations("shootDetail.offers");
   const tKit = useTranslations("kit");
   const isNew = useIsNewOffer(offer.createdAt);
@@ -127,6 +129,7 @@ function OfferCard({
     photographerName: offer.person?.name ?? null,
     amountChf: offer.amountChf,
     shootDateLabel: shootDate,
+    otherOffers: others,
   });
   const { person } = offer;
   const long = offer.message.length > LONG_MESSAGE;

@@ -113,12 +113,14 @@ export default async function BrowseShootsPage({
     photographer
       ? supabase
           .from("bids")
-          .select("shoot_id")
+          .select("shoot_id, status")
           .eq("photographer_id", profile.id)
           .neq("status", "withdrawn")
-      : Promise.resolve({ data: [] as { shoot_id: string }[] }),
+      : Promise.resolve({ data: [] as { shoot_id: string; status: string }[] }),
   ]);
-  const sent = new Set((myBids ?? []).map((b) => b.shoot_id));
+  const offers = new Map(
+    (myBids ?? []).map((b) => [b.shoot_id, b.status === "declined" ? "declined" : "sent"] as const)
+  );
   const now = new Date();
 
   const located = (data ?? []).map((s) => ({ ...s, ...locate(s.location_city, s.canton) }));
@@ -126,7 +128,7 @@ export default async function BrowseShootsPage({
     from ? nearestFirst(located, from) : located.map((s) => ({ ...s, km: null }))
   ).filter((s) => !km || !from || (s.place && distanceKm(s.place, from) <= km));
   if (search.sort) found.sort((a, b) => b.created_at.localeCompare(a.created_at));
-  const isNew = (s: (typeof found)[number]) => isNewShoot(s.created_at, now) && !sent.has(s.id);
+  const isNew = (s: (typeof found)[number]) => isNewShoot(s.created_at, now) && !offers.has(s.id);
   const fresh = found.filter(isNew).length;
 
   const totalPages = Math.max(1, Math.ceil(found.length / PER_PAGE));
@@ -144,7 +146,7 @@ export default async function BrowseShootsPage({
       .join(", "),
     budget: budgetText(tKit, s.budget_min_chf, s.budget_max_chf),
     isNew: isNew(s),
-    sent: sent.has(s.id),
+    offer: offers.get(s.id) ?? null,
   }));
 
   const filtered = !!(type || canton || discipline || budgetMax || q || km);

@@ -15,7 +15,7 @@
 // constraint in playwright.config.ts, since each context logs in as a
 // DIFFERENT seed user (no refresh-token rotation collision).
 import { test, expect, type Page } from "@playwright/test";
-import { login } from "./helpers";
+import { confirmDialog, login } from "./helpers";
 
 const CLIENT = {
   email: "lena@example.ch",
@@ -226,6 +226,7 @@ test.describe("messaging", () => {
       //    for both sides (their own "you blocked them" / "they blocked
       //    you" notice), verified after a reload on the client's side. ────
       await photographerPage.getByTestId("thread-block-toggle").click();
+      await confirmDialog(photographerPage);
       await expect(
         photographerPage.getByTestId("message-input")
       ).toHaveCount(0, { timeout: 20_000 });

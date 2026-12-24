@@ -4,6 +4,7 @@ import { redirect } from "@/i18n/navigation";
 import { getProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { EditShootForm } from "@/components/edit-shoot-form";
+import { loginHref } from "@/lib/login-next";
 import { getShootCoverUrls } from "@/lib/shoot-cover";
 import { NOINDEX } from "@/lib/seo-indexing";
 
@@ -19,7 +20,7 @@ export default async function EditShootPage({
   const { id } = await params;
   const [profile, locale] = await Promise.all([getProfile(), getLocale()]);
   if (!profile) {
-    redirect({ href: "/login", locale });
+    redirect({ href: loginHref(`/shoots/${id}/edit`), locale });
     return null;
   }
 

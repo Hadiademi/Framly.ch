@@ -13,7 +13,8 @@ import { loginSchema, type LoginInput } from "@/lib/validation/auth";
 import { errorKey } from "@/lib/error-messages";
 import { useState } from "react";
 
-export default function LoginForm() {
+/** `next` is where to go on to, a path of this app without its locale. */
+export default function LoginForm({ next }: { next: string }) {
   const t = useTranslations("auth");
   const validationMessage = useValidationMessage();
   const tErr = useTranslations("errors");
@@ -32,7 +33,7 @@ export default function LoginForm() {
     setServerError(null);
     const result = await loginAction(values);
     if (result.ok) {
-      router.push("/home");
+      router.push(next);
       router.refresh();
     } else {
       setServerError(tErr(errorKey(result.error)));

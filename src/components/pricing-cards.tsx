@@ -150,7 +150,12 @@ export function PricingCards({
               <p className="pt-[14px] font-medium lg:pt-[26px]">{label(row.nameI18nKey)}</p>
               <p className="tabular text-[22px] leading-[30px]">
                 CHF&nbsp;{price}
-                {yearly ? <span className="text-mute"> {t("pricing.perYear")}</span> : null}
+                {price > 0 ? (
+                  <span className="text-mute">
+                    {" "}
+                    {t(yearly ? "pricing.perYear" : "pricing.perMonth")}
+                  </span>
+                ) : null}
               </p>
               <ul className="pb-[26px] pt-[18px] text-mute">
                 {row.featureI18nKeys

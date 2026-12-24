@@ -83,7 +83,8 @@ describe("isConversationUnread", () => {
     expect(isConversationUnread(c, PHOTOGRAPHER)).toBe(true);
   });
 
-  it("a conversation that just opened, without a message, is unread", () => {
-    expect(isConversationUnread(conv({ last_sender_id: null }), CLIENT)).toBe(true);
+  it("a conversation nobody has written in yet has nothing to read", () => {
+    expect(isConversationUnread(conv({ last_sender_id: null }), CLIENT)).toBe(false);
+    expect(isConversationUnread(conv({ last_sender_id: null }), PHOTOGRAPHER)).toBe(false);
   });
 });
