@@ -250,9 +250,9 @@ async function publishedShoot(page: Page, act: () => Promise<void>): Promise<str
   return id;
 }
 
-/** The shoot's card on the public list (newest first, so on page 1). */
+/** The shoot's card on the public list, with the newest on page 1. */
 async function browseCard(page: Page, id: string) {
-  await page.goto("/de/shoots");
+  await page.goto("/de/shoots?near=Thun&sort=new");
   const card = page.getByTestId("browse-list").locator(`a[href$="/shoots/${id}"]`);
   await expect(card).toBeVisible();
   return card;
@@ -801,8 +801,16 @@ test.describe("post a shoot without an account", () => {
       timeout: 20_000,
     });
 
+    // Step by step out of the form, then to the page before it.
+    await page.goBack();
+    await expect(page.getByTestId("shoot-title")).toHaveValue(title);
+    await page.goBack();
+    await expect(page.getByTestId("shoot-place")).toBeVisible();
+    await page.goBack();
+    await expect(page.getByTestId("shoot-type-portrait")).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL(/\/de$/);
+    await expect(page.locator('#main a[href^="/de/shoots/new"]').first()).toBeVisible();
     await page.goForward();
     // From the landing page, the address carries the chosen place.
     await expect(page).toHaveURL(/\/de\/shoots\/new\?ort=/);

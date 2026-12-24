@@ -134,7 +134,7 @@ export async function addPortfolioImage(
     .order("sort_order", { ascending: false })
     .limit(1);
 
-  if ((count ?? 0) >= 20) return { ok: false, error: "limit_reached" };
+  if ((count ?? 0) >= 20) return { ok: false, error: "photos_full" };
 
   // Derive extension. The filename is attacker-controlled, so only accept a
   // short alphanumeric ext; otherwise fall back to the MIME-derived one. This

@@ -24,7 +24,7 @@ export const dynamic = "force-dynamic";
 // photographer whose profile it was opened from: they are asked once the order
 // is online.
 async function askedPhotographer(id: string | string[] | undefined) {
-  if (!z.uuid().safeParse(id).success) return null;
+  if (!z.guid().safeParse(id).success) return null;
   const { data } = await createPublicClient()
     .from("profiles")
     .select("id, display_name")

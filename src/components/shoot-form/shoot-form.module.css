@@ -15,11 +15,7 @@
 .head > p {
   flex: none;
 }
-/* Stays in sight while the step is longer than the screen. */
 .nav {
-  position: sticky;
-  z-index: 5;
-  bottom: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -29,19 +25,18 @@
   border-top: 1px solid var(--line);
   background: var(--paper);
 }
-@media (max-height: 520px) {
-  .nav {
-    position: static;
+/* The first step is one tap: the way on stays in sight below the choices. */
+@media (min-height: 521px) {
+  .nav[data-in-sight="true"] {
+    position: sticky;
+    z-index: 5;
+    bottom: 0;
   }
 }
 .free {
   padding-top: 8px;
   color: var(--mute);
   text-align: right;
-}
-/* What is reached with the keyboard does not end up behind it. */
-.fields :is(input, select, textarea, button) {
-  scroll-margin-block: 110px;
 }
 .nav button[data-main] {
   min-width: 220px;

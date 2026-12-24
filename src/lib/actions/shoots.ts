@@ -229,7 +229,7 @@ export async function addShootImage(
     .select("id", { count: "exact", head: true })
     .eq("shoot_id", shootId);
   if ((count ?? 0) >= MAX_SHOOT_IMAGES)
-    return { ok: false, error: "limit_reached" };
+    return { ok: false, error: "photos_full" };
 
   const path = `${user.id}/${shootId}/${crypto.randomUUID()}.${imageExt(file)}`;
 

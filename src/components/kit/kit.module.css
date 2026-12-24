@@ -530,6 +530,7 @@ button.figure {
 /* A field of a form: the matches lie on top of what follows. */
 .placeField[data-form] {
   width: auto;
+  scroll-margin-top: 16px;
   padding-bottom: 0;
 }
 .placeField[data-form] .placeLine {

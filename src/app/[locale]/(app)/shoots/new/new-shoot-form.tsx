@@ -63,6 +63,8 @@ const DETAILS_STEP = 2;
 const FORM_STEP_COUNT = 3;
 const ACCOUNT_STEP = FORM_STEP_COUNT;
 const DRAFT_SAVE_DELAY = 500;
+/** The second click of a double click comes within this time. */
+const DOUBLE_CLICK_MS = 600;
 
 // Mirrors the useForm defaultValues so restore/discard can reset cleanly.
 const DEFAULT_VALUES: Partial<CreateShootInput> = {
@@ -184,7 +186,11 @@ export default function NewShootForm({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const trackForm = useShootFormTracking();
   const focusHeadingOnStep = useRef(false);
+  // When this step appeared, until something is done on it. "Publish" stands
+  // where "Next" was a moment ago: a double click must not go through to it.
+  const untouchedSince = useRef(-Infinity);
   function showStep(target: number) {
+    untouchedSince.current = performance.now();
     if (target === ACCOUNT_STEP) setAccountOpened(true);
     focusHeadingOnStep.current = true;
     setStep(target);
@@ -679,7 +685,11 @@ export default function NewShootForm({
           // default action lands after the step flipped, a stray Enter) is
           // swallowed, so advancing can never publish or validate early.
           e.preventDefault();
+          if (performance.now() - untouchedSince.current < DOUBLE_CLICK_MS) return;
           if (canPublishHere) void publish();
+        }}
+        onInput={() => {
+          untouchedSince.current = -Infinity;
         }}
         onKeyDown={(e) => {
           // Enter in a field advances the step (matching the last step's
@@ -723,7 +733,7 @@ export default function NewShootForm({
           </p>
         )}
 
-        <div className={s.nav}>
+        <div className={s.nav} data-in-sight={step === TYPE_STEP}>
           {step === TYPE_STEP ? (
             <TextLink href={initialUserId ? "/home" : "/"}>{tKit("cancel")}</TextLink>
           ) : (
@@ -748,7 +758,8 @@ export default function NewShootForm({
                 // distinct keys stop React reusing this node as the submit
                 // button, and preventDefault stops any activation outright.
                 e.preventDefault();
-                void handleNext();
+                // Nor may it go two steps on, or complain about an empty one.
+                if (e.detail < 2) void handleNext();
               }}
             >
               {t("next")}

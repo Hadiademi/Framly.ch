@@ -44,6 +44,15 @@ export function PlaceField({
     if (!form) field.current?.querySelector("input")?.focus();
   }, [form]);
 
+  // On phones the keyboard takes the lower half of the screen, and with it the
+  // matches: the field goes to the top once there are some.
+  const open = form && search.matches.length > 0;
+  useEffect(() => {
+    if (!open || !window.matchMedia("(max-width: 999px)").matches) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    field.current?.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+  }, [open]);
+
   return (
     <span ref={field} className={s.placeField} data-form={form || undefined}>
       <FieldFrame id={id} label={label ?? t("placePlaceholder")} hint={hint} error={error}>
