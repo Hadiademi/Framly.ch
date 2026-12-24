@@ -1054,3 +1054,11 @@ button.day[data-state="picked"]:hover {
     }
   }
 }
+
+/* The narrowest phones: longer words (French) still stand side by side. */
+@media (max-width: 359px) {
+  .segments > * {
+    padding: 0 3px;
+    font-size: 15px;
+  }
+}
