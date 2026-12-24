@@ -94,7 +94,10 @@ export function MapDot({
     style: { ...at(place), ...(lit ? { animationDelay: `${delay}s` } : null) },
     ...pointer,
   };
-  if (href) return <Link href={href} aria-label={label} tabIndex={-1} {...props} />;
+  if (href) {
+    // Not fetched ahead: there may be hundreds, and the list beside does it.
+    return <Link href={href} prefetch={false} aria-label={label} tabIndex={-1} {...props} />;
+  }
   if (onClick) {
     return (
       <button type="button" aria-label={label} tabIndex={-1} onClick={onClick} {...props} />

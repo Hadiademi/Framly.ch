@@ -1193,6 +1193,10 @@ export type Database = {
         Args: { p_conversation_id: string }
         Returns: undefined
       }
+      photographer_booked_dates: {
+        Args: { p_photographer_id: string }
+        Returns: string[]
+      }
       photographer_completed_shoots_count: {
         Args: { p_photographer_id: string }
         Returns: number

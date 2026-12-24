@@ -8,7 +8,7 @@
 begin;
 create extension if not exists pgtap;
 
-select plan(8);
+select plan(12);
 
 -- 1 client + 2 photographers (both photo pros, one will be double-booked/blocked).
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password,
@@ -129,7 +129,33 @@ select is(
   'shoot b8 accepted_bid_id is set to the accepted bid'
 );
 
+-- ── the days that show on the public calendar (20261224130000) ──────────
+-- Booked days only: not the ones blocked by hand (the page reads those
+-- itself), and not the day of an offer that was refused.
+set local role anon;
+set local request.jwt.claims to '{"role":"anon"}';
+select set_eq(
+  $$select public.photographer_booked_dates('00000000-0000-0000-0000-0000000000b3')$$,
+  $$values ('2027-12-06'::date), ('2027-12-09'::date)$$,
+  'a visitor sees the days a photographer is booked on'
+);
+select is_empty(
+  $$select public.photographer_booked_dates('00000000-0000-0000-0000-0000000000b2')$$,
+  'no booking, no days'
+);
+
+-- A booking that was called off or is over frees the calendar again.
 reset role;
+update public.shoots set status = 'cancelled' where id = '10000000-0000-0000-0000-0000000000b8';
+update public.shoots set shoot_date = current_date - 3 where id = '10000000-0000-0000-0000-0000000000b6';
+select is_empty(
+  $$select public.photographer_booked_dates('00000000-0000-0000-0000-0000000000b3')$$,
+  'cancelled and past bookings are not listed'
+);
+select ok(
+  not has_function_privilege('public', 'public.photographer_booked_dates(uuid)', 'execute'),
+  'only the app roles were given the function'
+);
 
 select * from finish();
 rollback;

@@ -202,7 +202,7 @@
       "emptyWaiting": "Sobald jemand einen Auftrag veröffentlicht, geht hier ein Licht an. Du wirst benachrichtigt.",
       "emptyIncomplete": "Wähle deine Kantone und Spezialgebiete, damit wir dir sagen können, wenn etwas für dich dabei ist.",
       "completeProfile": "Profil ergänzen",
-      "quota": "{used, plural, =0 {Diesen Monat kannst du noch <b>{limit, plural, one {# Angebot} other {# Angebote}}</b> verschicken.} other {Diesen Monat hast du <b># von {limit}</b> Angeboten verschickt.}}",
+      "quota": "{used, plural, =0 {Diesen Monat kannst du noch <b>{limit, plural, one {# Angebot} other {# Angebote}}</b> verschicken.} other {Diesen Monat hast du <b># von {limit}</b> Angeboten verschickt.}}",
       "quotaFull": "{limit, plural, one {<b>Dein Angebot</b> für diesen Monat ist verschickt.} other {<b>Alle # Angebote</b> für diesen Monat sind verschickt.}}",
       "quotaEndless": "{used, plural, =0 {Diesen Monat hast du noch kein Angebot verschickt.} one {Diesen Monat hast du <b># Angebot</b> verschickt.} other {Diesen Monat hast du <b># Angebote</b> verschickt.}}",
       "won": "Bisher {won, plural, one {wurde} other {wurden}} <b>{won} von {total}</b> angenommen, zusammen <b>{sum}</b>.",
@@ -359,7 +359,7 @@
     "photoCredit": "{count, plural, one {Foto} other {Fotos}} von <link>{name}</link>",
     "autoTitleOther": "Auftrag {at}",
     "placeLabel": "Ort oder Postleitzahl",
-    "placeMissing": "Wähle einen Ort aus der Liste. Fehlt deiner, nimm die nächste grössere Gemeinde.",
+    "placeMissing": "Schreib den Ort oder die Postleitzahl.",
     "dateChoose": "Tag wählen",
     "timeLabel": "Beginn, freiwillig",
     "timeOpen": "Noch offen",
@@ -509,7 +509,10 @@
     "visitorCta": "Kostenlos registrieren",
     "visitorPost": "Ich möchte selbst etwas ausschreiben",
     "clientTitle": "Suchst du selbst jemanden?",
-    "clientSecond": "Dein Auftrag geht hier als Licht an, sobald du ihn veröffentlichst."
+    "clientSecond": "Dein Auftrag geht hier als Licht an, sobald du ihn veröffentlichst.",
+    "sortLabel": "Reihenfolge",
+    "nearestFirst": "Nächste zuerst",
+    "newestFirst": "Neuste zuerst"
   },
   "shootDetail": {
     "client": "Auftraggeber:in",
@@ -638,7 +641,6 @@
       "cancelled": "{name} hat den Auftrag zurückgezogen.",
       "declinedTitle": "Dieses Mal nicht.",
       "declined": "{name} hat sich anders entschieden.",
-      "yourOffer": "Dein Angebot war {amount}.",
       "expiredTitle": "Das Datum ist vorbei.",
       "expired": "Dein Angebot blieb ohne Antwort.",
       "closedTitle": "Nicht mehr offen.",
@@ -646,8 +648,11 @@
       "suspendedTitle": "Dein Konto ist gesperrt.",
       "suspended": "Du kannst im Moment keine Angebote senden.",
       "rated": "{name} hat dich bewertet.",
-      "notRated": "{name} hat noch nicht bewertet."
-    }
+      "notRated": "{name} hat noch nicht bewertet.",
+      "yourPrice": "Dein Preis",
+      "yourMessage": "Dazu geschrieben"
+    },
+    "offerMessage": "Zum Angebot"
   },
   "myBids": {
     "title": "Deine Angebote",
@@ -704,7 +709,6 @@
     "name": "Name",
     "place": "Ort",
     "placeNone": "Noch keiner",
-    "placeUnknown": "Diesen Ort kennen wir nicht. Wähle einen aus der Liste.",
     "bio": "Über dich",
     "bioNone": "Noch nichts",
     "bioHint": "Erzähl kurz, wer du bist und wie du arbeitest.",
@@ -784,7 +788,6 @@
     "adminArea": "Zum Adminbereich",
     "photosHint": "Das erste Bild zeigt dich im Verzeichnis und auf der Karte.",
     "photoFirst": "Dein Titelbild",
-    "photoToFront": "Nach vorne",
     "photoCaption": "Text zum Foto",
     "photoUploading": "Foto {at} von {of} wird hochgeladen",
     "photosFull": "Mehr als {max} Fotos gehen nicht. Entferne eines, um Platz zu machen.",
@@ -792,7 +795,9 @@
     "needName": "Bitte schreib einen Namen.",
     "verifyMissing": "Ein Link genügt schon.",
     "replyMissing": "Schreib zuerst deine Antwort.",
-    "nameStudio": "Name oder Studio"
+    "nameStudio": "Name oder Studio",
+    "photoPlace": "Reihenfolge",
+    "photoPlaceOf": "Platz {at} von {of}"
   },
   "billing": {
     "plan": {
@@ -1530,7 +1535,12 @@
     "fromTime": "{date}, ab {time} Uhr",
     "show": "Zeigen",
     "photoOf": "{at} von {of}",
-    "nextPhoto": "Nächstes Foto"
+    "nextPhoto": "Nächstes Foto",
+    "placeSeveral": "Davon gibt es mehrere. Wähle deinen aus der Liste.",
+    "placeUnknown": "Diese Postleitzahl kennen wir nicht. Schreib den Namen des Orts.",
+    "placeCanton": "In welchem Kanton liegt {place}?",
+    "placeCantonPick": "Kanton wählen",
+    "placeCantonMissing": "Wähle den Kanton, oder den nächsten, wenn der Ort im Ausland liegt."
   },
   "publicProfile": {
     "ownView": "So sehen dich Kund:innen.",

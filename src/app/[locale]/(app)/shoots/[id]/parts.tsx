@@ -4,6 +4,7 @@ import { ReliefCrop } from "@/components/kit/map";
 import { Fact, Facts } from "@/components/kit/rows";
 import { Steps, type StepState } from "@/components/kit/steps";
 import { Heading, Section, Title } from "@/components/kit/text";
+import { Avatar } from "@/components/ui/avatar";
 import { budgetText, reliefText, whenText } from "@/components/kit/words";
 import { formatDayMonth, formatLongDate, zurichDayKey } from "@/lib/format";
 import type { ShootDetail } from "./data";
@@ -63,6 +64,23 @@ export async function About({
   );
 }
 
+/** Who posted the shoot, with their portrait if they have one. */
+export function ClientName({
+  client,
+  children,
+}: {
+  client: NonNullable<ShootDetail["client"]>;
+  children: ReactNode;
+}) {
+  if (!client.portrait) return children;
+  return (
+    <span className="inline-flex items-center gap-3">
+      <Avatar name="" src={client.portrait} size={36} />
+      {children}
+    </span>
+  );
+}
+
 /** The night top for everybody but the client: the brief beside its place. */
 export async function Brief({ shoot, second }: { shoot: ShootDetail; second: string }) {
   const [t, tKit, tShoot, locale] = await words();
@@ -91,10 +109,12 @@ export async function Brief({ shoot, second }: { shoot: ShootDetail; second: str
                 </Fact>
                 {shoot.client ? (
                   <Fact label={t("from")}>
-                    {t("clientSince", {
-                      name: shoot.client.display_name,
-                      year: String(new Date(shoot.client.created_at).getFullYear()),
-                    })}
+                    <ClientName client={shoot.client}>
+                      {t("clientSince", {
+                        name: shoot.client.name,
+                        year: String(shoot.client.since),
+                      })}
+                    </ClientName>
                   </Fact>
                 ) : null}
               </Facts>

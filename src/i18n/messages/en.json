@@ -359,7 +359,7 @@
     "photoCredit": "{count, plural, one {Photo} other {Photos}} by <link>{name}</link>",
     "autoTitleOther": "Shoot {at}",
     "placeLabel": "Place or postcode",
-    "placeMissing": "Choose a place from the list. If yours is missing, take the nearest larger town.",
+    "placeMissing": "Enter the place or its postcode.",
     "dateChoose": "Choose a day",
     "timeLabel": "Start, optional",
     "timeOpen": "Still open",
@@ -509,7 +509,10 @@
     "visitorCta": "Sign up for free",
     "visitorPost": "I want to post a shoot myself",
     "clientTitle": "Looking for someone yourself?",
-    "clientSecond": "Your shoot lights up here as soon as you post it."
+    "clientSecond": "Your shoot lights up here as soon as you post it.",
+    "sortLabel": "Order",
+    "nearestFirst": "Nearest first",
+    "newestFirst": "Newest first"
   },
   "shootDetail": {
     "client": "Client",
@@ -638,7 +641,6 @@
       "cancelled": "{name} has called off the shoot.",
       "declinedTitle": "Not this time.",
       "declined": "{name} has decided otherwise.",
-      "yourOffer": "Your offer was {amount}.",
       "expiredTitle": "The date has passed.",
       "expired": "Your offer got no answer.",
       "closedTitle": "No longer open.",
@@ -646,8 +648,11 @@
       "suspendedTitle": "Your account is suspended.",
       "suspended": "You can’t send offers at the moment.",
       "rated": "{name} has rated you.",
-      "notRated": "{name} hasn’t left a rating yet."
-    }
+      "notRated": "{name} hasn’t left a rating yet.",
+      "yourPrice": "Your price",
+      "yourMessage": "Your message"
+    },
+    "offerMessage": "With the offer"
   },
   "myBids": {
     "title": "Your offers",
@@ -704,7 +709,6 @@
     "name": "Name",
     "place": "Place",
     "placeNone": "None yet",
-    "placeUnknown": "We don’t know this place. Pick one from the list.",
     "bio": "About you",
     "bioNone": "Nothing yet",
     "bioHint": "Say briefly who you are and how you work.",
@@ -784,7 +788,6 @@
     "adminArea": "To the admin area",
     "photosHint": "The first one stands for you in the directory and on the map.",
     "photoFirst": "Your cover photo",
-    "photoToFront": "Move to front",
     "photoCaption": "Caption",
     "photoUploading": "Uploading photo {at} of {of}",
     "photosFull": "{max} photos is the limit. Remove one to make room.",
@@ -792,7 +795,9 @@
     "needName": "Please enter a name.",
     "verifyMissing": "One link is enough.",
     "replyMissing": "Write your reply first.",
-    "nameStudio": "Name or studio"
+    "nameStudio": "Name or studio",
+    "photoPlace": "Order",
+    "photoPlaceOf": "Place {at} of {of}"
   },
   "billing": {
     "plan": {
@@ -1530,7 +1535,12 @@
     "fromTime": "{date}, from {time}",
     "show": "Show",
     "photoOf": "{at} of {of}",
-    "nextPhoto": "Next photo"
+    "nextPhoto": "Next photo",
+    "placeSeveral": "There are several of these. Choose yours from the list.",
+    "placeUnknown": "We don’t know this postcode. Type the name of the place.",
+    "placeCanton": "Which canton is {place} in?",
+    "placeCantonPick": "Choose the canton",
+    "placeCantonMissing": "Choose the canton, or the nearest one if the place is abroad."
   },
   "publicProfile": {
     "ownView": "This is how clients see you.",

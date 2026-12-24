@@ -17,7 +17,7 @@ import { kmBetween, locate } from "@/lib/locate";
 import { createClient } from "@/lib/supabase/server";
 import type { ShootDetail } from "./data";
 import { NewOffer } from "./new-offer";
-import { Brief, ShootSteps } from "./parts";
+import { Brief, ClientName, ShootSteps } from "./parts";
 import { SentOffer } from "./sent-offer";
 import s from "./shoot.module.css";
 
@@ -50,7 +50,7 @@ export async function PhotographerView({
         ? t("nextDoor", { place: shoot.location_city })
         : t("kmFrom", { place: shoot.location_city, km, from: viewer.city ?? "" });
 
-  const clientName = shoot.client?.display_name ?? null;
+  const clientName = shoot.client?.name ?? null;
   const budget =
     shoot.budget_min_chf === null || shoot.budget_max_chf === null
       ? null
@@ -59,7 +59,7 @@ export async function PhotographerView({
 
   let part: ReactNode;
   if (accepted && (shoot.status === "assigned" || shoot.status === "completed")) {
-    part = <Booked shoot={shoot} amountChf={bid.amount_chf} bidId={bid.id} />;
+    part = <Booked shoot={shoot} offer={ownOffer(bid)} />;
   } else if (bid && bid.status !== "withdrawn" && shoot.status === "cancelled") {
     part = (
       <Closed
@@ -70,6 +70,7 @@ export async function PhotographerView({
             ? t("cancelled.reason", { reason: shoot.cancellation_reason })
             : null
         }
+        offer={ownOffer(bid)}
         shoot={shoot}
       />
     );
@@ -78,14 +79,14 @@ export async function PhotographerView({
       <Closed
         title={t("mine.declinedTitle")}
         second={t("mine.declined", { name: clientName ?? t("theClient") })}
-        text={t("mine.yourOffer", { amount: formatCHF(bid.amount_chf) })}
+        offer={ownOffer(bid)}
         shoot={shoot}
       />
     );
   } else if (bid?.status === "pending" && shoot.takesOffers) {
     part = (
       <SentOffer
-        offer={{ id: bid.id, amountChf: bid.amount_chf, message: bid.message }}
+        offer={ownOffer(bid)}
         budget={budget}
         clientName={clientName}
       />
@@ -95,7 +96,7 @@ export async function PhotographerView({
       <Closed
         title={t("mine.expiredTitle")}
         second={t("mine.expired")}
-        text={t("mine.yourOffer", { amount: formatCHF(bid.amount_chf) })}
+        offer={ownOffer(bid)}
         shoot={shoot}
       />
     );
@@ -158,7 +159,7 @@ async function AskPrice({
       <NewOffer
         shootId={shoot.id}
         budget={budget}
-        clientName={shoot.client?.display_name ?? null}
+        clientName={shoot.client?.name ?? null}
         quota={Number.isFinite(limit) ? { limit, left } : null}
       />
     </div>
@@ -166,27 +167,57 @@ async function AskPrice({
 }
 
 /** Nothing to do here any more: what happened, and the way to other shoots. */
+type OwnOffer = { id: string; amountChf: number; message: string };
+
+const ownOffer = (bid: { id: string; amount_chf: number; message: string }): OwnOffer => ({
+  id: bid.id,
+  amountChf: bid.amount_chf,
+  message: bid.message,
+});
+
+/** Their price, and what they wrote with it. */
+async function OfferFacts({ offer }: { offer: OwnOffer }) {
+  const t = await getTranslations("shootDetail");
+  return (
+    <>
+      <Fact label={t("mine.yourPrice")}>{formatCHF(offer.amountChf)}</Fact>
+      {offer.message ? (
+        <Fact label={t("mine.yourMessage")}>
+          <span className="whitespace-pre-line">{offer.message}</span>
+        </Fact>
+      ) : null}
+    </>
+  );
+}
+
 async function Closed({
   title,
   second,
   text,
+  offer,
   shoot,
 }: {
   title: string;
   second: string;
-  /** About their own offer; without it the shoot was never open to them. */
   text?: string | null;
+  /** What they had offered; without it the shoot was never open to them. */
+  offer?: OwnOffer | null;
   shoot: ShootDetail;
 }) {
   const t = await getTranslations("shootDetail");
   return (
     <div>
-      <div data-testid={text === undefined ? undefined : "mybid-status"}>
+      <div data-testid={offer ? "mybid-status" : undefined}>
         <Heading className={s.big} second={second}>
           {title}
         </Heading>
       </div>
       {text ? <p className={`${s.text} pt-8`}>{text}</p> : null}
+      {offer ? (
+        <Facts className="mt-10">
+          <OfferFacts offer={offer} />
+        </Facts>
+      ) : null}
       <div className={`${actionsClass} pt-8`}>
         <Link href="/shoots" className={buttonClass("primary", "lg")}>
           {t("moreShoots")}
@@ -202,22 +233,14 @@ async function Closed({
 }
 
 /** The client chose them: who it is, how to reach them, and later the rating. */
-async function Booked({
-  shoot,
-  amountChf,
-  bidId,
-}: {
-  shoot: ShootDetail;
-  amountChf: number;
-  bidId: string;
-}) {
+async function Booked({ shoot, offer }: { shoot: ShootDetail; offer: OwnOffer }) {
   const [t, tWon, tKit, locale] = await Promise.all([
     getTranslations("shootDetail"),
     getTranslations("moments.won"),
     getTranslations("kit"),
     getLocale(),
   ]);
-  const name = shoot.client?.display_name ?? t("theClient");
+  const name = shoot.client?.name ?? t("theClient");
   const { review } = shoot;
   const completed = shoot.status === "completed";
   const messages = shoot.conversationId ? `/messages/${shoot.conversationId}` : "/messages";
@@ -229,7 +252,7 @@ async function Booked({
           the shoot is still ahead. */}
       {!completed && shoot.shoot_date >= shoot.today ? (
         <ShowMomentOnce
-          id={`won:${bidId}`}
+          id={`won:${offer.id}`}
           moment={{
             title: tWon("title"),
             body: tWon("body", { client: name }),
@@ -237,7 +260,7 @@ async function Booked({
               { label: tWon("shoot"), value: shoot.title },
               { label: tWon("date"), value: formatLongDate(shoot.shoot_date, locale) },
               { label: tWon("location"), value: shoot.location_city },
-              { label: tWon("offer"), value: formatCHF(amountChf) },
+              { label: tWon("offer"), value: formatCHF(offer.amountChf) },
             ],
             primary: { label: tWon("message", { client: name }), href: messages },
             secondary: { label: tWon("later") },
@@ -263,7 +286,9 @@ async function Booked({
         </div>
       ) : null}
       <Facts className="mt-10">
-        <Fact label={t("client")}>{name}</Fact>
+        <Fact label={t("client")}>
+          {shoot.client ? <ClientName client={shoot.client}>{name}</ClientName> : name}
+        </Fact>
         <Fact
           label={t("when")}
           end={
@@ -277,7 +302,7 @@ async function Booked({
         >
           {whenText(tKit, locale, shoot)}
         </Fact>
-        <Fact label={t("price")}>{formatCHF(amountChf)}</Fact>
+        <OfferFacts offer={offer} />
         <ContactReveal shootId={shoot.id} />
       </Facts>
       <div className={`${actionsClass} pt-6`}>

@@ -1,5 +1,7 @@
 import "server-only";
+import { avatarSrc } from "@/lib/avatar-url";
 import { zurichDateString } from "@/lib/billing/zurich";
+import { zurichDayKey } from "@/lib/format";
 import { locate } from "@/lib/locate";
 import { getShootRefs } from "@/lib/shoot-refs";
 import { createClient } from "@/lib/supabase/server";
@@ -20,7 +22,7 @@ export async function loadShoot(id: string) {
       getShootRefs(supabase, id, shoot.status === "open" && !shoot.is_suspended),
       supabase
         .from("profiles")
-        .select("display_name, created_at")
+        .select("display_name, avatar_url, created_at")
         .eq("id", shoot.client_id)
         .maybeSingle(),
       supabase.from("conversations").select("id").eq("shoot_id", id).maybeSingle(),
@@ -42,7 +44,11 @@ export async function loadShoot(id: string) {
   return {
     ...shoot,
     refs,
-    client,
+    client: client && {
+      name: client.display_name,
+      portrait: avatarSrc(supabase, client.avatar_url),
+      since: Number(zurichDayKey(client.created_at).slice(0, 4)),
+    },
     conversationId: conversation?.id ?? null,
     disputeStatus: dispute?.status ?? null,
     review,

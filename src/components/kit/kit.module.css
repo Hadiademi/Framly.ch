@@ -437,10 +437,17 @@ button.figure {
   display: inline-block;
 }
 .pickButton {
+  position: relative;
   min-height: 36px;
   border-bottom: 2px solid var(--ink);
   color: var(--ink);
   line-height: 1.2;
+}
+/* As high as a finger needs, without moving the words apart. */
+.pickButton::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0 -6px;
 }
 .pickButton:hover {
   border-color: var(--accent);

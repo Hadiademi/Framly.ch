@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { cantonOptions } from "@/lib/canton-names";
 import { cantonBeside, type Place } from "@/lib/swiss-places";
 import { usePlaceSearch } from "@/lib/use-place-search";
-import { FieldFrame } from "./field";
+import { FieldFrame, SelectField } from "./field";
 import s from "./kit.module.css";
 
 /**
@@ -78,5 +79,42 @@ export function PlaceField({
         </span>
       </FieldFrame>
     </span>
+  );
+}
+
+/** For a place that is not in the directory: only its canton is asked. */
+export function CantonField({
+  place,
+  value,
+  onPick,
+  missing,
+  testId,
+}: {
+  place: string;
+  value: string;
+  onPick: (canton: string) => void;
+  /** It was not answered. */
+  missing: boolean;
+  testId?: string;
+}) {
+  const t = useTranslations("kit");
+  const locale = useLocale();
+  return (
+    <SelectField
+      label={t("placeCanton", { place })}
+      value={value}
+      error={missing ? t("placeCantonMissing") : undefined}
+      data-testid={testId}
+      onChange={(e) => onPick(e.target.value)}
+    >
+      <option value="" disabled>
+        {t("placeCantonPick")}
+      </option>
+      {cantonOptions(locale).map((canton) => (
+        <option key={canton.value} value={canton.value}>
+          {canton.label}
+        </option>
+      ))}
+    </SelectField>
   );
 }

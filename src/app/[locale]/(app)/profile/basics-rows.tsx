@@ -3,13 +3,13 @@
 import { useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Field, TextField } from "@/components/kit/field";
-import { PlaceField } from "@/components/kit/place-field";
+import { CantonField, PlaceField } from "@/components/kit/place-field";
 import { updateProfileBasics } from "@/lib/actions/profile";
 import { cantonName } from "@/lib/canton-names";
-import { placeAsTyped } from "@/lib/swiss-places";
+import { readTyped } from "@/lib/swiss-places";
 import { loadPlaces } from "@/lib/use-place-search";
 import type { CANTONS } from "@/lib/validation/photographer";
-import { EditForm, EditRow, useSave, type Saved } from "./edit-row";
+import { EditForm, EditRow, useInTurn, useSave, type Saved } from "./edit-row";
 
 /** Saved together: what one row does not change goes along as it is. */
 export type Basics = { displayName: string; city: string; canton: Canton | ""; bio: string };
@@ -20,12 +20,20 @@ const BIO_MAX = 2000;
 
 export function useBasics(initial: Basics) {
   const [basics, setBasics] = useState(initial);
-  async function saveBasics(change: Partial<Basics>): Promise<Saved> {
-    const next = { ...basics, ...change };
-    const result = await updateProfileBasics(next);
-    if (result.ok) setBasics(next);
-    return result;
-  }
+  const inTurn = useInTurn();
+  // The record is saved as a whole, so a second row waits for the first and
+  // takes what that one saved along.
+  const saved = useRef(initial);
+  const saveBasics = (change: Partial<Basics>) =>
+    inTurn(async (): Promise<Saved> => {
+      const next = { ...saved.current, ...change };
+      const result = await updateProfileBasics(next);
+      if (result.ok) {
+        saved.current = next;
+        setBasics(next);
+      }
+      return result;
+    });
   return [basics, saveBasics] as const;
 }
 
@@ -103,12 +111,15 @@ export function PlaceRow({ basics, saveBasics }: Props) {
 }
 
 function PlaceForm({ basics, saveBasics, close }: Props & { close: () => void }) {
-  const t = useTranslations("profile");
+  const t = useTranslations("kit");
   const [place, setPlace] = useState({ city: basics.city, canton: basics.canton });
   // Typed, but nothing chosen from the list yet.
   const typed = useRef<string | null>(null);
   const [text, setText] = useState(basics.city);
-  const [unknown, setUnknown] = useState(false);
+  const [wrong, setWrong] = useState<"several" | "nothing" | null>(null);
+  // Not in the directory: its canton is asked.
+  const [own, setOwn] = useState(false);
+  const [cantonMissing, setCantonMissing] = useState(false);
   const { save, pending, error } = useSave(close);
 
   function choose(city: string, canton: string) {
@@ -116,7 +127,9 @@ function PlaceForm({ basics, saveBasics, close }: Props & { close: () => void })
     typed.current = null;
     setPlace(chosen);
     setText(city);
-    setUnknown(false);
+    setWrong(null);
+    setOwn(false);
+    setCantonMissing(false);
     return chosen;
   }
 
@@ -128,12 +141,21 @@ function PlaceForm({ basics, saveBasics, close }: Props & { close: () => void })
       field.focus();
     }
     const left = typed.current?.trim();
-    if (left === undefined) return save(() => saveBasics(place));
     if (left === "") return save(() => saveBasics(choose("", "")));
-    const places = await loadPlaces().catch(() => null);
-    const found = places && placeAsTyped(places, left);
-    if (found) save(() => saveBasics(choose(found.name, found.canton)));
-    else setUnknown(true);
+    if (left === undefined) {
+      if (own && !place.canton) return setCantonMissing(true);
+      return save(() => saveBasics(place));
+    }
+    const read = readTyped(await loadPlaces().catch(() => null), left);
+    if (read.is === "place") {
+      const chosen = choose(read.place.name, read.place.canton);
+      save(() => saveBasics(chosen));
+    } else if (read.is === "own") {
+      choose(read.name, "");
+      setOwn(true);
+    } else {
+      setWrong(read.is);
+    }
   }
 
   return (
@@ -151,11 +173,24 @@ function PlaceForm({ basics, saveBasics, close }: Props & { close: () => void })
         onPick={(picked) => choose(picked.name, picked.canton)}
         onLeave={(left) => {
           setText(left);
-          setUnknown(false);
+          setWrong(null);
+          setOwn(false);
           typed.current = left;
         }}
-        error={unknown ? t("placeUnknown") : undefined}
+        error={wrong ? t(wrong === "several" ? "placeSeveral" : "placeUnknown") : undefined}
       />
+      {own ? (
+        <CantonField
+          place={place.city}
+          value={place.canton}
+          testId="basics-canton"
+          missing={cantonMissing}
+          onPick={(canton) => {
+            setPlace({ ...place, canton: canton as Basics["canton"] });
+            setCantonMissing(false);
+          }}
+        />
+      ) : null}
     </EditForm>
   );
 }

@@ -89,6 +89,7 @@ export default async function BrowseShootsPage({
     q,
     near: picked?.name,
     km: km?.toString(),
+    sort: sp.sort === "new" ? "new" : undefined,
   };
 
   // Shoots whose date has passed take no more offers (RLS), so nobody sees them.
@@ -124,6 +125,7 @@ export default async function BrowseShootsPage({
   const found = (
     from ? nearestFirst(located, from) : located.map((s) => ({ ...s, km: null }))
   ).filter((s) => !km || !from || (s.place && distanceKm(s.place, from) <= km));
+  if (search.sort) found.sort((a, b) => b.created_at.localeCompare(a.created_at));
   const isNew = (s: (typeof found)[number]) => isNewShoot(s.created_at, now) && !sent.has(s.id);
   const fresh = found.filter(isNew).length;
 

@@ -127,10 +127,12 @@ export async function addPortfolioImage(
   const supabase = await createClient();
 
   // UX guard: cap at 20 images
-  const { count } = await supabase
+  const { data: last, count } = await supabase
     .from("portfolio_images")
-    .select("id", { count: "exact", head: true })
-    .eq("photographer_id", user.id);
+    .select("sort_order", { count: "exact" })
+    .eq("photographer_id", user.id)
+    .order("sort_order", { ascending: false })
+    .limit(1);
 
   if ((count ?? 0) >= 20) return { ok: false, error: "limit_reached" };
 
@@ -170,6 +172,17 @@ export async function addPortfolioImage(
     // Attempt to clean up the orphaned storage object
     await supabase.storage.from("portfolio").remove([path]);
     return { ok: false, error: dbError(insertError, "photographer") };
+  }
+
+  // At the end, where the editor shows it: once they were reordered, a new one
+  // would otherwise come second. (The place cannot be given on insert.)
+  const before = last?.[0]?.sort_order;
+  if (before) {
+    await supabase
+      .from("portfolio_images")
+      .update({ sort_order: before + 1 })
+      .eq("id", inserted.id)
+      .eq("photographer_id", user.id);
   }
 
   const { data: urlData } = supabase.storage

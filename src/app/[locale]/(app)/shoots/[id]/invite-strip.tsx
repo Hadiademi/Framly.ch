@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { Caption, PhotoStrip } from "@/components/kit/photos";
@@ -53,6 +53,12 @@ function Invite({ shootId, person }: { shootId: string; person: NearbyPhotograph
   const [invited, setInvited] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const status = useRef<HTMLParagraphElement>(null);
+
+  // The button is gone then: whoever goes on with the keyboard goes on here.
+  useEffect(() => {
+    if (invited) status.current?.focus({ preventScroll: true });
+  }, [invited]);
 
   function invite() {
     setError(null);
@@ -77,7 +83,7 @@ function Invite({ shootId, person }: { shootId: string; person: NearbyPhotograph
           {t("invite")}
         </button>
       )}
-      <p role="status" className={invited ? "leading-[44px] text-mute" : "text-accent"}>
+      <p ref={status} tabIndex={-1} role="status" className={invited ? "leading-[44px] text-mute" : "text-accent"}>
         {invited ? t("invited") : error}
       </p>
     </div>

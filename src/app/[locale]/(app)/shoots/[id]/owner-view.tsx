@@ -78,6 +78,12 @@ export async function OwnerView({
   const [booking] = offers;
   let top: ReactNode;
   let actions: ReactNode = null;
+  const openActions = (
+    <>
+      <TextLink href={`/shoots/${shoot.id}/edit`}>{t("edit")}</TextLink>
+      <CancelShootButton shootId={shoot.id} />
+    </>
+  );
 
   if (stage === "booked" || stage === "finish" || stage === "review" || stage === "done") {
     top = <Booking shoot={shoot} booking={booking ?? null} past={past} />;
@@ -101,6 +107,7 @@ export async function OwnerView({
         </p>
       </Section>
     );
+    actions = openActions;
   } else {
     const expired = stage === "expired";
     const pastNote =
@@ -158,12 +165,7 @@ export async function OwnerView({
           {pastNote ? <Section space="none">{pastNote}</Section> : null}
         </>
       );
-    actions = (
-      <>
-        <TextLink href={`/shoots/${shoot.id}/edit`}>{t("edit")}</TextLink>
-        <CancelShootButton shootId={shoot.id} />
-      </>
-    );
+    actions = openActions;
   }
 
   return (
@@ -340,6 +342,11 @@ async function Booking({
               {name} {person?.verified ? <Verified>{tKit("verified")}</Verified> : null}
             </Fact>
             {booking ? <Fact label={t("price")}>{formatCHF(booking.amountChf)}</Fact> : null}
+            {booking?.message ? (
+              <Fact label={t("offerMessage")}>
+                <span className="whitespace-pre-line">{booking.message}</span>
+              </Fact>
+            ) : null}
             <ContactReveal shootId={shoot.id} />
           </Facts>
 

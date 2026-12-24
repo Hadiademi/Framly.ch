@@ -42,7 +42,7 @@ async function sizeOf(image: Blob): Promise<Pick<StoredPhoto, "width" | "height"
 
 /**
  * The portfolio as clients see it, with what can be done under each photo.
- * "Nach vorne" reaches every order without a mouse; dragging is the shortcut.
+ * Its place can be picked, which works without a mouse; dragging is the shortcut.
  */
 export function PhotoEditor({ initial, name }: { initial: EditablePhoto[]; name: string }) {
   const t = useTranslations("profile");
@@ -147,17 +147,24 @@ export function PhotoEditor({ initial, name }: { initial: EditablePhoto[]; name:
                 />
               </button>
               <div className={s.under}>
-                {i === 0 ? (
+                {photos.length === 1 ? (
                   <span>{t("photoFirst")}</span>
                 ) : (
-                  <button
-                    type="button"
-                    className={linkClass}
-                    onClick={() => void order(moveItem(photos, i, 0))}
+                  <select
+                    className={s.place}
+                    aria-label={`${t("photoPlace")}, ${tKit("photoOf", { at: i + 1, of: photos.length })}`}
+                    data-testid="profile-portfolio-place"
+                    value={i}
+                    onChange={(e) => void order(moveItem(photos, i, Number(e.target.value)))}
                   >
-                    {t("photoToFront")}
-                    <span className="sr-only">: {tKit("photoOf", { at: i + 1, of: photos.length })}</span>
-                  </button>
+                    {photos.map((p, at) => (
+                      <option key={p.id} value={at}>
+                        {at === 0
+                          ? t("photoFirst")
+                          : t("photoPlaceOf", { at: at + 1, of: photos.length })}
+                      </option>
+                    ))}
+                  </select>
                 )}
                 <button
                   type="button"

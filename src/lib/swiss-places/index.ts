@@ -97,17 +97,65 @@ const OTHER_NAMES: Record<string, string> = {
   zurigo: "zurich",
 };
 
-/** Places for what is typed in the field: a postcode, or (part of) a name. */
+// Merged municipalities and city districts, which the directory of localities
+// does not know (normalized -> normalized). Only a whole name counts here: who
+// types "altst" means Altstätten, not a part of Zürich.
+const PARTS: Record<string, string> = {
+  altstetten: "zurich",
+  bumpliz: "bern",
+  "glarus nord": "nafels",
+  "glarus sud": "schwanden gl",
+  hongg: "zurich",
+  kleinbasel: "basel",
+  oerlikon: "zurich",
+  "rapperswil jona": "rapperswil sg",
+  schwamendingen: "zurich",
+  "val de ruz": "cernier",
+  "val de travers": "couvet",
+  wiedikon: "zurich",
+  wollishofen: "zurich",
+};
+
+/** A name as the directory writes it, both normalized. */
+const localName = (name: string) => OTHER_NAMES[name] ?? PARTS[name] ?? name;
+
+/** "Wil" is "Wil SG" and "Wil AG" there: more than one place has the name. */
+const isNamed = (row: PlaceRow, name: string, own = normalizePlaceName(row[1])) =>
+  own === name || own === `${name} ${row[2].toLowerCase()}`;
+
+/** "zurich oerlikon", then "zurich": what is left when words at the end go. */
+function shorterNames(name: string): string[] {
+  const words = name.split(" ");
+  return words.slice(1).map((_, i) => words.slice(0, words.length - 1 - i).join(" "));
+}
+
+function placesAtPostcode(file: PlacesFile, start: string): Place[] {
+  const main = file.places.filter((r) => r[0].startsWith(start)).map((r) => toPlace(r));
+  const more = Object.entries(file.morePostcodes)
+    .filter(([postcode]) => postcode.startsWith(start))
+    .map(([postcode, index]) => toPlace(file.places[index], postcode));
+  return [...main, ...more];
+}
+
+/**
+ * Places for what is typed in the field: a postcode, (part of) a name, or both
+ * as in an address ("8005 Zürich", "Wil SG", "Zürich Oerlikon").
+ */
 export function searchPlaces(file: PlacesFile, query: string, limit = 5): Place[] {
   const q = normalizePlaceName(query);
   if (!q) return [];
+  if (/^\d+$/.test(q)) return placesAtPostcode(file, q).slice(0, limit);
 
-  if (/^\d+$/.test(q)) {
-    const main = file.places.filter((r) => r[0].startsWith(q)).map((r) => toPlace(r));
-    const more = Object.entries(file.morePostcodes)
-      .filter(([postcode]) => postcode.startsWith(q))
-      .map(([postcode, index]) => toPlace(file.places[index], postcode));
-    return [...main, ...more].slice(0, limit);
+  const [, postcode, name] = /^(\d{4}) (.+)$/.exec(q) ?? [];
+  if (postcode) {
+    const there = placesAtPostcode(file, postcode);
+    const names = [name, ...shorterNames(name)].map(localName);
+    const meant = there.filter((place) => {
+      const own = normalizePlaceName(place.name);
+      return own.startsWith(names[0]) || names.includes(own);
+    });
+    // Postcode and name do not belong together: show both, one is wrong.
+    return (meant.length > 0 ? meant : [...searchPlaces(file, name), ...there]).slice(0, limit);
   }
 
   // "gen" is already the start of "genf", so Genève shows from there on.
@@ -116,18 +164,28 @@ export function searchPlaces(file: PlacesFile, query: string, limit = 5): Place[
       .filter(([other]) => other === q || (q.length >= 3 && other.startsWith(q)))
       .map(([, local]) => local)
   );
+  if (PARTS[q]) viaOtherName.add(PARTS[q]);
   const exact: number[] = [];
   const starts: number[] = [];
   const contains: number[] = [];
   file.places.forEach((row, i) => {
     const name = normalizePlaceName(row[1]);
-    if (name === q || viaOtherName.has(name)) exact.push(i);
+    if (isNamed(row, q, name) || viaOtherName.has(name)) exact.push(i);
     else if (name.startsWith(q)) starts.push(i);
     else if (name.includes(` ${q}`)) contains.push(i);
   });
-  return [...exact, ...starts, ...contains]
-    .slice(0, limit)
-    .map((i) => namedPlace(file, file.places[i]));
+  const found = [...exact, ...starts, ...contains];
+  if (found.length === 0) {
+    // "Chur GR", "Zürich Oerlikon": a whole name with something behind it.
+    for (const shorter of shorterNames(q)) {
+      const rest = q.slice(shorter.length + 1).toUpperCase();
+      const rows = file.places.flatMap((r, i) => (isNamed(r, localName(shorter)) ? [i] : []));
+      const inCanton = rows.filter((i) => file.places[i][2] === rest);
+      found.push(...(inCanton.length > 0 ? inCanton : rows));
+      if (found.length > 0) break;
+    }
+  }
+  return found.slice(0, limit).map((i) => namedPlace(file, file.places[i]));
 }
 
 /**
@@ -138,9 +196,29 @@ export function placeAsTyped(file: PlacesFile, query: string): Place | null {
   const matches = searchPlaces(file, query);
   if (matches.length < 2) return matches[0] ?? null;
   const q = normalizePlaceName(query);
-  const local = OTHER_NAMES[q] ?? q;
+  const local = localName(q);
   const exact = matches.filter((m) => m.postcode === q || normalizePlaceName(m.name) === local);
   return exact.length === 1 ? exact[0] : null;
+}
+
+/** What a place field was left with, when nothing was chosen from its list. */
+export type TypedPlace =
+  | { is: "place"; place: Place }
+  /** The list has more than one for it. */
+  | { is: "several" }
+  /** Not in the directory (abroad, a hamlet): taken as written, its canton is asked. */
+  | { is: "own"; postcode: string; name: string }
+  /** No name in it. */
+  | { is: "nothing" };
+
+/** `file` is null when the directory could not be loaded: then every name is taken. */
+export function readTyped(file: PlacesFile | null, typed: string): TypedPlace {
+  const place = file && placeAsTyped(file, typed);
+  if (place) return { is: "place", place };
+  if (file && searchPlaces(file, typed).length > 1) return { is: "several" };
+  const [, postcode = "", rest = ""] = /^\s*(\d{4}(?!\d))?([\s\S]*)$/.exec(typed) ?? [];
+  const name = rest.replace(/^[\s,]+/, "").trim();
+  return /\p{L}/u.test(name) ? { is: "own", postcode, name } : { is: "nothing" };
 }
 
 /** Main place of each canton, for addresses that name no known locality. */
@@ -165,12 +243,16 @@ export function resolvePlace(
 ): { place: Place; exact: boolean } | null {
   const name = normalizePlaceName((city ?? "").replace(/\d+/g, " ").split(/[,/(]/)[0]);
   if (name) {
-    const local = OTHER_NAMES[name] ?? name;
+    const local = localName(name);
     const rows = canton ? file.places.filter((r) => r[2] === canton) : file.places;
     const found =
       rows.find((r) => normalizePlaceName(r[1]) === local) ??
-      // "Klosters" -> "Klosters Dorf"; without the canton that would be a guess.
-      (canton && rows.find((r) => normalizePlaceName(r[1]).startsWith(`${local} `)));
+      // "Klosters" -> "Klosters Dorf", "Zürich Oerlikon" -> "Zürich"; without
+      // the canton that would be a guess.
+      (canton
+        ? (rows.find((r) => normalizePlaceName(r[1]).startsWith(`${local} `)) ??
+          rows.find((r) => shorterNames(name).some((shorter) => isNamed(r, localName(shorter)))))
+        : undefined);
     if (found) return { place: namedPlace(file, found), exact: true };
   }
   const capital = canton ? CANTON_CAPITALS[canton] : undefined;

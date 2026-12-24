@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { ChipMultiSelect } from "@/components/chip-multi-select";
 import { Field, fieldLabelClass } from "@/components/kit/field";
@@ -20,7 +20,7 @@ import {
   photographerDetailsSchema,
   SHOOT_TYPES,
 } from "@/lib/validation/photographer";
-import { EditForm, EditRow, useSave, type Saved } from "./edit-row";
+import { EditForm, EditRow, useInTurn, useSave, type Saved } from "./edit-row";
 
 /** Saved together: what one row does not change goes along as it is. */
 export type Details = {
@@ -58,6 +58,8 @@ export function DetailsRows({ initial }: { initial: Details | null }) {
   const tPublic = useTranslations("publicProfile");
   const locale = useLocale();
   const [details, setDetails] = useState(initial);
+  const saved = useRef(initial);
+  const inTurn = useInTurn();
 
   // The three questions of the first setup are only saved together, so
   // without their answers the way leads there.
@@ -85,15 +87,19 @@ export function DetailsRows({ initial }: { initial: Details | null }) {
     ));
   }
 
-  async function saveDetails(change: Partial<Details>): Promise<Saved> {
-    const next = { ...(details as Details), ...change };
-    const result = await savePhotographerDetails(toInput(next));
-    // Shown as it is stored: "@anna.foto" has become a whole address.
-    if (result.ok) {
-      setDetails({ ...next, links: photographerDetailsSchema.parse(toInput(next)).links });
-    }
-    return result;
-  }
+  // Saved as a whole, like the basics: a second row waits for the first and
+  // takes what that one saved along.
+  const saveDetails = (change: Partial<Details>) =>
+    inTurn(async (): Promise<Saved> => {
+      const next = { ...(saved.current as Details), ...change };
+      const result = await savePhotographerDetails(toInput(next));
+      if (result.ok) {
+        // Shown as it is stored: "@anna.foto" has become a whole address.
+        saved.current = { ...next, links: photographerDetailsSchema.parse(toInput(next)).links };
+        setDetails(saved.current);
+      }
+      return result;
+    });
 
   const inWords = (list: string[]) =>
     new Intl.ListFormat(regionTag(locale), { type: "conjunction" }).format(

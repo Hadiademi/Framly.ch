@@ -34,6 +34,8 @@ export function PhotographerCockpit({
     view_count: number;
     shoot_id: string;
     shoot_title: string;
+    /** Its day is still ahead: the title leads to an offer. */
+    takesOffers: boolean;
   }[];
 }) {
   const t = useTranslations("home.cockpit");
@@ -59,7 +61,13 @@ export function PhotographerCockpit({
                   details={[v.viewer_city, t("viewed", { count: v.view_count })]
                     .filter(Boolean)
                     .join(", ")}
-                  end={<TextLink href={`/shoots/${v.shoot_id}`}>{v.shoot_title}</TextLink>}
+                  end={
+                    v.takesOffers ? (
+                      <TextLink href={`/shoots/${v.shoot_id}`}>{v.shoot_title}</TextLink>
+                    ) : (
+                      <p className="text-mute">{v.shoot_title}</p>
+                    )
+                  }
                 />
               ))}
             </Rows>

@@ -24,6 +24,8 @@ export type ShootSearch = {
   q?: string;
   near?: string;
   km?: string;
+  /** Without it the nearest come first. */
+  sort?: "new";
 };
 
 /**
@@ -228,6 +230,19 @@ export function ShootFilters({
             />
           )}
         </PickWord>
+        {place ? (
+          <PickWord
+            quiet
+            label={t(search.sort ? "newestFirst" : "nearestFirst")}
+            ariaLabel={t("sortLabel")}
+            value={search.sort ?? ""}
+            choices={[
+              { value: "", label: t("nearestFirst"), href: href({ sort: undefined }) },
+              { value: "new", label: t("newestFirst"), href: href({ sort: "new" }) },
+            ]}
+            testId="filter-sort"
+          />
+        ) : null}
         {refined ? (
           <Link
             href={href({

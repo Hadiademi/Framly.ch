@@ -88,7 +88,8 @@ export async function nearbyPhotographers({
         ...located,
         away: away(located.location),
         rank: [
-          partnersFirst && covers && entry.effective_tier === "premium",
+          // Without a canton nobody can be said to work elsewhere.
+          partnersFirst && (covers || !canton) && entry.effective_tier === "premium",
           covers,
           !!type && !!entry.specialties?.includes(type),
         ],

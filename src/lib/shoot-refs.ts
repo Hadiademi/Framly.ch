@@ -2,6 +2,7 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { FALLBACK_SIZE, fetchPhotoSize, type StoredPhoto } from "@/lib/portfolio-photo";
+import { SIGNED_WINDOW_S, signedWindow } from "@/lib/signed-window";
 import { createPublicClient } from "@/lib/supabase/public";
 
 /** A photo the client added to a shoot, with its real size. */
@@ -17,11 +18,14 @@ async function sign(supabase: SupabaseClient, paths: string[]): Promise<[string,
  * minutes keeps their address the same, so browser and image optimizer can
  * reuse what they have (see shoot-cover-cached.ts).
  */
-const signPublic = unstable_cache(
-  (paths: string[]) => sign(createPublicClient(), paths),
-  ["shoot-refs-public"],
-  { revalidate: 2700 }
-);
+const signPublic = (paths: string[]) =>
+  unstable_cache(
+    () => sign(createPublicClient(), paths),
+    // The window is part of the key: an entry past its time would still be
+    // handed out once more, with addresses that no longer work.
+    ["shoot-refs-public", signedWindow(), ...paths],
+    { revalidate: SIGNED_WINDOW_S }
+  )();
 
 /**
  * The reference photos of a shoot, in the client's order. They sit in a

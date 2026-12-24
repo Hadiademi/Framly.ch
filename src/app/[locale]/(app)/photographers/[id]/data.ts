@@ -1,4 +1,5 @@
 import "server-only";
+import { avatarSrc } from "@/lib/avatar-url";
 import { unstable_cache } from "next/cache";
 import type { ShootChoice } from "@/components/invite-photographer-button";
 import { zurichDateString } from "@/lib/billing/zurich";
@@ -40,6 +41,7 @@ export function getPublicProfile(id: string) {
         { data: images },
         { data: rating },
         { data: completedShoots },
+        { data: booked },
         { data: reviews },
         { data: unavailable },
         { data: plan },
@@ -65,6 +67,7 @@ export function getPublicProfile(id: string) {
         // Shoots and bids are not public; this SECURITY DEFINER function
         // gives away nothing but the number.
         supabase.rpc("photographer_completed_shoots_count", { p_photographer_id: id }),
+        supabase.rpc("photographer_booked_dates", { p_photographer_id: id }),
         supabase
           .from("reviews")
           .select("id, rating, comment, created_at, client_id, reply")
@@ -107,11 +110,7 @@ export function getPublicProfile(id: string) {
         canton: profile.canton,
         bio: profile.bio?.trim() || null,
         since: Number(zurichDayKey(profile.created_at).slice(0, 4)),
-        avatarUrl: profile.avatar_url
-          ? /^https?:\/\//.test(profile.avatar_url)
-            ? profile.avatar_url
-            : supabase.storage.from("avatars").getPublicUrl(profile.avatar_url).data.publicUrl
-          : null,
+        avatarUrl: avatarSrc(supabase, profile.avatar_url),
         verified: details?.verification_status === "verified",
         topPartner: plan?.effective_tier === "premium",
         photos: await Promise.all(
@@ -138,7 +137,8 @@ export function getPublicProfile(id: string) {
           day: zurichDayKey(r.created_at),
           by: shortName(nameOf.get(r.client_id) ?? ""),
         })),
-        busyDates: (unavailable ?? []).map((row) => row.date),
+        // Blocked by hand or booked: nobody else can have them on those days.
+        busyDates: [...new Set([...(unavailable ?? []).map((row) => row.date), ...(booked ?? [])])],
       };
     },
     ["photographer-profile", id],

@@ -1,6 +1,7 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { createPublicClient } from "@/lib/supabase/public";
+import { SIGNED_WINDOW_S, signedWindow } from "@/lib/signed-window";
 import { getShootCoverUrls } from "@/lib/shoot-cover";
 
 /**
@@ -30,8 +31,10 @@ export async function getPublicShootCoverUrlsCached(
       // Maps don't survive the cache's serialization — store plain entries.
       return [...map.entries()];
     },
-    ["shoot-covers-public"],
-    { revalidate: 2700 }
+    // The window is part of the key: an entry past its time would still be
+    // handed out once more, with addresses that no longer work.
+    ["shoot-covers-public", signedWindow()],
+    { revalidate: SIGNED_WINDOW_S }
   );
   return new Map(await cached(key));
 }

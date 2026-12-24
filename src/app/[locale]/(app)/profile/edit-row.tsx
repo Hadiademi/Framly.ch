@@ -89,6 +89,16 @@ export function EditRow({
 
 export type Saved = { ok: true } | { ok: false; error: string };
 
+/** Runs saves of the same record one after the other. */
+export function useInTurn() {
+  const last = useRef<Promise<unknown>>(Promise.resolve());
+  return function inTurn<T>(save: () => Promise<T>): Promise<T> {
+    const mine = last.current.then(save);
+    last.current = mine.catch(() => {});
+    return mine;
+  };
+}
+
 /** Runs a save: says that it worked and calls `done`, or keeps what went wrong. */
 export function useSave(done: () => void) {
   const tErr = useTranslations("errors");

@@ -90,8 +90,8 @@
   display: grid;
   overflow: hidden;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   background: var(--ink);
   color: var(--paper);
@@ -153,7 +153,6 @@
   }
   .foot {
     font-size: 15px;
-    line-height: 40px;
   }
   .foot[data-tabs="true"] {
     padding-bottom: calc(84px + env(safe-area-inset-bottom));

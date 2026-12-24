@@ -192,6 +192,7 @@ export async function PhotographerHome({ profile }: { profile: Profile }) {
     view_count: number;
     shoot_id: string;
     shoot_title: string;
+    takesOffers: boolean;
   }[] = [];
   if (tier === "standard" || tier === "premium") {
     const since = new Date(now);
@@ -227,9 +228,11 @@ export async function PhotographerHome({ profile }: { profile: Profile }) {
     ]);
     views30d = viewsRes.data ?? 0;
     benchmark = benchmarkData === null ? null : Number(benchmarkData);
-    // Their shoot leads to an offer, so it has to take one still.
     const takesOffers = new Set(open.map((s) => s.id));
-    viewers = (viewersRes?.data ?? []).filter((v) => takesOffers.has(v.shoot_id));
+    viewers = (viewersRes?.data ?? []).map((v) => ({
+      ...v,
+      takesOffers: takesOffers.has(v.shoot_id),
+    }));
   }
 
   const bold = { b: (chunks: React.ReactNode) => <b>{chunks}</b> };
