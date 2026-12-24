@@ -30,7 +30,7 @@ export async function toggleFavorite(
       .eq("user_id", user.id)
       .eq("photographer_id", photographerId);
     if (error) return { ok: false, error: dbError(error, "favorites") };
-    revalidatePath("/[locale]/(app)/photographers", "page");
+    revalidatePath("/[locale]/(app)/photographers/(list)", "page");
     return { ok: true, favorited: false };
   }
 
@@ -38,6 +38,6 @@ export async function toggleFavorite(
     .from("favorites")
     .insert({ user_id: user.id, photographer_id: photographerId });
   if (error) return { ok: false, error: dbError(error, "favorites") };
-  revalidatePath("/[locale]/(app)/photographers", "page");
+  revalidatePath("/[locale]/(app)/photographers/(list)", "page");
   return { ok: true, favorited: true };
 }
