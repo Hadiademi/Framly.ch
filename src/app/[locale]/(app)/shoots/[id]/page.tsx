@@ -72,7 +72,7 @@ export default async function ShootDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ imgFailed?: string; published?: string }>;
+  searchParams: Promise<{ imgFailed?: string; published?: string; fuer?: string }>;
 }) {
   const [{ id }, sp, profile] = await Promise.all([params, searchParams, getProfile()]);
   const shoot = await loadShoot(id);
@@ -89,6 +89,7 @@ export default async function ShootDetailPage({
           shoot={shoot}
           viewer={profile}
           justPublished={sp.published === "1"}
+          askedId={sp.fuer ?? null}
           failedPhotos={Math.max(0, parseInt(sp.imgFailed ?? "", 10) || 0)}
         />
       ) : profile?.role === "photographer" ? (

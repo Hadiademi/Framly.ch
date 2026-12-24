@@ -44,12 +44,15 @@ export async function OwnerView({
   shoot,
   viewer,
   justPublished,
+  askedId,
   failedPhotos,
 }: {
   shoot: ShootDetail;
   viewer: Viewer;
   /** They come straight from the form (?published=1). */
   justPublished: boolean;
+  /** Whom the form was to ask (?fuer=). */
+  askedId: string | null;
   /** Photos that did not make it with the form (?imgFailed=2). */
   failedPhotos: number;
 }) {
@@ -72,7 +75,7 @@ export async function OwnerView({
 
   // Until the first offer arrives: from then on there is something to decide.
   if (justPublished && stage === "waiting" && past === 0) {
-    return <PublishedView shoot={shoot} emails={viewer.notify_bids} warning={warning} />;
+    return <PublishedView shoot={shoot} emails={viewer.notify_bids} askedId={askedId} warning={warning} />;
   }
 
   const [booking] = offers;

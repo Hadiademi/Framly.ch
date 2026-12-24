@@ -4,7 +4,7 @@ import { useId, useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { Row, Rows } from "@/components/kit/rows";
-import { Heading, linkClass } from "@/components/kit/text";
+import { Heading, linkClass, TextLink } from "@/components/kit/text";
 import { Button, buttonClass } from "@/components/ui/button";
 import { DialogCloseButton, SheetDialog } from "@/components/ui/sheet-dialog";
 import { useToast } from "@/components/ui/toaster";
@@ -111,9 +111,11 @@ export function InvitePhotographerButton({
 export function OtherShoots({
   photographer,
   shoots,
+  newShootHref,
 }: {
   photographer: Photographer;
   shoots: ShootChoice[];
+  newShootHref: string;
 }) {
   const t = useTranslations("publicProfile");
   const tCommon = useTranslations("common");
@@ -153,6 +155,9 @@ export function OtherShoots({
                 />
               ))}
             </Rows>
+            <TextLink href={newShootHref} className="mt-5">
+              {t("newShoot")}
+            </TextLink>
           </div>
         )}
       </SheetDialog>

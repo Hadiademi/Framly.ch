@@ -128,6 +128,15 @@ describe("serializeDraft / deserializeDraft round-trip", () => {
     expect(deserializeDraft(serializeDraft(saved))).toEqual(saved);
   });
 
+  it("remembers which photographer was meant, also for the account it moves to", () => {
+    const asked = { id: "p1", name: "Jonas Frei" };
+    expect(deserializeDraft(serializeDraft(draft({ asked })))?.asked).toEqual(asked);
+    const storage = fakeStorage({ [ANON_DRAFT_KEY]: serializeDraft(draft({ asked })) });
+    expect(adoptAnonDraft(storage, draftKey("u1"), NOW)?.asked).toEqual(asked);
+    const broken = JSON.stringify({ values: { type: "wedding" }, asked: { id: 7 } });
+    expect(deserializeDraft(broken)?.asked).toBeUndefined();
+  });
+
   it("keeps only persistable values on the way out", () => {
     const raw = serializeDraft({
       values: { title: "Wedding", refImages: [], budgetMinChf: Number.NaN } as Record<string, unknown>,

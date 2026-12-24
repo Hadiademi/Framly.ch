@@ -18,6 +18,7 @@ import { regionTag } from "@/lib/format";
 import type { LandingTypePhotos } from "@/lib/landing-photographers";
 import type { ShootFormStart } from "@/lib/shoot-form-start";
 import { createShootSchema, type CreateShootInput } from "@/lib/validation/shoot";
+import { invitePhotographerAction } from "@/lib/actions/invites";
 import { createShootAction, addShootImage } from "@/lib/actions/shoots";
 import {
   currentShootFormVisit,
@@ -36,6 +37,7 @@ import {
   openingStep,
   pickDraftValues,
   writeDraft,
+  type AskedPhotographer,
   type DraftAccount,
   type DraftContent,
 } from "@/lib/shoot-draft";
@@ -94,6 +96,8 @@ type AccountState = "visitor" | "photographer" | "needsPassword" | "ready";
 type NewShootFormProps = {
   /** What the link here already knew; a saved draft's own answers win. */
   start: ShootFormStart;
+  /** Whose profile the visitor comes from. */
+  asked: AskedPhotographer | null;
   /** A photographer's photos for each type that has some. */
   types: LandingTypePhotos[];
   userId: string | null;
@@ -112,6 +116,7 @@ function startWithout(draft: Partial<CreateShootInput>, start: ShootFormStart): 
 
 export default function NewShootForm({
   start,
+  asked: askedHere,
   types,
   userId,
   needsPassword,
@@ -147,6 +152,8 @@ export default function NewShootForm({
     ? step === ACCOUNT_STEP && account === "ready"
     : step === FORM_STEP_COUNT - 1;
   const [serverError, setServerError] = useState<string | null>(null);
+  // Gets an invitation as soon as the order is online.
+  const [asked, setAsked] = useState(askedHere);
   const [draftRestored, setDraftRestored] = useState(false);
   // The draft had reference photos that could not be brought back.
   const [photosLost, setPhotosLost] = useState(false);
@@ -258,6 +265,7 @@ export default function NewShootForm({
       step,
       photoCount: refImages.length,
       account: account === "visitor" ? accountDraft : undefined,
+      asked: asked ?? undefined,
     };
   }
 
@@ -277,6 +285,8 @@ export default function NewShootForm({
         needsPassword: account === "needsPassword",
       });
       setStep(opening);
+      // Back from Google or the email's link, the address says it no more.
+      if (!askedHere && draft.asked) setAsked(draft.asked);
       if (account === "visitor" && draft.account) {
         setAccountDraft(draft.account);
         setRestoredAccount({ account: draft.account, now: opened.openedAt });
@@ -318,7 +328,7 @@ export default function NewShootForm({
     if (saveEffectRuns.current === 1) return;
     const timer = setTimeout(() => persistDraft(), DRAFT_SAVE_DELAY);
     return () => clearTimeout(timer);
-  }, [watchedValues, step, account, accountDraft, refImages.length]);
+  }, [watchedValues, step, account, accountDraft, asked, refImages.length]);
 
   // The account step reports name, email and when the code was sent. A new
   // code is saved at once, not after the delay: the visitor is about to
@@ -379,6 +389,7 @@ export default function NewShootForm({
     setAccountOpened(false);
     setAccountDraft(undefined);
     setRestoredAccount(null);
+    setAsked(askedHere);
     reset({ ...DEFAULT_VALUES, ...start });
     setStep(0);
     setDraftRestored(false);
@@ -438,10 +449,14 @@ export default function NewShootForm({
         failed++;
       }
     }
+    // Whether it worked is looked up there: the page says it either way.
+    if (asked) await invitePhotographerAction(asked.id, result.id).catch(() => null);
     // ?published=1 makes the detail page show the "your shoot is live"
     // moment, with how many matching photographers can now send offers.
-    const query = failed > 0 ? `?published=1&imgFailed=${failed}` : "?published=1";
-    router.push(`/shoots/${result.id}${query}`);
+    const query = new URLSearchParams({ published: "1" });
+    if (asked) query.set("fuer", asked.id);
+    if (failed > 0) query.set("imgFailed", String(failed));
+    router.push(`/shoots/${result.id}?${query}`);
     router.refresh();
   }
 
@@ -584,6 +599,18 @@ export default function NewShootForm({
           )}
         </div>
       )}
+
+      {asked && account !== "photographer" ? (
+        <div
+          data-testid="shoot-asked"
+          className="mb-8 flex flex-wrap items-baseline justify-between gap-x-6 border-y border-line py-2"
+        >
+          <span>{t("asked", { name: asked.name })}</span>
+          <button type="button" onClick={() => setAsked(null)} className={linkClass}>
+            {t("askedOff")}
+          </button>
+        </div>
+      ) : null}
 
       {/* ── Account step (visitors; accounts that owe their first password).
           Above the shoot <form>, not in it: it has forms of its own. The

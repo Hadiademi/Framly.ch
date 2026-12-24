@@ -17,7 +17,7 @@ import {
   Title,
   Verified,
 } from "@/components/kit/text";
-import { ratingText, reliefText } from "@/components/kit/words";
+import { rateText, ratingText, reliefText } from "@/components/kit/words";
 import { PortfolioGrid } from "@/components/portfolio-grid";
 import { ProfileLinkList } from "@/components/profile-links";
 import { RecordProfileView } from "@/components/record-profile-view";
@@ -30,7 +30,6 @@ import { cantonName } from "@/lib/canton-names";
 import { formatChfAmount, regionTag } from "@/lib/format";
 import { safeJsonLd } from "@/lib/json-ld";
 import { kmBetween, locate } from "@/lib/locate";
-import { postShootHref } from "@/lib/post-shoot-href";
 import { buildAlternates } from "@/lib/seo";
 import { NOINDEX, isProfileIndexable } from "@/lib/seo-indexing";
 import { atPlace } from "@/lib/swiss-places";
@@ -41,6 +40,9 @@ import { Reviews } from "./reviews";
 import s from "./profile.module.css";
 
 export const dynamic = "force-dynamic";
+
+/** Longer names would break the button into two lines on a phone. */
+const LONGEST_NAME = 28;
 
 const ROLE_LABEL: Record<string, string> = {
   de: "Fotograf:in",
@@ -81,12 +83,11 @@ export default async function PhotographerProfilePage({
   // Suspended: gone for everyone but themselves and the people who decide.
   if (!profile || (profile.suspended && !own && !viewer?.is_admin)) notFound();
 
-  const [saved, shoots, t, tKit, tMarket, tShoot, tReport, tDirectory] = await Promise.all([
+  const [saved, shoots, t, tKit, tShoot, tReport, tDirectory] = await Promise.all([
     viewer && !own ? isFavorite(viewer.id, id) : false,
     viewer?.role === "client" ? getShootChoices(viewer.id, profile) : [],
     getTranslations("publicProfile"),
     getTranslations("kit"),
-    getTranslations("marketplace"),
     getTranslations("shoot"),
     getTranslations("report"),
     getTranslations("directory"),
@@ -127,6 +128,8 @@ export default async function PhotographerProfilePage({
         ? inWords(profile.coverage.map((code) => cantonName(code, locale)))
         : profile.city && t("around", { place: profile.city });
 
+  // The order form asks them as soon as the order is online.
+  const newShootHref = `/shoots/new?fuer=${id}`;
   // The client components below get only what they show.
   const photographer = { id, name: profile.name };
   let action: ReactNode = null;
@@ -142,11 +145,11 @@ export default async function PhotographerProfilePage({
     // Visitors go straight to the order form and sign up at its end.
     action = (
       <Link
-        href={postShootHref(viewer?.role)}
+        href={newShootHref}
         data-testid="profile-post-shoot"
         className={buttonClass("primary", "lg")}
       >
-        {tMarket("postShoot")}
+        {profile.name.length > LONGEST_NAME ? t("inviteShort") : t("ask", { name: profile.name })}
       </Link>
     );
   }
@@ -196,6 +199,9 @@ export default async function PhotographerProfilePage({
         </div>
         <div className={s.under}>
           <div className={s.trust}>
+            {profile.hourlyRate ? (
+              <span className="text-ink">{rateText(tKit, profile.hourlyRate)}</span>
+            ) : null}
             {profile.verified ? <Verified>{tKit("verified")}</Verified> : null}
             {profile.topPartner ? <span>{tDirectory("topPartner")}</span> : null}
             {profile.rating.count > 0 ? (
@@ -208,7 +214,11 @@ export default async function PhotographerProfilePage({
             ) : null}
             <span>{t("since", { year: profile.since })}</span>
           </div>
-          {shoots.length > 1 ? <OtherShoots photographer={photographer} shoots={shoots} /> : null}
+          {shoots.length > 1 ? (
+            <OtherShoots photographer={photographer} shoots={shoots} newShootHref={newShootHref} />
+          ) : shoot && !own ? (
+            <TextLink href={newShootHref}>{t("newShoot")}</TextLink>
+          ) : null}
         </div>
         {profile.photos.length > 0 ? (
           <div className={s.photos}>
