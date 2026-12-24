@@ -578,7 +578,7 @@
     },
     "expired": {
       "title": "Das Datum ist vorbei.",
-      "text": "{offers, plural, =0 {Der Auftrag nimmt keine Angebote mehr an.} other {Neue Angebote kommen keine mehr dazu.}} Mit einem neuen Datum ist er wieder offen.",
+      "text": "{offers, plural, =0 {Der Auftrag nimmt keine Angebote mehr an. Mit einem neuen Datum ist er wieder offen.} one {Mit einem neuen Datum ist der Auftrag wieder offen und du kannst das Angebot annehmen.} other {Mit einem neuen Datum ist der Auftrag wieder offen und du kannst ein Angebot annehmen.}}",
       "changeDate": "Datum ändern"
     },
     "blocked": {

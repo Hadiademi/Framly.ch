@@ -33,6 +33,7 @@ export function Offers({
   title,
   lead,
   note,
+  closed = false,
 }: {
   offers: Offer[];
   /** Already in the page's language, for the booking confirmation. */
@@ -42,6 +43,8 @@ export function Offers({
   lead?: ReactNode;
   /** Quiet line under the offers. */
   note?: ReactNode;
+  /** To look at only: the day has passed, nothing can be accepted. */
+  closed?: boolean;
 }) {
   const t = useTranslations("shootDetail.offers");
   const sortable = useMemo(
@@ -89,7 +92,13 @@ export function Offers({
           data-testid={several ? "bid-compare-grid" : undefined}
         >
           {sortBids(sortable, mode).map((offer) => (
-            <OfferCard key={offer.id} offer={offer} shootDate={shootDate} wide={!several} />
+            <OfferCard
+              key={offer.id}
+              offer={offer}
+              shootDate={shootDate}
+              wide={!several}
+              closed={closed}
+            />
           ))}
         </div>
         {note}
@@ -102,10 +111,12 @@ function OfferCard({
   offer,
   shootDate,
   wide,
+  closed,
 }: {
   offer: Offer;
   shootDate: string;
   wide: boolean;
+  closed: boolean;
 }) {
   const t = useTranslations("shootDetail.offers");
   const tKit = useTranslations("kit");
@@ -196,31 +207,33 @@ function OfferCard({
           </button>
         ) : null}
       </div>
-      <div className={s.actions}>
-        <Button
-          type="button"
-          size="lg"
-          pending={isPending}
-          onClick={accept}
-          data-testid={`bid-accept-${offer.id}`}
-        >
-          {t("accept")}
-        </Button>
-        <button
-          type="button"
-          className={linkClass}
-          disabled={isPending}
-          onClick={decline}
-          data-testid={`bid-decline-${offer.id}`}
-        >
-          {t("decline")}
-        </button>
-        {error ? (
-          <p role="alert" className="w-full text-accent">
-            {error}
-          </p>
-        ) : null}
-      </div>
+      {closed ? null : (
+        <div className={s.actions}>
+          <Button
+            type="button"
+            size="lg"
+            pending={isPending}
+            onClick={accept}
+            data-testid={`bid-accept-${offer.id}`}
+          >
+            {t("accept")}
+          </Button>
+          <button
+            type="button"
+            className={linkClass}
+            disabled={isPending}
+            onClick={decline}
+            data-testid={`bid-decline-${offer.id}`}
+          >
+            {t("decline")}
+          </button>
+          {error ? (
+            <p role="alert" className="w-full text-accent">
+              {error}
+            </p>
+          ) : null}
+        </div>
+      )}
     </article>
   );
 }

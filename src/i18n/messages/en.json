@@ -578,7 +578,7 @@
     },
     "expired": {
       "title": "The date has passed.",
-      "text": "{offers, plural, =0 {The shoot no longer takes offers.} other {No new offers can come in.}} With a new date it is open again.",
+      "text": "{offers, plural, =0 {The shoot no longer takes offers. With a new date it is open again.} one {With a new date the shoot is open again and you can accept the offer.} other {With a new date the shoot is open again and you can accept an offer.}}",
       "changeDate": "Change the date"
     },
     "blocked": {

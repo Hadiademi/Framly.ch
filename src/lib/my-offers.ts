@@ -28,8 +28,13 @@ export type MyOffer = {
   status: Enums["bid_status"];
   created_at: string;
   stage: OfferStage;
-  /** Null when the shoot went to someone else: RLS shows it no longer. */
+  /** Null when the shoot went to someone else: its page is no longer theirs to open. */
   shoot: OfferedShoot | null;
+  /** What the offer was for, whoever got the shoot. Null once Framly took it down. */
+  about: Pick<
+    OfferedShoot,
+    "title" | "location_city" | "canton" | "shoot_date" | "start_time"
+  > | null;
 };
 
 /** Every offer the photographer has sent, newest first. */
@@ -46,7 +51,17 @@ export async function getMyOffers(
     .eq("photographer_id", photographerId)
     .order("created_at", { ascending: false });
 
-  return (data ?? []).map((o) => ({ ...o, stage: offerStage(o.status, o.shoot, today) }));
+  const offers = data ?? [];
+  const { data: given } = offers.some((o) => !o.shoot)
+    ? await supabase.rpc("my_offered_shoots")
+    : { data: null };
+  const givenBy = new Map((given ?? []).map((g) => [g.id, g]));
+
+  return offers.map((o) => ({
+    ...o,
+    stage: offerStage(o.status, o.shoot, today),
+    about: o.shoot ?? givenBy.get(o.shoot_id) ?? null,
+  }));
 }
 
 /** What a row about an offer shows beside it, all by shoot id. */

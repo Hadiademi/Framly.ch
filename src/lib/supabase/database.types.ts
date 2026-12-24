@@ -1193,6 +1193,17 @@ export type Database = {
         Args: { p_conversation_id: string }
         Returns: undefined
       }
+      my_offered_shoots: {
+        Args: never
+        Returns: {
+          canton: Database["public"]["Enums"]["canton"]
+          id: string
+          location_city: string
+          shoot_date: string
+          start_time: string | null
+          title: string
+        }[]
+      }
       photographer_booked_dates: {
         Args: { p_photographer_id: string }
         Returns: string[]

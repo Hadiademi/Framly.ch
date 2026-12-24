@@ -578,7 +578,7 @@
     },
     "expired": {
       "title": "La date est passée.",
-      "text": "{offers, plural, =0 {La mission n’accepte plus d’offres.} other {Aucune nouvelle offre ne peut arriver.}} Avec une nouvelle date, elle est de nouveau ouverte.",
+      "text": "{offers, plural, =0 {La mission n’accepte plus d’offres. Avec une nouvelle date, elle est de nouveau ouverte.} one {Avec une nouvelle date, la mission est de nouveau ouverte et tu peux accepter l’offre.} other {Avec une nouvelle date, la mission est de nouveau ouverte et tu peux accepter une offre.}}",
       "changeDate": "Changer la date"
     },
     "blocked": {

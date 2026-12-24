@@ -30,7 +30,7 @@ export function OfferRows({
   return (
     <Rows>
       {offers.map((offer) => {
-        const { shoot, stage } = offer;
+        const { shoot, about, stage } = offer;
         const conversation = shoot ? extras.conversations.get(shoot.id) : undefined;
         const sent = t("sent", whenWords(offer.created_at, now, locale));
         return (
@@ -40,14 +40,14 @@ export function OfferRows({
             picture={
               <ShootPicture
                 url={shoot ? extras.covers.get(shoot.id) : null}
-                place={shoot ? locate(shoot.location_city, shoot.canton).place : null}
-                label={shoot ? reliefText(tKit, shoot.location_city) : undefined}
+                place={about ? locate(about.location_city, about.canton).place : null}
+                label={about ? reliefText(tKit, about.location_city) : undefined}
               />
             }
-            title={shoot?.title ?? t("goneTitle")}
+            title={about?.title ?? t("goneTitle")}
             href={shoot ? `/shoots/${shoot.id}` : undefined}
             details={
-              shoot ? `${shoot.location_city}, ${whenText(tKit, locale, shoot)}` : sent
+              about ? `${about.location_city}, ${whenText(tKit, locale, about)}` : sent
             }
             end={
               <>

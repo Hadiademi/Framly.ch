@@ -42,7 +42,8 @@ export async function getUnreadNotificationCount(): Promise<number> {
 /**
  * A page of the current user's notifications, newest first. Returns `hasMore`
  * so the client can offer a "load more" without a separate count query. What
- * the caller may no longer see (a shoot given to someone else) stays null.
+ * the caller may no longer see stays null; of a shoot given to someone else
+ * they still read the title.
  */
 export async function getNotificationsPage({
   offset,
@@ -89,6 +90,11 @@ export async function getNotificationsPage({
       ),
   ]);
   const shootBy = new Map((shoots ?? []).map((s) => [s.id, s]));
+  // A shoot given to someone else is no longer readable; which one it was still is.
+  const { data: given } = list.some((r) => r.bid_id && r.shoot_id && !shootBy.has(r.shoot_id))
+    ? await supabase.rpc("my_offered_shoots")
+    : { data: null };
+  const givenBy = new Map((given ?? []).map((g) => [g.id, g]));
   const bidBy = new Map((bids ?? []).map((b) => [b.id, b]));
   const conversationBy = new Map((conversations ?? []).map((c) => [c.shoot_id, c]));
 
@@ -120,7 +126,7 @@ export async function getNotificationsPage({
       conversationId:
         (r.type === "message_received" && r.shoot_id && conversationBy.get(r.shoot_id)?.id) ||
         null,
-      title: shoot?.title ?? null,
+      title: shoot?.title ?? (r.shoot_id && givenBy.get(r.shoot_id)?.title) ?? null,
       readAt: r.read_at,
       createdAt: r.created_at,
       name: nameBy.get(otherId(r) ?? "") || null,

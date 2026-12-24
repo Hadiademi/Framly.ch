@@ -147,6 +147,7 @@ export async function OwnerView({
           }
           lead={expiredNotice}
           note={pastNote}
+          closed={expired}
         />
       ) : (
         <>
