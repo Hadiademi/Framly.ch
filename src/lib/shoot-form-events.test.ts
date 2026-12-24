@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { SHOOT_FORM_EVENTS, claimShootFormEvent, funnelTable } from "./shoot-form-events";
+import {
+  SHOOT_FORM_EVENTS,
+  claimShootFormEvent,
+  endShootFormVisit,
+  funnelTable,
+  shootFormVisit,
+} from "./shoot-form-events";
 
 describe("funnelTable", () => {
   it("returns all events in funnel order with zeros when nothing was counted", () => {
@@ -73,12 +79,14 @@ describe("claimShootFormEvent", () => {
   it("after published, the next order in the same tab counts again as a new visit", () => {
     const store = session();
     const first = claimShootFormEvent(store, "step_1", newId);
-    expect(claimShootFormEvent(store, "published", newId)).toBe(first);
+    expect(shootFormVisit(store)).toBe(first);
+    endShootFormVisit(store);
+    expect(shootFormVisit(store)).toBeNull();
 
     const second = claimShootFormEvent(store, "step_1", newId);
     expect(second).not.toBeNull();
     expect(second).not.toBe(first);
-    expect(claimShootFormEvent(store, "published", newId)).toBe(second);
+    expect(shootFormVisit(store)).toBe(second);
   });
 
   it("survives a broken sent list", () => {

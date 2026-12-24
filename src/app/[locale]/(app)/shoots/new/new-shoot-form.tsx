@@ -19,7 +19,11 @@ import type { LandingTypePhotos } from "@/lib/landing-photographers";
 import type { ShootFormStart } from "@/lib/shoot-form-start";
 import { createShootSchema, type CreateShootInput } from "@/lib/validation/shoot";
 import { createShootAction, addShootImage } from "@/lib/actions/shoots";
-import { useShootFormTracking } from "@/lib/use-shoot-form-tracking";
+import {
+  currentShootFormVisit,
+  finishShootFormVisit,
+  useShootFormTracking,
+} from "@/lib/use-shoot-form-tracking";
 import { errorKey } from "@/lib/error-messages";
 import { track } from "@/lib/track";
 import { downscaleImage } from "@/lib/image-downscale";
@@ -399,7 +403,7 @@ export default function NewShootForm({
 
   async function onSubmit(values: CreateShootInput) {
     setServerError(null);
-    const result = await createShootAction(values);
+    const result = await createShootAction(values, currentShootFormVisit());
     if (!result.ok) {
       setServerError(tErr(errorKey(result.error)));
       if (result.error === "needs_password") {
@@ -413,7 +417,7 @@ export default function NewShootForm({
     }
     published.current = true;
     track("post_shoot");
-    trackForm("published");
+    finishShootFormVisit();
     // The shoot exists now — drop the saved draft (and its photos) so the
     // next visit is clean.
     void dropDraft(browserDraftStorage(), photoSaver, draftKeyRef.current);

@@ -123,7 +123,9 @@ export async function loginAction(raw: unknown): Promise<ActionResult> {
 
 export async function logoutAction(): Promise<void> {
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  // This device only: signing out on the phone must not end the work on the
+  // computer. A new password still ends every session.
+  await supabase.auth.signOut({ scope: "local" });
   const locale = await getLocale();
   redirect({ href: "/", locale });
 }

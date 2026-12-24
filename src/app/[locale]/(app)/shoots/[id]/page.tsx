@@ -7,8 +7,9 @@ import { getProfile } from "@/lib/auth";
 import { buildAlternates } from "@/lib/seo";
 import { NOINDEX } from "@/lib/seo-indexing";
 import { createPublicClient } from "@/lib/supabase/public";
-import { loadShoot } from "./data";
+import { loadShoot, loadShootAsAdmin, type ShootDetail } from "./data";
 import { OwnerView } from "./owner-view";
+import { Brief } from "./parts";
 import { PhotographerView } from "./photographer-view";
 import { VisitorView } from "./visitor-view";
 
@@ -75,7 +76,11 @@ export default async function ShootDetailPage({
 }) {
   const [{ id }, sp, profile] = await Promise.all([params, searchParams, getProfile()]);
   const shoot = await loadShoot(id);
-  if (!shoot) notFound();
+  if (!shoot) {
+    const hidden = profile?.is_admin ? await loadShootAsAdmin(id) : null;
+    if (!hidden) notFound();
+    return <HiddenShoot shoot={hidden} />;
+  }
 
   return (
     <>
@@ -96,16 +101,25 @@ export default async function ShootDetailPage({
   );
 }
 
+/** Suspended, or somebody's booking: only the admin gets to it, to decide about it. */
+async function HiddenShoot({ shoot }: { shoot: ShootDetail }) {
+  const t = await getTranslations("shootDetail");
+  return (
+    <>
+      <Brief
+        shoot={shoot}
+        second={shoot.is_suspended ? t("blocked.title") : shoot.location_city}
+      />
+      <AdminPanel shoot={shoot} />
+    </>
+  );
+}
+
 /**
- * Admins moderate a shoot from its own page, whichever view they get above.
- * Once it is suspended they no longer see it here; it is lifted again from
- * /admin/shoots.
+ * Admins moderate a shoot from its own page, whichever view they get above,
+ * and find it here again once it is suspended.
  */
-async function AdminPanel({
-  shoot,
-}: {
-  shoot: NonNullable<Awaited<ReturnType<typeof loadShoot>>>;
-}) {
+async function AdminPanel({ shoot }: { shoot: ShootDetail }) {
   const t = await getTranslations("admin");
   return (
     <Section>

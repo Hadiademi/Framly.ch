@@ -41,6 +41,8 @@ const { after } = vi.hoisted(() => ({
 }));
 vi.mock("next/server", () => ({ after }));
 vi.mock("@/lib/observability", () => ({ captureError: vi.fn() }));
+const { trackShootFormEvent } = vi.hoisted(() => ({ trackShootFormEvent: vi.fn() }));
+vi.mock("@/lib/actions/shoot-form-tracking", () => ({ trackShootFormEvent }));
 
 import { acceptBidAction, cancelShootAction, createShootAction, updateShootAction } from "./shoots";
 
@@ -102,6 +104,14 @@ describe("acceptBidAction", () => {
     expect(notifyEmail).toHaveBeenCalledWith(expect.objectContaining({ kind: "bid_accepted", shootId: "shoot-1" }));
   });
 
+  it("says that nothing can be accepted once the day has passed", async () => {
+    createClient.mockResolvedValue({
+      rpc: vi.fn().mockResolvedValue({ error: { code: "P0001", message: "shoot date passed" } }),
+    });
+    await expect(acceptBidAction("bid-1")).resolves.toEqual({ ok: false, error: "shoot_closed" });
+    expect(notifyEmail).not.toHaveBeenCalled();
+  });
+
   it("still reports success when the conversation can't be found", async () => {
     fakeAccept({ bids: { photographer_id: "photog-1", shoot_id: "shoot-1" } });
     await expect(acceptBidAction("bid-1")).resolves.toEqual({ ok: true, conversationId: null });
@@ -123,6 +133,37 @@ const openShoot = {
   budgetMinChf: Number.NaN,
   budgetMaxChf: undefined,
 };
+
+// The form's own report of a published order got lost when it left the page.
+describe("the order form's funnel", () => {
+  function fakeInsert(result: { data: unknown; error: unknown }) {
+    rateLimit.mockResolvedValue(true);
+    getProfile.mockResolvedValue({ role: "client" });
+    createClient.mockResolvedValue({
+      from: vi.fn(() => ({
+        insert: () => ({ select: () => ({ single: vi.fn().mockResolvedValue(result) }) }),
+      })),
+    });
+  }
+
+  it("counts an order as published with the visit it came from", async () => {
+    fakeInsert({ data: { id: "s1" }, error: null });
+    await createShootAction(openShoot, "visit-1");
+    expect(trackShootFormEvent).toHaveBeenCalledExactlyOnceWith({
+      visitId: "visit-1",
+      event: "published",
+      locale: "de",
+    });
+  });
+
+  it("counts nothing when the order was not saved, or came without a visit", async () => {
+    fakeInsert({ data: null, error: { code: "XX000", message: "boom" } });
+    await createShootAction(openShoot, "visit-1");
+    fakeInsert({ data: { id: "s1" }, error: null });
+    await createShootAction(openShoot);
+    expect(trackShootFormEvent).not.toHaveBeenCalled();
+  });
+});
 
 describe("open budget", () => {
   it("createShootAction inserts null budgets", async () => {

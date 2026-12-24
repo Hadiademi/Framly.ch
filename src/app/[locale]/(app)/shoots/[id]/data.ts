@@ -1,4 +1,5 @@
 import "server-only";
+import { adminPageClient } from "@/lib/admin/guard";
 import { avatarSrc } from "@/lib/avatar-url";
 import { zurichDateString } from "@/lib/billing/zurich";
 import { zurichDayKey } from "@/lib/format";
@@ -12,7 +13,19 @@ import { createClient } from "@/lib/supabase/server";
  * through their own session (RLS). Null when the shoot is not visible to them.
  */
 export async function loadShoot(id: string) {
-  const supabase = await createClient();
+  return readShoot(await createClient(), id);
+}
+
+/**
+ * The same for the admin who decides about it: a suspended shoot is hidden
+ * from their own session too. adminPageClient() proves first who is asking.
+ */
+export async function loadShootAsAdmin(id: string) {
+  const supabase = await adminPageClient();
+  return supabase && readShoot(supabase, id);
+}
+
+async function readShoot(supabase: Awaited<ReturnType<typeof createClient>>, id: string) {
   const { data: shoot } = await supabase.from("shoots").select("*").eq("id", id).maybeSingle();
   if (!shoot) return null;
 
