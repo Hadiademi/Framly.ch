@@ -76,6 +76,7 @@ export async function OwnerView({
   }
 
   const [booking] = offers;
+  const shootDate = formatLongDate(shoot.shoot_date, locale);
   let top: ReactNode;
   let actions: ReactNode = null;
   const openActions = (
@@ -94,19 +95,36 @@ export async function OwnerView({
       actions = <CancelShootButton shootId={shoot.id} booked />;
     }
   } else if (stage === "cancelled") {
-    top = <Cancelled shoot={shoot} />;
+    top = <Cancelled shoot={shoot} booking={booking ?? null} past={past} />;
   } else if (stage === "blocked") {
-    top = (
-      <Section space="top">
-        <Title second={t("blocked.title")}>{shoot.title}</Title>
-        <p className={`${leadClass} pt-8`}>
-          {t("blocked.text")}{" "}
-          <a href={`mailto:${CONTACT_EMAIL}`} className="underline underline-offset-4 hover:text-accent">
-            {CONTACT_EMAIL}
-          </a>
-        </p>
-      </Section>
+    const title = <Title second={t("blocked.title")}>{shoot.title}</Title>;
+    const why = (
+      <p className={leadClass}>
+        {t("blocked.text")}{" "}
+        <a href={`mailto:${CONTACT_EMAIL}`} className="underline underline-offset-4 hover:text-accent">
+          {CONTACT_EMAIL}
+        </a>
+      </p>
     );
+    top =
+      offers.length > 0 ? (
+        <Offers
+          offers={offers}
+          shootDate={shootDate}
+          title={title}
+          lead={
+            <Section space="none">
+              <div className="pb-14">{why}</div>
+            </Section>
+          }
+          closed
+        />
+      ) : (
+        <Section space="top">
+          {title}
+          <div className="pt-8">{why}</div>
+        </Section>
+      );
     actions = openActions;
   } else {
     const expired = stage === "expired";
@@ -130,7 +148,7 @@ export async function OwnerView({
       offers.length > 0 ? (
         <Offers
           offers={offers}
-          shootDate={formatLongDate(shoot.shoot_date, locale)}
+          shootDate={shootDate}
           title={
             <Title
               second={
@@ -327,27 +345,7 @@ async function Booking({
             >
               {whenText(tKit, locale, shoot)}
             </Fact>
-            <Fact
-              label={t("photographer")}
-              end={
-                person ? (
-                  <Link
-                    href={`/photographers/${person.id}`}
-                    className="underline underline-offset-[5px] hover:text-accent"
-                  >
-                    {t("profile")}
-                  </Link>
-                ) : null
-              }
-            >
-              {name} {person?.verified ? <Verified>{tKit("verified")}</Verified> : null}
-            </Fact>
-            {booking ? <Fact label={t("price")}>{formatCHF(booking.amountChf)}</Fact> : null}
-            {booking?.message ? (
-              <Fact label={t("offerMessage")}>
-                <span className="whitespace-pre-line">{booking.message}</span>
-              </Fact>
-            ) : null}
+            <BookingFacts booking={booking} />
             <ContactReveal shootId={shoot.id} />
           </Facts>
 
@@ -385,7 +383,49 @@ async function Booking({
   );
 }
 
-async function Cancelled({ shoot }: { shoot: ShootDetail }) {
+/** Who was chosen, for how much, and what they wrote with it. */
+async function BookingFacts({ booking }: { booking: Offer | null }) {
+  const [t, tKit] = await Promise.all([getTranslations("shootDetail"), getTranslations("kit")]);
+  const person = booking?.person ?? null;
+  return (
+    <>
+      <Fact
+        label={t("photographer")}
+        end={
+          person ? (
+            <Link
+              href={`/photographers/${person.id}`}
+              className="underline underline-offset-[5px] hover:text-accent"
+            >
+              {t("profile")}
+            </Link>
+          ) : null
+        }
+      >
+        {person?.name ?? t("offers.someone")}{" "}
+        {person?.verified ? <Verified>{tKit("verified")}</Verified> : null}
+      </Fact>
+      {booking ? <Fact label={t("price")}>{formatCHF(booking.amountChf)}</Fact> : null}
+      {booking?.message ? (
+        <Fact label={t("offerMessage")}>
+          <span className="whitespace-pre-line">{booking.message}</span>
+        </Fact>
+      ) : null}
+    </>
+  );
+}
+
+async function Cancelled({
+  shoot,
+  booking,
+  past,
+}: {
+  shoot: ShootDetail;
+  /** Who had been booked, when it was called off only then. */
+  booking: Offer | null;
+  /** The offers that were not chosen. */
+  past: number;
+}) {
   const t = await getTranslations("shootDetail");
   return (
     <Section space="top" data-testid="shoot-stepper-cancelled">
@@ -395,6 +435,12 @@ async function Cancelled({ shoot }: { shoot: ShootDetail }) {
           {t("cancelled.reason", { reason: shoot.cancellation_reason })}
         </p>
       ) : null}
+      {booking ? (
+        <Facts className="mt-8">
+          <BookingFacts booking={booking} />
+        </Facts>
+      ) : null}
+      {past > 0 ? <p className="pt-7 text-mute">{t("pastOffers", { count: past })}</p> : null}
       <div className={`${actionsClass} pt-8`}>
         <Link href="/shoots/new" className={buttonClass("primary", "lg")}>
           {t("newShoot")}

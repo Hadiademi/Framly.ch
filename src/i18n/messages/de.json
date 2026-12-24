@@ -666,6 +666,7 @@
     "waiting": "Wartet auf Antwort",
     "booked": "Gebucht",
     "over": "Vorbei",
+    "older": "{count, plural, one {Ein älteres zeigen} other {# ältere zeigen}}",
     "sent": "Gesendet {day, select, today {heute} yesterday {gestern} week {am {weekday}} other {am {date}}}.",
     "dayOver": "Der Tag ist vorbei, der Auftrag noch nicht abgeschlossen.",
     "change": "Angebot ändern",

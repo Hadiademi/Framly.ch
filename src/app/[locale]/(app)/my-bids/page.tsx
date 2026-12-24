@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { redirect, Link } from "@/i18n/navigation";
-import { Heading, Section, Title } from "@/components/kit/text";
+import { Heading, linkClass, Section, Title } from "@/components/kit/text";
 import { OfferRows } from "@/components/offer-rows";
 import { buttonClass } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -15,6 +15,9 @@ import { createClient } from "@/lib/supabase/server";
 export const metadata: Metadata = { robots: NOINDEX };
 
 export const dynamic = "force-dynamic";
+
+/** Further back the past ones are folded away. */
+const OVER_SHOWN = 6;
 
 export default async function MyBidsPage() {
   const [profile, locale] = await Promise.all([getProfile(), getLocale()]);
@@ -86,7 +89,27 @@ export default async function MyBidsPage() {
           .map((part, i) => (
             <Section key={part.key} space={i === 0 ? "near" : "gap"}>
               <Heading className="pb-[22px]">{t(part.key)}</Heading>
-              <OfferRows offers={part.offers} extras={extras} now={now} today={today} />
+              <OfferRows
+                offers={part.key === "over" ? part.offers.slice(0, OVER_SHOWN) : part.offers}
+                extras={extras}
+                now={now}
+                today={today}
+              />
+              {part.key === "over" && part.offers.length > OVER_SHOWN ? (
+                <details>
+                  <summary className={`${linkClass} mt-3 cursor-pointer list-none`}>
+                    {t("older", { count: part.offers.length - OVER_SHOWN })}
+                  </summary>
+                  <div className="pt-3">
+                    <OfferRows
+                      offers={part.offers.slice(OVER_SHOWN)}
+                      extras={extras}
+                      now={now}
+                      today={today}
+                    />
+                  </div>
+                </details>
+              ) : null}
             </Section>
           ))}
       </div>

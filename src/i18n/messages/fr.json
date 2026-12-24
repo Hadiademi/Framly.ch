@@ -666,6 +666,7 @@
     "waiting": "En attente de réponse",
     "booked": "Réservées",
     "over": "Terminées",
+    "older": "{count, plural, one {Afficher une plus ancienne} other {Afficher # plus anciennes}}",
     "sent": "Envoyée {day, select, today {aujourd’hui} yesterday {hier} week {{weekday}} other {le {date}}}.",
     "dayOver": "Le jour est passé, la mission n’est pas encore clôturée.",
     "change": "Modifier l’offre",

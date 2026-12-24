@@ -148,7 +148,7 @@ function PlaceForm({ basics, saveBasics, close }: Props & { close: () => void })
     }
     const read = readTyped(await loadPlaces().catch(() => null), left);
     if (read.is === "place") {
-      const chosen = choose(read.place.name, read.place.canton);
+      const chosen = choose(read.name, read.place.canton);
       save(() => saveBasics(chosen));
     } else if (read.is === "own") {
       choose(read.name, "");

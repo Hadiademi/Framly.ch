@@ -56,9 +56,9 @@ export function WhereWhen({
     clearErrors(["locationCity", "locationPostcode", "canton"]);
   }
 
-  function choose(place: Place) {
+  function choose(place: Place, name = place.name) {
     setOwn(false);
-    fill(place.name, place.severalPostcodes ? "" : place.postcode, place.canton);
+    fill(name, place.severalPostcodes ? "" : place.postcode, place.canton);
   }
 
   async function leave(text: string) {
@@ -68,7 +68,7 @@ export function WhereWhen({
     const read = readTyped(await loadPlaces().catch(() => null), text);
     if (lastTyped.current !== text) return;
     if (read.is === "place") {
-      choose(read.place);
+      choose(read.place, read.name);
     } else if (read.is === "own") {
       setOwn(true);
       fill(read.name, read.postcode, "");
@@ -94,7 +94,7 @@ export function WhereWhen({
           testId="shoot-place"
           label={t("placeLabel")}
           shown={typed?.text ?? city ?? ""}
-          onPick={choose}
+          onPick={(picked) => choose(picked)}
           onLeave={(text) => void leave(text)}
           hint={
             city && !typed

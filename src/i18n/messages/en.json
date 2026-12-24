@@ -666,6 +666,7 @@
     "waiting": "Waiting for an answer",
     "booked": "Booked",
     "over": "Over",
+    "older": "{count, plural, one {Show one older} other {Show # older}}",
     "sent": "Sent {day, select, today {today} yesterday {yesterday} week {on {weekday}} other {on {date}}}.",
     "dayOver": "The day is over, the shoot is not closed yet.",
     "change": "Change offer",

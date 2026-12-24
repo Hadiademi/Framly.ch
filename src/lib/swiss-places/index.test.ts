@@ -150,6 +150,23 @@ describe("readTyped", () => {
     expect(readTyped(file, "Wil")).toEqual({ is: "several" });
   });
 
+  it("keeps the district somebody wrote, and nothing the place says itself", () => {
+    const saved = (typed: string) => {
+      const read = readTyped(file, typed);
+      return read.is === "place" ? [read.name, read.place.canton] : read.is;
+    };
+    expect(saved("Zürich Seefeld")).toEqual(["Zürich Seefeld", "ZH"]);
+    expect(saved("8008 Zürich Seefeld")).toEqual(["Zürich Seefeld", "ZH"]);
+    expect(saved("zürich")).toEqual(["Zürich", "ZH"]);
+    expect(saved("Chur GR")).toEqual(["Chur", "GR"]);
+    expect(saved("Genf")).toEqual(["Genève", "GE"]);
+    // On the map it is still the town.
+    expect(resolvePlace(file, "Zürich Seefeld", "ZH")).toMatchObject({
+      exact: true,
+      place: { name: "Zürich" },
+    });
+  });
+
   it("keeps what the directory does not know, postcode and name apart", () => {
     expect(readTyped(file, "9490 Vaduz")).toEqual({ is: "own", postcode: "9490", name: "Vaduz" });
     expect(readTyped(file, " Konstanz ")).toEqual({ is: "own", postcode: "", name: "Konstanz" });

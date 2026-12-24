@@ -203,7 +203,12 @@ export function placeAsTyped(file: PlacesFile, query: string): Place | null {
 
 /** What a place field was left with, when nothing was chosen from its list. */
 export type TypedPlace =
-  | { is: "place"; place: Place }
+  | {
+      is: "place";
+      place: Place;
+      /** What to save: the place's name, with the district if one was written ("Zürich Seefeld"). */
+      name: string;
+    }
   /** The list has more than one for it. */
   | { is: "several" }
   /** Not in the directory (abroad, a hamlet): taken as written, its canton is asked. */
@@ -211,13 +216,27 @@ export type TypedPlace =
   /** No name in it. */
   | { is: "nothing" };
 
+/** Postcode and name as they stand in the field. */
+function splitTyped(typed: string): { postcode: string; name: string } {
+  const [, postcode = "", rest = ""] = /^\s*(\d{4}(?!\d))?([\s\S]*)$/.exec(typed) ?? [];
+  return { postcode, name: rest.replace(/^[\s,]+/, "").trim() };
+}
+
+/** The directory's name, unless what was typed says more than it. */
+function nameAsTyped(place: Place, typed: string): string {
+  const { name } = splitTyped(typed);
+  const known = normalizePlaceName(place.name);
+  const said = normalizePlaceName(name);
+  const more = said.startsWith(`${known} `) && said !== `${known} ${place.canton.toLowerCase()}`;
+  return more ? name : place.name;
+}
+
 /** `file` is null when the directory could not be loaded: then every name is taken. */
 export function readTyped(file: PlacesFile | null, typed: string): TypedPlace {
   const place = file && placeAsTyped(file, typed);
-  if (place) return { is: "place", place };
+  if (place) return { is: "place", place, name: nameAsTyped(place, typed) };
   if (file && searchPlaces(file, typed).length > 1) return { is: "several" };
-  const [, postcode = "", rest = ""] = /^\s*(\d{4}(?!\d))?([\s\S]*)$/.exec(typed) ?? [];
-  const name = rest.replace(/^[\s,]+/, "").trim();
+  const { postcode, name } = splitTyped(typed);
   return /\p{L}/u.test(name) ? { is: "own", postcode, name } : { is: "nothing" };
 }
 

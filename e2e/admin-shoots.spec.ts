@@ -56,6 +56,10 @@ test.describe("admin shoot moderation", () => {
     await panel.getByTestId("admin-shoot-suspend").click();
     await confirmDialog(admin);
     await expect(panel.getByTestId("admin-shoot-suspend")).toHaveText("Sperre aufheben");
+    // The page stays theirs to look at: nobody else can open it now.
+    await admin.reload();
+    await expect(admin.getByRole("heading", { level: 1 })).toContainText(title);
+    await expect(panel.getByTestId("admin-shoot-suspend")).toHaveText("Sperre aufheben");
 
     // Gone for visitors at once — not after the landing cache's minute.
     expect(await landingLinksTo(visitor, shootId)).toBe(false);

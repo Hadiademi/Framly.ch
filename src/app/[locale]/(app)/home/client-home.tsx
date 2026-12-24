@@ -106,8 +106,9 @@ async function Top({
   isNew: boolean;
   greeting: string;
 }) {
-  const [t, tDirectory, words, dots] = await Promise.all([
+  const [t, tDetail, tDirectory, words, dots] = await Promise.all([
     getTranslations("home.client"),
+    getTranslations("shootDetail"),
     getTranslations("directory"),
     first ? shootWords(first, offers) : nextWords(isNew),
     dotsFor(first, offers),
@@ -136,6 +137,14 @@ async function Top({
               {words.action}
             </Link>
             {words.more}
+            {/* The next shoot is always one tap away; wider screens have it in the header. */}
+            {words.href === "/shoots/new" ? null : (
+              <span className="min-[1181px]:hidden">
+                <TextLink href="/shoots/new" data-testid="home-create">
+                  {tDetail("newShoot")}
+                </TextLink>
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -255,7 +264,6 @@ async function shootWords(shoot: ClientShoot, offers: Offer[]): Promise<Words> {
         text: t("reviewText", { title }),
         href: page,
         action: tShoots("review"),
-        more: <TextLink href="/shoots/new">{tShoots("create")}</TextLink>,
       };
     default:
       return nextWords(false);
