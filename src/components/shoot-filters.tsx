@@ -24,7 +24,7 @@ export type ShootSearch = {
   q?: string;
   near?: string;
   km?: string;
-  /** Without it the nearest come first. */
+  /** Without it the nearest come first. Not together with `km`. */
   sort?: "new";
 };
 
@@ -50,6 +50,8 @@ export function ShootFilters({
   const router = useRouter();
   const { type = "", canton, discipline = "", budgetMax = "", q = "", km = "" } = search;
 
+  const newest = search.sort === "new";
+
   /** Any change starts again on the first page. */
   function href(changes: ShootSearch) {
     const next = Object.entries({ ...search, ...changes }).filter(([, value]) => value);
@@ -72,7 +74,7 @@ export function ShootFilters({
       ? DISTANCES.map((d) => ({
           value: String(d),
           label: t("km", { km: d }),
-          href: href({ km: String(d), canton: undefined }),
+          href: href({ km: String(d), canton: undefined, sort: undefined }),
         }))
       : []),
   ];
@@ -121,28 +123,32 @@ export function ShootFilters({
     ),
     place: () => (
       <PickWord
-        label={place ?? t("placeWord")}
+        label={newest ? t("newestWord") : (place ?? t("placeWord"))}
         ariaLabel={t("placeLabel")}
-        value={search.near ?? ""}
-        choices={
-          search.near
+        value={newest ? "new" : (search.near ?? "")}
+        choices={[
+          ...(search.near || newest
             ? [
                 {
                   value: "",
                   label: home ? t("ownPlace", { place: home }) : t("noPlace"),
-                  href: href({ near: undefined, km: home ? km : undefined }),
+                  href: href({ near: undefined, km: home ? km : undefined, sort: undefined }),
                 },
               ]
-            : []
-        }
+            : []),
+          // Without a place the newest come first anyway.
+          ...(place && !km
+            ? [{ value: "new", label: t("newestFirst"), href: href({ sort: "new" }) }]
+            : []),
+        ]}
         testId="filter-place"
       >
         {(close) => (
           <PlaceField
-            shown={place ?? ""}
+            shown={newest ? "" : (place ?? "")}
             testId="filter-near"
             onPick={(next) => {
-              go({ near: next.name });
+              go({ near: next.name, sort: undefined });
               close();
             }}
           />
@@ -157,7 +163,18 @@ export function ShootFilters({
   return (
     <div className="flex flex-col gap-4">
       <div className={sentenceClass}>
-        {t.rich(km ? "sentenceKm" : canton ? "sentenceCanton" : "sentence", words)}
+        {t.rich(
+          km
+            ? "sentenceKm"
+            : canton
+              ? newest
+                ? "sentenceCantonNewest"
+                : "sentenceCanton"
+              : newest
+                ? "sentenceNewest"
+                : "sentence",
+          words
+        )}
       </div>
       <div className={pickRowClass}>
         <PickWord
@@ -230,19 +247,6 @@ export function ShootFilters({
             />
           )}
         </PickWord>
-        {place ? (
-          <PickWord
-            quiet
-            label={t(search.sort ? "newestFirst" : "nearestFirst")}
-            ariaLabel={t("sortLabel")}
-            value={search.sort ?? ""}
-            choices={[
-              { value: "", label: t("nearestFirst"), href: href({ sort: undefined }) },
-              { value: "new", label: t("newestFirst"), href: href({ sort: "new" }) },
-            ]}
-            testId="filter-sort"
-          />
-        ) : null}
         {refined ? (
           <Link
             href={href({

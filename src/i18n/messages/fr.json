@@ -510,9 +510,10 @@
     "visitorPost": "Je veux publier une mission",
     "clientTitle": "Tu cherches quelqu’un ?",
     "clientSecond": "Ta mission s’allume ici dès que tu la publies.",
-    "sortLabel": "Ordre",
-    "nearestFirst": "Les plus proches d’abord",
-    "newestFirst": "Les plus récentes d’abord"
+    "newestFirst": "Les plus récentes d’abord",
+    "newestWord": "les plus récentes",
+    "sentenceNewest": "Montre-moi <type></type> dans <scope></scope>, d’abord <place></place>.",
+    "sentenceCantonNewest": "Montre-moi <type></type> <scope></scope>, d’abord <place></place>."
   },
   "shootDetail": {
     "client": "Client·e",

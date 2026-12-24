@@ -89,7 +89,7 @@ export default async function BrowseShootsPage({
     q,
     near: picked?.name,
     km: km?.toString(),
-    sort: sp.sort === "new" ? "new" : undefined,
+    sort: sp.sort === "new" && from && !km ? "new" : undefined,
   };
 
   // Shoots whose date has passed take no more offers (RLS), so nobody sees them.

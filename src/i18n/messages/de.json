@@ -510,9 +510,10 @@
     "visitorPost": "Ich möchte selbst etwas ausschreiben",
     "clientTitle": "Suchst du selbst jemanden?",
     "clientSecond": "Dein Auftrag geht hier als Licht an, sobald du ihn veröffentlichst.",
-    "sortLabel": "Reihenfolge",
-    "nearestFirst": "Nächste zuerst",
-    "newestFirst": "Neuste zuerst"
+    "newestFirst": "Neuste zuerst",
+    "newestWord": "die neusten",
+    "sentenceNewest": "Zeig mir <type></type> in <scope></scope>, zuerst <place></place>.",
+    "sentenceCantonNewest": "Zeig mir <type></type> <scope></scope>, zuerst <place></place>."
   },
   "shootDetail": {
     "client": "Auftraggeber:in",

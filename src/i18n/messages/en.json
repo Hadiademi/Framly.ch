@@ -510,9 +510,10 @@
     "visitorPost": "I want to post a shoot myself",
     "clientTitle": "Looking for someone yourself?",
     "clientSecond": "Your shoot lights up here as soon as you post it.",
-    "sortLabel": "Order",
-    "nearestFirst": "Nearest first",
-    "newestFirst": "Newest first"
+    "newestFirst": "Newest first",
+    "newestWord": "the newest",
+    "sentenceNewest": "Show me <type></type> in <scope></scope>, starting with <place></place>.",
+    "sentenceCantonNewest": "Show me <type></type> <scope></scope>, starting with <place></place>."
   },
   "shootDetail": {
     "client": "Client",
