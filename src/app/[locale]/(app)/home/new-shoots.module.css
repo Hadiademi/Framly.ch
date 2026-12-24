@@ -1,0 +1,99 @@
+/* The words and the list lie on the night map; on phones all three follow
+   each other. */
+.top {
+  display: grid;
+  padding-top: clamp(20px, 2.4vw, 40px);
+}
+.top > * {
+  grid-area: 1 / 1;
+}
+.map {
+  align-self: start;
+  width: 56%;
+  /* Never under the list. */
+  margin-left: clamp(0px, 44% - 360px, 17%);
+}
+.words {
+  position: relative;
+  z-index: 3;
+  width: 40%;
+  padding-top: clamp(16px, 2vw, 32px);
+  /* The lights under it stay within reach, the words legible on the relief. */
+  pointer-events: none;
+  text-shadow:
+    0 0 6px var(--paper),
+    0 0 22px var(--paper);
+}
+.list {
+  position: relative;
+  z-index: 3;
+  align-self: end;
+  justify-self: end;
+  width: max(27%, 330px);
+}
+.light {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 50px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  line-height: 1.3;
+  text-align: left;
+}
+.light:hover {
+  background: var(--chip);
+}
+.light > i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgb(var(--accent-rgb) / 0.45);
+}
+.light[aria-pressed="true"] > i {
+  background: var(--accent);
+}
+.name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.where {
+  color: var(--mute);
+  text-align: right;
+}
+.more {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 999px) {
+  .top {
+    display: flex;
+    flex-direction: column;
+  }
+  .map {
+    align-self: stretch;
+    width: auto;
+    margin: 14px calc(var(--gutter) * -1) 10px;
+  }
+  .words,
+  .list {
+    align-self: stretch;
+    width: auto;
+  }
+  .words {
+    padding-top: 0;
+  }
+  /* The way to an offer belongs on the first screen: the lights beyond three
+     are on the map, and named here once they are chosen. */
+  .light:nth-child(n + 4):not([aria-pressed="true"]) {
+    display: none;
+  }
+}

@@ -1,0 +1,68 @@
+/* Open shoots: the question on the left, the lights on the map beside it, and
+   below them every light as a line. */
+.search {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: 0 24px;
+  padding-top: clamp(16px, 2vw, 32px);
+}
+.intro {
+  position: relative;
+  /* Above the map, for the panels of the filter words. */
+  z-index: 4;
+  padding: clamp(20px, 2.4vw, 40px) 0 16px;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 3fr) 200px;
+  align-items: baseline;
+  gap: 4px 24px;
+  padding: 20px 0;
+}
+.row:hover {
+  background: var(--chip);
+}
+.name {
+  font-size: clamp(24px, 2vw, 32px);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.mark {
+  margin-left: 12px;
+  font-size: 16px;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.budget {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+@media (max-width: 999px) {
+  .search {
+    display: flex;
+    flex-direction: column;
+    padding-top: 0;
+  }
+  .intro {
+    padding: 20px 0 0;
+  }
+  .search > :last-child {
+    margin-top: 14px;
+  }
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+    padding: 16px 0;
+  }
+  .budget {
+    padding-top: 4px;
+    text-align: left;
+  }
+}

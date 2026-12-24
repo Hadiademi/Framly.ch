@@ -1,4 +1,5 @@
 import "server-only";
+import { loginHref } from "@/lib/login-next";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { captureError } from "@/lib/observability";
 
@@ -155,7 +156,8 @@ export async function sendEmail(
   }
 }
 
-function link(kind: EmailKind, locale: Locale, shootId?: string | null): string {
+/** Exported for its test. */
+export function link(kind: EmailKind, locale: Locale, shootId?: string | null): string {
   let path: string;
   if (kind === "welcome") {
     path = `/${locale}/home`;
@@ -167,17 +169,19 @@ function link(kind: EmailKind, locale: Locale, shootId?: string | null): string 
     path = `/${locale}/admin`;
   } else if (kind === "shoot_match_digest" || kind === "comp_granted") {
     path = `/${locale}/shoots`;
+  } else if ((kind === "shoot_invitation" || kind === "shoot_match") && shootId) {
+    // Still open, so there is something to read before signing in.
+    path = `/${locale}/shoots/${shootId}`;
   } else if (
     (kind === "bid_received" ||
       kind === "bid_accepted" ||
       kind === "shoot_cancelled" ||
-      kind === "shoot_invitation" ||
-      kind === "shoot_match" ||
       kind === "zero_bid_rescue" ||
       kind === "review_request") &&
     shootId
   ) {
-    path = `/${locale}/shoots/${shootId}`;
+    // About this one person's shoot: whoever is signed in goes straight on.
+    path = `/${locale}${loginHref(`/shoots/${shootId}`)}`;
   } else {
     path = `/${locale}/my-bids`;
   }

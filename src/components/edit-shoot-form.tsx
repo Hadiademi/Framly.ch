@@ -1,36 +1,47 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
-import { localizedZodResolver } from "@/lib/validation/resolver";
-import { useValidationMessage } from "@/lib/validation/use-validation-message";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
+import { SelectField } from "@/components/kit/field";
+import { Section, TextLink, Title } from "@/components/kit/text";
+import { DetailsFields } from "@/components/shoot-form/details-fields";
+import { focusFirstError, type ShootForm } from "@/components/shoot-form/form";
+import { ShootPreview } from "@/components/shoot-form/shoot-preview";
+import { useAutoTitle } from "@/components/shoot-form/use-auto-title";
+import { useLocated } from "@/components/shoot-form/use-located";
+import { WhereWhen } from "@/components/shoot-form/where-when";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toaster";
 import { useRouter } from "@/i18n/navigation";
-import { createShootSchema, type CreateShootInput } from "@/lib/validation/shoot";
-import { SHOOT_TYPES, DISCIPLINES } from "@/lib/validation/photographer";
 import { updateShootAction } from "@/lib/actions/shoots";
 import { errorKey } from "@/lib/error-messages";
-import { useToast } from "@/components/ui/toaster";
-import { cantonOptions } from "@/lib/canton-names";
+import { SHOOT_TYPES } from "@/lib/validation/photographer";
+import { localizedZodResolver } from "@/lib/validation/resolver";
+import { createShootSchema, type CreateShootInput } from "@/lib/validation/shoot";
+import { useValidationMessage } from "@/lib/validation/use-validation-message";
+import s from "@/components/shoot-form/shoot-form.module.css";
 
-const inputClass =
-  "w-full border border-line bg-surface px-4 py-3 text-ink placeholder:text-mute-2 transition-colors focus:border-ink focus:outline-none";
-
+/** The posting form's fields on one page, for a shoot that is already online. */
 export function EditShootForm({
   shootId,
   initial,
+  coverUrl,
 }: {
   shootId: string;
   initial: CreateShootInput;
+  coverUrl: string | null;
 }) {
   const t = useTranslations("createShoot");
   const validationMessage = useValidationMessage();
   const tShoot = useTranslations("shoot");
+  const tLanding = useTranslations("landing");
   const tErr = useTranslations("errors");
   const tToast = useTranslations("toast");
-  const locale = useLocale();
+  const tKit = useTranslations("kit");
   const { toast } = useToast();
   const router = useRouter();
+  const formRef = useRef<HTMLFormElement>(null);
   const [serverError, setServerError] = useState<string | null>(null);
 
   const {
@@ -44,10 +55,12 @@ export function EditShootForm({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     resolver: localizedZodResolver(createShootSchema) as any,
     defaultValues: initial,
+    shouldFocusError: false,
   });
-
-  const discipline = useWatch({ control, name: "discipline" });
-  const budgetUnclear = useWatch({ control, name: "budgetUnclear" });
+  const form: ShootForm = { register, control, setValue, clearErrors, errors };
+  const [city, canton] = useWatch({ control, name: ["locationCity", "canton"] });
+  const autoTitle = useAutoTitle(control);
+  const located = useLocated(city, canton);
 
   async function onSubmit(values: CreateShootInput) {
     setServerError(null);
@@ -62,129 +75,61 @@ export function EditShootForm({
   }
 
   return (
-    <form
-      onSubmit={handleSubmit(onSubmit)}
-      noValidate
-      className="flex flex-col gap-5"
-    >
-      <div className="flex flex-col gap-1.5">
-        <span className="label text-mute">{tShoot("discipline")}</span>
-        <div className="flex gap-2">
-          {DISCIPLINES.map((d) => (
-            <button
-              key={d}
-              type="button"
-              onClick={() => setValue("discipline", d, { shouldValidate: true })}
-              aria-pressed={discipline === d}
-              className={`press flex-1 border px-5 py-3 text-sm font-medium transition-colors ${
-                discipline === d
-                  ? "border-ink bg-ink text-paper"
-                  : "border-line text-ink hover:border-mute-2"
-              }`}
-            >
-              {tShoot(`disciplines.${d}`)}
-            </button>
-          ))}
-        </div>
+    <Section space="top">
+      <div className={s.head}>
+        <Title second={t("askEdit")}>{initial.title}</Title>
       </div>
-
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="e-type" className="label text-mute">{t("stepType")}</label>
-        <select id="e-type" {...register("type")} className={inputClass}>
-          {SHOOT_TYPES.map((v) => (
-            <option key={v} value={v}>{tShoot(`types.${v}`)}</option>
-          ))}
-        </select>
-        {errors.type && <p className="text-[13px] text-accent break-words">{validationMessage(errors.type)}</p>}
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="e-title" className="label text-mute">{t("fieldTitle")}</label>
-        <p className="text-[13px] text-mute">{t("titleOptionalHint")}</p>
-        <input id="e-title" {...register("title")} className={inputClass} />
-        {errors.title && <p className="text-[13px] text-accent break-words">{validationMessage(errors.title)}</p>}
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="e-brief" className="label text-mute">{t("fieldBrief")}</label>
-        <textarea id="e-brief" rows={5} {...register("brief")} className={`${inputClass} resize-y`} />
-        {errors.brief && <p className="text-[13px] text-accent break-words">{validationMessage(errors.brief)}</p>}
-      </div>
-
-      <div className="grid gap-5 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="e-city" className="label text-mute">{t("fieldCity")}</label>
-          <input id="e-city" {...register("locationCity")} className={inputClass} />
-          {errors.locationCity && <p className="text-[13px] text-accent break-words">{validationMessage(errors.locationCity)}</p>}
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="e-postcode" className="label text-mute">{t("fieldPostcode")}</label>
-          <input id="e-postcode" inputMode="numeric" maxLength={4} {...register("locationPostcode")} className={inputClass} />
-          {errors.locationPostcode && <p className="text-[13px] text-accent break-words">{validationMessage(errors.locationPostcode)}</p>}
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="e-canton" className="label text-mute">{t("fieldCanton")}</label>
-          <select id="e-canton" {...register("canton")} className={inputClass}>
-            {cantonOptions(locale).map(({ value, label }) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </select>
-          {errors.canton && <p className="text-[13px] text-accent break-words">{validationMessage(errors.canton)}</p>}
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="e-date" className="label text-mute">{t("fieldDate")}</label>
-          <input id="e-date" type="date" {...register("shootDate")} className={inputClass} />
-          {errors.shootDate && <p className="text-[13px] text-accent break-words">{validationMessage(errors.shootDate)}</p>}
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="e-duration" className="label text-mute">{t("fieldDuration")}</label>
-          <input id="e-duration" type="number" min={1} max={24} {...register("durationHours", { valueAsNumber: true })} className={inputClass} />
-          {errors.durationHours && <p className="text-[13px] text-accent break-words">{validationMessage(errors.durationHours)}</p>}
-        </div>
-      </div>
-
-      <label className="flex items-center gap-3 text-[15px] text-ink">
-        <input
-          type="checkbox"
-          data-testid="shoot-budget-unclear"
-          className="h-5 w-5 accent-ink"
-          {...register("budgetUnclear", {
-            onChange: (e) => {
-              if (e.target.checked) {
-                setValue("budgetMinChf", undefined);
-                setValue("budgetMaxChf", undefined);
-                clearErrors(["budgetMinChf", "budgetMaxChf"]);
-              }
-            },
-          })}
-        />
-        {t("budgetUnclear")}
-      </label>
-
-      {!budgetUnclear && (
-      <div className="grid gap-5 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="e-bmin" className="label text-mute">{t("fieldBudgetMin")}</label>
-          <input id="e-bmin" type="number" min={1} {...register("budgetMinChf", { valueAsNumber: true })} className={inputClass} />
-          {errors.budgetMinChf && <p className="text-[13px] text-accent break-words">{validationMessage(errors.budgetMinChf)}</p>}
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="e-bmax" className="label text-mute">{t("fieldBudgetMax")}</label>
-          <input id="e-bmax" type="number" min={1} {...register("budgetMaxChf", { valueAsNumber: true })} className={inputClass} />
-          {errors.budgetMaxChf && <p className="text-[13px] text-accent break-words">{validationMessage(errors.budgetMaxChf)}</p>}
-        </div>
-      </div>
-      )}
-
-      {serverError && <p className="text-[14px] text-accent">{serverError}</p>}
-
-      <button
-        type="submit"
-        disabled={isSubmitting}
-        className="press self-start bg-ink px-7 py-3.5 text-sm font-medium text-paper disabled:opacity-50"
+      <form
+        ref={formRef}
+        onSubmit={(e) =>
+          handleSubmit(onSubmit, () => focusFirstError(formRef.current))(e)
+        }
+        noValidate
       >
-        {t("saveChanges")}
-      </button>
-    </form>
+        <WhereWhen form={form} located={located}>
+          <SelectField
+            data-testid="shoot-type"
+            label={tLanding("typesTitle")}
+            error={validationMessage(errors.type)}
+            {...register("type")}
+          >
+            {SHOOT_TYPES.map((type) => (
+              <option key={type} value={type}>
+                {type === "other" ? t("otherType") : tShoot(`types.${type}`)}
+              </option>
+            ))}
+          </SelectField>
+        </WhereWhen>
+
+        <div className={`${s.details} pt-14 max-lg:pt-10`}>
+          <DetailsFields form={form} autoTitle={autoTitle} />
+          <ShootPreview
+            control={control}
+            autoTitle={autoTitle}
+            located={located}
+            photoUrl={coverUrl}
+          />
+        </div>
+
+        {serverError && (
+          <p role="alert" className="pt-8 text-accent">
+            {serverError}
+          </p>
+        )}
+
+        <div className={s.nav}>
+          <TextLink href={`/shoots/${shootId}`}>{tKit("cancel")}</TextLink>
+          <Button
+            type="submit"
+            size="lg"
+            data-main
+            data-testid="shoot-save"
+            pending={isSubmitting}
+          >
+            {t("saveChanges")}
+          </Button>
+        </div>
+      </form>
+    </Section>
   );
 }

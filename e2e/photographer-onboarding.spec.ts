@@ -42,10 +42,13 @@ test.describe("photographer onboarding", () => {
     const specialties = page.getByTestId("onboarding-specialties");
     await specialties.getByRole("button", { name: "Sport", exact: true }).click();
     await specialties.getByRole("button", { name: "Hochzeit", exact: true }).click();
+    // Three short steps the first time: work, area, prices with links and photos.
+    await page.getByTestId("onboarding-next").click();
     await page
       .getByTestId("onboarding-cantons")
       .getByRole("button", { name: "Luzern", exact: true })
       .click();
+    await page.getByTestId("onboarding-next").click();
 
     await page.getByTestId("onboarding-link-label-0").fill("Sport");
     await page.getByTestId("onboarding-link-url-0").fill("www.myrensport.com");
@@ -92,7 +95,7 @@ test.describe("photographer onboarding", () => {
     expect(href).toMatch(/\/de\/photographers\/[0-9a-f-]{36}$/);
     await page.goto(href!);
 
-    await expect(page.getByText("Sport", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/^(Sport und Hochzeit|Hochzeit und Sport)\.$/)).toBeVisible();
     const site = page.locator('a[href="https://www.myrensport.com"]');
     await expect(site).toBeVisible();
     await expect(site).toHaveAttribute("rel", /nofollow/);

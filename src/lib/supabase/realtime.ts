@@ -21,37 +21,29 @@ let shared: RealtimeClient | undefined;
  * call this and open their own channel; the CLIENT (websocket) is shared, the
  * channels are not.
  *
- * Realtime RLS needs the user's access token, so on first creation we seed it
- * from the current session and keep it fresh across token refreshes via
- * onAuthStateChange (the SSR browser client auto-refreshes). Callers may still
- * do a defensive setAuth before their first subscribe(); that is fine.
+ * Realtime RLS needs the user's access token. The library asks `accessToken`
+ * for it on connect and again with every heartbeat, and what it answers wins
+ * over an earlier setAuth(). Without this callback it fell back to the
+ * anonymous key after 25 seconds, and nothing arrived live any more.
  */
 export function getRealtimeClient(): RealtimeClient {
   if (shared) return shared;
 
-  // Realtime-only client — the token is set via setAuth, so it must not touch
-  // the shared auth storage (avoids "Multiple GoTrueClient instances" warnings).
   shared = createRealtimeClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false,
-        storageKey: "sb-rt-shared",
+      accessToken: async () => {
+        const { data } = await createBrowserClient().auth.getSession();
+        return data.session?.access_token ?? null;
       },
     }
   );
 
-  // Only reach for a session in the browser; on the server there is none.
+  // The browser client renews the token about once an hour: pass it on at
+  // once instead of with the next heartbeat.
   if (typeof window !== "undefined") {
-    const browser = createBrowserClient();
-    // Seed the token now…
-    void browser.auth.getSession().then(({ data }) => {
-      if (data.session) void shared!.realtime.setAuth(data.session.access_token);
-    });
-    // …and keep it fresh across refreshes for the tab's lifetime.
-    browser.auth.onAuthStateChange((_event, session) => {
+    createBrowserClient().auth.onAuthStateChange((_event, session) => {
       if (session) void shared!.realtime.setAuth(session.access_token);
     });
   }

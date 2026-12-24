@@ -2,8 +2,7 @@
 import { test, expect } from "@playwright/test";
 import { SEED, confirmDialog, login } from "./helpers";
 
-// The shoot owner compares offers side by side once there are at least two
-// (BidCompare existed and was unit-tested but was never rendered).
+// The shoot owner compares offers side by side once there are at least two.
 // Seed: "Editorial — Vitra Sommerkollektion" (owner vitra) has one pending
 // offer from Claire; Marko adds a second, lower one here.
 const SHOOT = "Editorial — Vitra Sommerkollektion";
@@ -12,8 +11,9 @@ test.describe("bid comparison", () => {
   test.setTimeout(90_000);
 
   test("with two offers the owner compares them, sorts by price and can decline one", async ({ page }) => {
-    // Marko's offer (7200) is the newest but more expensive than Claire's
-    // seeded 5600, so sorting by price must change the order.
+    // Marko (Zürich) is nearer to the shoot in Basel than Claire (Lausanne) but
+    // more expensive (7200, hers is 5600), so sorting by price must change the
+    // order.
     await login(page, SEED.photographer.email, SEED.photographer.password);
     await page.goto("/de/shoots");
     await page.getByTestId("browse-list").getByText(SHOOT, { exact: true }).click();
@@ -32,7 +32,7 @@ test.describe("bid comparison", () => {
     await expect(compare).toBeVisible({ timeout: 20_000 });
     const cards = page.getByTestId("bid-compare-grid").locator("> article");
     await expect(cards).toHaveCount(2);
-    await expect(cards.first()).toContainText(/7.200/); // newest first by default
+    await expect(cards.first()).toContainText(/7.200/); // nearest first by default
 
     await page.getByTestId("bid-sort-price").click();
     await expect(cards.first()).toContainText(/5.600/);
@@ -45,8 +45,7 @@ test.describe("bid comparison", () => {
     );
     expect(overflow).toBeLessThanOrEqual(0);
 
-    // Declining stays possible in the comparison view (it replaced the cards
-    // that had the decline button). With one offer left, the single card shows.
+    // With one offer left there is nothing to compare: it stands alone.
     await cards.filter({ hasText: /7.200/ }).locator('[data-testid^="bid-decline-"]').click();
     await confirmDialog(page);
     await expect(page.getByText("Angebot abgelehnt")).toBeVisible();

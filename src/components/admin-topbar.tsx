@@ -23,7 +23,7 @@ export async function AdminTopbar({
           href="/home"
           className="press flex min-h-11 items-center border border-line px-4 text-[13px] text-ink transition-colors hover:border-ink"
         >
-          {t("toApp")} →
+          {t("toApp")}
         </Link>
         <span className="hidden text-[13px] text-mute sm:inline">
           {displayName}

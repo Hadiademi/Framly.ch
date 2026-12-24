@@ -63,9 +63,8 @@ export type ProfileCompleteness = {
 const BIO_MIN_CHARS = 80;
 const PORTFOLIO_TARGET = 3;
 
-/** Deep-links into the real edit surfaces (locale prefix is added by <Link>). */
-// "#tab.anchor" — ProfileTabs selects the tab, then scrolls to and focuses
-// the anchored element, so "write a short bio" lands ON the bio field.
+/** Where each item is changed (<Link> adds the locale): the row on the profile
+ * with this id opens itself, so "write a short bio" lands on the field. */
 const HREF = {
   avatar: "/profile#profile.profile-avatar",
   bio: "/profile#profile.basics-bio",

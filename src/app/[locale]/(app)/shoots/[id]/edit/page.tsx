@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
-import { getLocale, getTranslations } from "next-intl/server";
+import { getLocale } from "next-intl/server";
 import { redirect } from "@/i18n/navigation";
 import { getProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { EditShootForm } from "@/components/edit-shoot-form";
+import { loginHref } from "@/lib/login-next";
+import { getShootCoverUrls } from "@/lib/shoot-cover";
 import { NOINDEX } from "@/lib/seo-indexing";
 
 export const metadata: Metadata = { robots: NOINDEX };
@@ -18,7 +20,7 @@ export default async function EditShootPage({
   const { id } = await params;
   const [profile, locale] = await Promise.all([getProfile(), getLocale()]);
   if (!profile) {
-    redirect({ href: "/login", locale });
+    redirect({ href: loginHref(`/shoots/${id}/edit`), locale });
     return null;
   }
 
@@ -35,7 +37,7 @@ export default async function EditShootPage({
     return null;
   }
 
-  const t = await getTranslations("createShoot");
+  const covers = await getShootCoverUrls(supabase, [id]);
 
   const initial = {
     title: shoot.title,
@@ -46,18 +48,12 @@ export default async function EditShootPage({
     locationPostcode: shoot.location_postcode ?? "",
     canton: shoot.canton,
     shootDate: shoot.shoot_date,
+    startTime: shoot.start_time?.slice(0, 5) ?? "",
     durationHours: shoot.duration_hours,
     budgetUnclear: shoot.budget_min_chf === null,
     budgetMinChf: shoot.budget_min_chf ?? undefined,
     budgetMaxChf: shoot.budget_max_chf ?? undefined,
   };
 
-  return (
-    <div className="mx-auto max-w-3xl space-y-8">
-      <h1 className="text-3xl font-semibold tracking-tight text-ink">
-        {t("editTitle")}
-      </h1>
-      <EditShootForm shootId={id} initial={initial} />
-    </div>
-  );
+  return <EditShootForm shootId={id} initial={initial} coverUrl={covers.get(id) ?? null} />;
 }

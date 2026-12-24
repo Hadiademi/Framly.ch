@@ -34,7 +34,6 @@ export function CheckoutReturnMoment({
     if (active && plan !== "free") {
       const quota = MONTHLY_BID_QUOTA[plan];
       celebrate({
-        eyebrow: t("eyebrow"),
         title: t("title", { plan: tPlan(`${plan}.name`) }),
         body: t("body"),
         details: [
@@ -49,7 +48,6 @@ export function CheckoutReturnMoment({
     } else {
       celebrate({
         tone: "calm",
-        eyebrow: tp("eyebrow"),
         title: tp("title"),
         body: tp("body"),
         primary: { label: tp("reload"), onClick: () => window.location.reload() },

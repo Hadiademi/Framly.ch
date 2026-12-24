@@ -1,127 +1,90 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { Link, usePathname } from "@/i18n/navigation";
-import { Avatar } from "@/components/ui/avatar";
+import { linkClass } from "@/components/kit/text";
 import { formatMessageTime } from "@/lib/format";
 import type { ConversationSummary } from "@/lib/actions/messages";
+import s from "./messages.module.css";
 
-type Filter = "all" | "unread";
-
-/** Inbox conversation list: filter tabs (All / Unread) plus rows of avatar,
- *  name, last-message preview, time and an unread marker — with the active
- *  conversation flagged by a left accent bar. Used in the desktop sidebar and
- *  as the full mobile list. */
+/** The conversations, newest first: who, when (or how many new ones), and the
+ *  last thing that was said. The open one carries the red period. */
 export function ConversationList({
   conversations,
 }: {
   conversations: ConversationSummary[];
 }) {
   const t = useTranslations("messages");
+  const locale = useLocale();
   const pathname = usePathname();
-  const [filter, setFilter] = useState<Filter>("all");
+  const [onlyUnread, setOnlyUnread] = useState(false);
 
-  const unreadCount = useMemo(
-    () => conversations.filter((c) => c.unread).length,
-    [conversations]
-  );
+  // The one on the screen is being read right now.
+  const isOpen = (c: ConversationSummary) => pathname === `/messages/${c.id}`;
+  const isUnread = (c: ConversationSummary) => c.unread && !isOpen(c);
+  const unread = conversations.filter(isUnread).length;
+  const shown = onlyUnread ? conversations.filter(isUnread) : conversations;
 
-  const tabs: { key: Filter; label: string; count: number }[] = [
-    { key: "all", label: t("filterAll"), count: conversations.length },
-    { key: "unread", label: t("filterUnread"), count: unreadCount },
-  ];
-
-  const shown =
-    filter === "unread" ? conversations.filter((c) => c.unread) : conversations;
+  function preview(c: ConversationSummary): string {
+    if (!c.lastIsPhoto && !c.lastBody) return t("nothingYet");
+    const text = c.lastBody || t("photoAlt");
+    return c.lastMine ? t("fromMe", { text }) : text;
+  }
 
   return (
-    <div>
-      {/* Filter tabs — active tab underlined, count set in tabular figures. */}
-      <div className="flex items-center gap-6 border-b border-line px-4">
-        {tabs.map((tab) => {
-          const active = filter === tab.key;
+    <>
+      {onlyUnread || (unread > 0 && unread < conversations.length) ? (
+        <button
+          type="button"
+          className={`${linkClass} mt-1`}
+          onClick={() => setOnlyUnread(!onlyUnread)}
+        >
+          {onlyUnread ? t("showAll") : t("showUnread")}
+        </button>
+      ) : null}
+      {shown.length === 0 ? <p className="py-6 text-mute">{t("noUnread")}</p> : null}
+      <ul className={s.rows}>
+        {shown.map((c) => {
+          // Which shoot it is about: with two for the same person, and as long
+          // as nothing has been said.
+          const several = conversations.filter((o) => o.otherId === c.otherId).length > 1;
+          const showTitle = several || (!c.lastIsPhoto && !c.lastBody);
+          // "Lena K." already ends in the period that turns red.
+          const ownPeriod = c.otherName.endsWith(".");
           return (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setFilter(tab.key)}
-              aria-pressed={active}
-              className={`-mb-px flex items-center gap-1.5 border-b-2 py-3 text-sm transition-colors ${
-                active
-                  ? "border-ink text-ink"
-                  : "border-transparent text-mute hover:text-ink"
-              }`}
-            >
-              {tab.label}
-              <span className="tabular text-[12px] text-mute-2">
-                {String(tab.count).padStart(2, "0")}
-              </span>
-            </button>
+            <li key={c.id}>
+              <Link
+                href={`/messages/${c.id}`}
+                data-testid="conversation-row"
+                data-unread={isUnread(c) || undefined}
+                aria-current={isOpen(c) ? "page" : undefined}
+                className={s.row}
+              >
+                <span className={s.line}>
+                  <span className={s.name}>
+                    {ownPeriod ? c.otherName.slice(0, -1) : c.otherName}
+                    <span data-own={ownPeriod || undefined} aria-hidden={!ownPeriod}>
+                      .
+                    </span>
+                  </span>
+                  {isUnread(c) ? (
+                    <span className={`${s.when} ${s.new}`} data-testid="conversation-unread-dot">
+                      {t("newCount", { count: c.unreadCount })}
+                    </span>
+                  ) : (
+                    <span className={s.when}>{formatMessageTime(c.lastMessageAt, locale)}</span>
+                  )}
+                </span>
+                {showTitle && c.shootTitle ? (
+                  <span className={`block ${s.preview}`}>{c.shootTitle}</span>
+                ) : null}
+                <span className={`block ${s.preview}`}>{preview(c)}</span>
+              </Link>
+            </li>
           );
         })}
-      </div>
-
-      {shown.length === 0 ? (
-        <p className="px-4 py-10 text-center text-[13px] text-mute">
-          {t("noUnread")}
-        </p>
-      ) : (
-        <ul className="divide-y divide-line">
-          {shown.map((c) => {
-            const active = pathname === `/messages/${c.id}`;
-            const preview = c.lastIsPhoto
-              ? t("photoPreview")
-              : c.lastBody ?? c.shootTitle ?? "";
-            return (
-              <li key={c.id}>
-                <Link
-                  href={`/messages/${c.id}`}
-                  data-testid="conversation-row"
-                  className={`flex items-center gap-3 border-l-2 px-4 py-4 transition-colors ${
-                    active
-                      ? "border-ink bg-surface"
-                      : "border-transparent hover:bg-surface"
-                  }`}
-                >
-                  <Avatar name={c.otherName} src={c.otherAvatarUrl} size={44} />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <p
-                        className={`truncate text-[15px] ${
-                          c.unread ? "font-semibold text-ink" : "text-ink"
-                        }`}
-                      >
-                        {c.otherName}
-                      </p>
-                      <span className="tabular shrink-0 text-[12px] text-mute-2">
-                        {formatMessageTime(c.lastMessageAt)}
-                      </span>
-                    </div>
-                    <div className="mt-0.5 flex items-center gap-2">
-                      <p
-                        className={`min-w-0 flex-1 truncate text-[13px] ${
-                          c.unread ? "text-ink" : "text-mute"
-                        }`}
-                      >
-                        {c.lastMine && preview ? "↩ " : ""}
-                        {preview}
-                      </p>
-                      {c.unread && (
-                        <span
-                          data-testid="conversation-unread-dot"
-                          aria-hidden="true"
-                          className="h-2 w-2 shrink-0 bg-accent"
-                        />
-                      )}
-                    </div>
-                  </div>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
+      </ul>
+    </>
   );
 }

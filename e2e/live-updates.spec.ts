@@ -1,6 +1,6 @@
 // Precondition: run `npx supabase db reset` for clean seed state.
 import { test, expect } from "@playwright/test";
-import { SEED, closeMoment, confirmDialog, futureDate, login } from "./helpers";
+import { SEED, confirmDialog, fillWhereAndWhen, login, openPublishedShoot } from "./helpers";
 
 // The app updates itself: a client elsewhere in the app gets a toast naming
 // the shoot when an offer arrives; on the shoot itself the offer is listed
@@ -20,18 +20,16 @@ test.describe("live updates", () => {
     if (await discard.isVisible().catch(() => false)) await discard.click();
     await client.getByTestId("shoot-type-event").click();
     await client.getByTestId("shoot-next").click();
-    await client.getByTestId("shoot-city").fill("Zürich");
-    await client.getByTestId("shoot-canton").selectOption("ZH");
-    await client.getByTestId("shoot-date").fill(futureDate());
-    await client.getByTestId("shoot-duration").fill("2");
+    await fillWhereAndWhen(client, "Zürich");
     await client.getByTestId("shoot-next").click();
+    await client.getByTestId("shoot-duration").fill("2");
     await client.getByTestId("shoot-title").fill(title);
     await client.getByTestId("shoot-brief").fill("Live-Test: ein Angebot soll ohne Neuladen erscheinen.");
     await client.getByTestId("shoot-budget-min").fill("800");
     await client.getByTestId("shoot-budget-max").fill("1200");
     await client.getByTestId("shoot-submit").click();
     await expect(client).toHaveURL(/\/de\/shoots\/[0-9a-f-]{36}/, { timeout: 30_000 });
-    await closeMoment(client, "Dein Auftrag ist online");
+    await openPublishedShoot(client);
     const shootUrl = client.url();
     // Wait on an overview (the shoot page would answer by itself instead of
     // toasting); give the realtime subscription a moment to join.
@@ -53,7 +51,7 @@ test.describe("live updates", () => {
     );
 
     // The client, untouched since: a toast naming the shoot, leading to it…
-    const live = client.getByRole("status").filter({ hasText: "Neues Angebot erhalten" });
+    const live = client.getByRole("status").filter({ hasText: "Neues Angebot" });
     await expect(live).toContainText(title, { timeout: 20_000 });
     await expect.poll(() => client.title(), { timeout: 10_000 }).toMatch(/^\(\d\) /);
     await live.getByRole("link", { name: "Ansehen" }).click();

@@ -30,6 +30,7 @@ export const DRAFT_FIELDS = [
   "locationPostcode",
   "canton",
   "shootDate",
+  "startTime",
   "durationHours",
   "title",
   "brief",
@@ -50,6 +51,9 @@ export type DraftAccount = {
   codeSentAt: number | null;
 };
 
+/** The photographer the order is meant for, when it began on their profile. */
+export type AskedPhotographer = { id: string; name: string };
+
 export interface ShootDraft {
   values: ShootDraftValues;
   step: number;
@@ -59,6 +63,7 @@ export interface ShootDraft {
   photoCount: number;
   /** Visitors only. */
   account?: DraftAccount;
+  asked?: AskedPhotographer;
 }
 
 /** A draft before it is saved: `savedAt` is stamped when it is written. */
@@ -151,6 +156,7 @@ export function serializeDraft(
     savedAt: draft.savedAt,
     photoCount: draft.photoCount,
     ...(draft.account ? { account: draft.account } : {}),
+    ...(draft.asked ? { asked: draft.asked } : {}),
   });
 }
 
@@ -162,6 +168,14 @@ function parseAccount(raw: unknown): DraftAccount | undefined {
     return undefined;
   }
   return { name, email, codeSentAt };
+}
+
+function parseAsked(raw: unknown): AskedPhotographer | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const { id, name } = raw as Record<string, unknown>;
+  return typeof id === "string" && id && typeof name === "string" && name
+    ? { id, name }
+    : undefined;
 }
 
 /** Parse a stored draft. Returns null (never throws) for missing/bad data. */
@@ -199,6 +213,8 @@ export function deserializeDraft(raw: string | null): ShootDraft | null {
   };
   const account = parseAccount(record.account);
   if (account) draft.account = account;
+  const asked = parseAsked(record.asked);
+  if (asked) draft.asked = asked;
   return draft;
 }
 
@@ -243,6 +259,7 @@ export function adoptAnonDraft(
     step: anon.step,
     savedAt: anon.savedAt,
     photoCount: anon.photoCount,
+    ...(anon.asked ? { asked: anon.asked } : {}),
   };
   storage.setItem(userKey, serializeDraft(adopted));
   return adopted;
@@ -282,12 +299,13 @@ export function openDraft(
 }
 
 /**
- * What counts as an edit: the order, its photos, and the name and email on
- * the account step. Not the step (a restored draft may open on another one)
+ * What counts as an edit: the order, its photos, who is asked, and the name
+ * and email on the account step. Not the step (a restored draft may open on another one)
  * nor when a code was sent.
  */
 function sameContent(stored: ShootDraft, next: DraftContent): boolean {
   if (stored.photoCount !== next.photoCount) return false;
+  if (stored.asked?.id !== next.asked?.id) return false;
   if ((stored.account?.name ?? "") !== (next.account?.name ?? "")) return false;
   if ((stored.account?.email ?? "") !== (next.account?.email ?? "")) return false;
   const values = pickDraftValues(next.values);

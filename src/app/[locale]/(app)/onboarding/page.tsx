@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
-import { getLocale, getTranslations } from "next-intl/server";
+import { getLocale } from "next-intl/server";
 import { redirect } from "@/i18n/navigation";
 import { getProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import OnboardingForm from "./onboarding-form";
 import { resolveLinks } from "@/lib/links";
+import { locate } from "@/lib/locate";
+import { CANTONS } from "@/lib/validation/photographer";
 import { NOINDEX } from "@/lib/seo-indexing";
 
 export const metadata: Metadata = { robots: NOINDEX };
@@ -49,9 +51,6 @@ export default async function OnboardingPage() {
       .publicUrl,
   }));
 
-  const isEdit = !!details;
-  const t = await getTranslations("onboarding");
-
   const initial = {
     specialties: details?.specialties ?? [],
     disciplines: details?.disciplines ?? ["photo"],
@@ -63,16 +62,11 @@ export default async function OnboardingPage() {
   };
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-3xl font-medium tracking-tight">
-          {isEdit ? t("editTitle") : t("title")}
-        </h1>
-        <p className="mt-2 text-mute">
-          {isEdit ? t("editSubtitle") : t("subtitle")}
-        </p>
-      </div>
-      <OnboardingForm initial={initial} isEdit={isEdit} />
-    </div>
+    <OnboardingForm
+      initial={initial}
+      isEdit={!!details}
+      name={profile.display_name?.trim().split(/\s+/)[0] ?? ""}
+      cantonPlaces={CANTONS.map((canton) => ({ canton, place: locate(null, canton).place }))}
+    />
   );
 }

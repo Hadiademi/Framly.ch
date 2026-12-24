@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { loginHref, readNext } from "@/lib/login-next";
 import type { Database } from "./database.types";
 
 const LOCALES = ["de", "fr", "en"] as const;
@@ -15,6 +16,7 @@ const PROTECTED = [
   "/my-bids",
   "/onboarding",
   "/messages",
+  "/notifications",
   "/admin",
 ];
 
@@ -57,9 +59,11 @@ export async function updateSession(
     !user &&
     PROTECTED.some((p) => rest === p || rest.startsWith(p + "/"))
   ) {
-    const url = request.nextUrl.clone();
-    url.pathname = `/${locale}/login`;
-    return NextResponse.redirect(url);
+    // Signing in leads on to the page they wanted ("/home" is where it leads anyway).
+    const next = readNext(rest + request.nextUrl.search);
+    return NextResponse.redirect(
+      new URL(`/${locale}${next ? loginHref(next) : "/login"}`, request.url)
+    );
   }
 
   return response;

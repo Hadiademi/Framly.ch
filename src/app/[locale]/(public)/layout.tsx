@@ -2,11 +2,9 @@ import { SiteFooter } from "@/components/site-footer";
 import { FeedbackProvider } from "@/components/ui/feedback-provider";
 
 /**
- * Public group shell: appends the legal footer to every public page (login,
- * register, legal pages, contact). Before this, the footer existed only on
- * the landing page, leaving Impressum/AGB/Datenschutz unreachable from the
- * pages where a visitor actually looks for them (Swiss Impressumspflicht
- * expects them reachable from everywhere).
+ * Sign in, register, password. They have the map where other pages have a
+ * header, and the same footer: Impressum, AGB and Datenschutz must be within
+ * reach from every page (Swiss law).
  */
 export default function PublicLayout({
   children,
@@ -15,9 +13,11 @@ export default function PublicLayout({
 }) {
   return (
     <FeedbackProvider hasTabBar={false}>
-      <div className="flex min-h-screen flex-col bg-paper">
-        <div className="flex flex-1 flex-col">{children}</div>
-        <SiteFooter />
+      <div className="app-shell flex min-h-dvh flex-col text-[17px] leading-[1.45]">
+        {children}
+        <div>
+          <SiteFooter />
+        </div>
       </div>
     </FeedbackProvider>
   );

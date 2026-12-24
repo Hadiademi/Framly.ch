@@ -1,12 +1,13 @@
-/** Swiss number formatting: 3200 -> "3'200" */
+/** Swiss number formatting: 3200 -> "3’200" */
 function chf(n: number): string {
   return Math.round(n)
     .toString()
-    .replace(/\B(?=(\d{3})+(?!\d))/g, "'");
+    .replace(/\B(?=(\d{3})+(?!\d))/g, "’");
 }
 
+/** "CHF 3’200"; the space does not break, so the amount never wraps. */
 export function formatCHF(n: number): string {
-  return `CHF ${chf(n)}`;
+  return `CHF\u00a0${chf(n)}`;
 }
 
 /** Swiss-grouped number only, no currency prefix — for composing with an
@@ -16,7 +17,7 @@ export function formatChfAmount(n: number): string {
 }
 
 export function formatCHFRange(min: number, max: number): string {
-  return `CHF ${chf(min)} – ${chf(max)}`;
+  return `CHF\u00a0${chf(min)} – ${chf(max)}`;
 }
 
 /** Budget for display; a client who left it open ("Noch unklar") has null/null. */
@@ -26,6 +27,30 @@ export function formatBudget(
   openLabel: string
 ): string {
   return min === null || max === null ? openLabel : formatCHFRange(min, max);
+}
+
+/** BCP 47 tag for dates and numbers of a page: "de" -> "de-CH", "en" -> "en-GB". */
+export function regionTag(locale: string): string {
+  return locale === "en" ? "en-GB" : `${locale}-CH`;
+}
+
+/** "2027-06-19" -> "19. Juni 2027", "19 juin 2027", "19 June 2027". */
+export function formatLongDate(isoDate: string, locale: string): string {
+  return new Intl.DateTimeFormat(regionTag(locale), {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${isoDate}T00:00:00Z`));
+}
+
+/** "2027-06-19" -> "19. Juni", "19 juin", "19 June": where the year is clear. */
+export function formatDayMonth(isoDate: string, locale: string): string {
+  return new Intl.DateTimeFormat(regionTag(locale), {
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  }).format(new Date(`${isoDate}T00:00:00Z`));
 }
 
 /** "2026-08-14" -> "14.08.2026" */
@@ -67,13 +92,21 @@ export function zurichDayKey(iso: string): string {
 }
 
 /**
- * Compact, locale-neutral timestamp for message/conversation lists, in
- * Swiss time: same day -> "HH:MM", this year -> "dd.MM.", older -> "dd.MM.yy".
+ * Short time for a list, in Swiss time: today "09:12", yesterday "Gestern",
+ * else "18. Okt.", with the year when it is another one.
  */
-export function formatMessageTime(iso: string, now: Date = new Date()): string {
-  const z = zurichParts(iso);
-  const n = zurichParts(now);
-  if (z.y === n.y && z.m === n.m && z.d === n.d) return `${z.h}:${z.min}`;
-  const dm = `${z.d}.${z.m}.`;
-  return z.y === n.y ? dm : `${dm}${z.y.slice(2)}`;
+export function formatMessageTime(iso: string, locale: string, now: Date = new Date()): string {
+  const day = zurichDayKey(iso);
+  const today = zurichDayKey(now.toISOString());
+  if (day === today) return formatClockTime(iso);
+  if (day === zurichDayKey(new Date(now.getTime() - 86_400_000).toISOString())) {
+    const word = new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-1, "day");
+    return word[0].toUpperCase() + word.slice(1);
+  }
+  return new Intl.DateTimeFormat(regionTag(locale), {
+    day: "numeric",
+    month: "short",
+    year: day.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric",
+    timeZone: "Europe/Zurich",
+  }).format(new Date(iso));
 }

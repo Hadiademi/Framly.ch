@@ -888,6 +888,7 @@ export type Database = {
           location_city: string
           location_postcode: string | null
           shoot_date: string
+          start_time: string | null
           status: Database["public"]["Enums"]["shoot_status"]
           suspended_reason: string | null
           title: string
@@ -910,6 +911,7 @@ export type Database = {
           location_city: string
           location_postcode?: string | null
           shoot_date: string
+          start_time?: string | null
           status?: Database["public"]["Enums"]["shoot_status"]
           suspended_reason?: string | null
           title: string
@@ -932,6 +934,7 @@ export type Database = {
           location_city?: string
           location_postcode?: string | null
           shoot_date?: string
+          start_time?: string | null
           status?: Database["public"]["Enums"]["shoot_status"]
           suspended_reason?: string | null
           title?: string
@@ -1189,6 +1192,21 @@ export type Database = {
       mark_conversation_read: {
         Args: { p_conversation_id: string }
         Returns: undefined
+      }
+      my_offered_shoots: {
+        Args: never
+        Returns: {
+          canton: Database["public"]["Enums"]["canton"]
+          id: string
+          location_city: string
+          shoot_date: string
+          start_time: string | null
+          title: string
+        }[]
+      }
+      photographer_booked_dates: {
+        Args: { p_photographer_id: string }
+        Returns: string[]
       }
       photographer_completed_shoots_count: {
         Args: { p_photographer_id: string }

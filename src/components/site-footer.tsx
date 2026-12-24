@@ -1,70 +1,34 @@
 import { getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
+import { LocaleLinks } from "@/components/landing/locale-links";
+import s from "./shell.module.css";
 
-export async function SiteFooter() {
-  const t = await getTranslations("legal");
+/** Footer of every page but the landing page: legal links and the languages. */
+export async function SiteFooter({ signedIn = false }: { signedIn?: boolean }) {
+  const [t, tLanding] = await Promise.all([
+    getTranslations("legal"),
+    getTranslations("landing"),
+  ]);
 
   return (
-    <footer
-      data-testid="site-footer"
-      className="mt-auto border-t border-line py-8"
-    >
-      <div className="mx-auto flex max-w-5xl flex-col items-center gap-3 px-6 sm:flex-row sm:justify-between">
-        <span className="label text-mute">© 2026 Framly</span>
-        <nav className="flex items-center gap-5">
-          <Link
-            href="/contact"
-            className="label text-mute hover:text-ink transition-colors"
-          >
-            {t("footerContact")}
-          </Link>
-          <Link
-            href="/impressum"
-            className="label text-mute hover:text-ink transition-colors"
-          >
-            {t("footerImpressum")}
-          </Link>
-          <Link
-            href="/datenschutz"
-            className="label text-mute hover:text-ink transition-colors"
-          >
-            {t("footerDatenschutz")}
-          </Link>
-          <Link
-            href="/agb"
-            className="label text-mute hover:text-ink transition-colors"
-          >
-            {t("footerAgb")}
-          </Link>
-          {/* Official brand account. External, so a plain anchor (not the
-              locale-aware Link) with the usual new-tab safety rel. Icon-only,
-              so the label lives in aria-label. The -m/p pair grows the tap
-              target without shifting the row. */}
-          <a
-            href="https://www.instagram.com/framly.ch"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={t("footerInstagram")}
-            className="-m-1.5 inline-flex items-center p-1.5 text-mute transition-colors hover:text-ink"
-          >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="2.5" y="2.5" width="19" height="19" rx="5.5" />
-              <circle cx="12" cy="12" r="4" />
-              <circle cx="17.6" cy="6.4" r="1.1" fill="currentColor" stroke="none" />
-            </svg>
-          </a>
-        </nav>
-      </div>
+    // data-tabs: room for the phone's tab bar, which only signed-in people have.
+    <footer data-testid="site-footer" data-tabs={signedIn || undefined} className={s.foot}>
+      <nav aria-label={tLanding("footerNav")} className="flex flex-wrap gap-x-4 lg:gap-x-6">
+        <span>© 2026 Framly</span>
+        <span>{t("footerRelief")}</span>
+        <Link href="/contact">{t("footerContact")}</Link>
+        <Link href="/impressum">{t("footerImpressum")}</Link>
+        <Link href="/datenschutz">{t("footerDatenschutz")}</Link>
+        <Link href="/agb">{t("footerAgb")}</Link>
+        <a
+          href="https://www.instagram.com/framly.ch"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {t("footerInstagram")}
+        </a>
+      </nav>
+      <LocaleLinks persist={signedIn} className={s.locales} />
     </footer>
   );
 }

@@ -3,19 +3,19 @@ import { formatCHF, formatBudget, formatCHFRange, formatSwissDate, formatClockTi
 
 describe("formatCHF", () => {
   it("formats with apostrophe thousands separator", () => {
-    expect(formatCHF(3200)).toBe("CHF 3'200");
+    expect(formatCHF(3200)).toBe("CHF\u00a03’200");
   });
   it("handles amounts under 1000 without separator", () => {
-    expect(formatCHF(950)).toBe("CHF 950");
+    expect(formatCHF(950)).toBe("CHF\u00a0950");
   });
   it("handles millions", () => {
-    expect(formatCHF(1250000)).toBe("CHF 1'250'000");
+    expect(formatCHF(1250000)).toBe("CHF\u00a01’250’000");
   });
 });
 
 describe("formatCHFRange", () => {
   it("formats a budget range with en dash", () => {
-    expect(formatCHFRange(3200, 4500)).toBe("CHF 3'200 – 4'500");
+    expect(formatCHFRange(3200, 4500)).toBe("CHF\u00a03’200 – 4’500");
   });
 });
 
@@ -24,7 +24,7 @@ describe("formatBudget", () => {
     expect(formatBudget(null, null, "Budget offen")).toBe("Budget offen");
   });
   it("formats a range otherwise", () => {
-    expect(formatBudget(500, 900, "x")).toBe("CHF 500 – 900");
+    expect(formatBudget(500, 900, "x")).toBe("CHF\u00a0500 – 900");
   });
 });
 
@@ -46,10 +46,12 @@ describe("Swiss-time message and notification times", () => {
   it("uses the Zurich calendar day for 'today' and day separators", () => {
     // 22:30 UTC on the 12th is 00:30 on the 13th in Zurich.
     const now = new Date("2026-10-13T08:00:00Z");
-    expect(formatMessageTime("2026-10-12T22:30:00Z", now)).toBe("00:30");
-    expect(formatMessageTime("2026-10-12T20:30:00Z", now)).toBe("12.10.");
-    expect(formatMessageTime("2025-12-31T23:30:00Z", now)).toBe("01.01.");
-    expect(formatMessageTime("2025-12-31T22:30:00Z", now)).toBe("31.12.25");
+    expect(formatMessageTime("2026-10-12T22:30:00Z", "de", now)).toBe("00:30");
+    expect(formatMessageTime("2026-10-12T20:30:00Z", "de", now)).toBe("Gestern");
+    expect(formatMessageTime("2026-10-12T20:30:00Z", "fr", now)).toBe("Hier");
+    expect(formatMessageTime("2026-10-11T20:30:00Z", "de", now)).toBe("11. Okt.");
+    expect(formatMessageTime("2025-12-31T23:30:00Z", "en", now)).toBe("1 Jan");
+    expect(formatMessageTime("2025-12-31T22:30:00Z", "de", now)).toBe("31. Dez. 2025");
     expect(zurichDayKey("2026-10-12T22:30:00Z")).toBe("2026-10-13");
     expect(zurichDayKey("2026-10-12T21:59:00Z")).toBe("2026-10-12");
   });

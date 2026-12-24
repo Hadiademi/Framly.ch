@@ -1,11 +1,10 @@
 import { getTranslations } from "next-intl/server";
-import { Link } from "@/i18n/navigation";
+import { TextLink } from "@/components/kit/text";
 
 /**
- * Locale-aware, JS-free pagination. Renders prev/next links plus a "page X of Y"
- * status. `params` are the current search params (minus `page`) so links
- * preserve active filters; `basePath` is the locale-relative route (e.g.
- * "/shoots"). Returns null for a single page.
+ * Back and forth between the pages of a list, without JavaScript. `params` are
+ * the current search params (minus `page`), so the filters stay; `basePath` is
+ * the route without the locale ("/shoots"). Renders nothing for one page.
  */
 export async function Pagination({
   page,
@@ -31,40 +30,18 @@ export async function Pagination({
     return qs ? `${basePath}?${qs}` : basePath;
   };
 
-  const linkClass =
-    "press inline-flex h-10 min-w-10 items-center justify-center border border-line px-4 text-base text-ink transition-colors hover:border-mute-2";
-  const disabledClass =
-    "inline-flex h-10 min-w-10 items-center justify-center border border-line px-4 text-base text-mute-2 opacity-50";
-
   return (
     <nav
       aria-label={t("label")}
       data-testid="pagination"
-      className="flex items-center justify-center gap-3 pt-6"
+      className="flex flex-wrap items-baseline gap-x-6"
     >
-      {page <= 1 ? (
-        <span className={disabledClass} aria-disabled="true">
-          ‹
-        </span>
-      ) : (
-        <Link href={href(page - 1)} aria-label={t("prev")} className={linkClass}>
-          ‹
-        </Link>
-      )}
-
-      <span className="label tabular text-mute">
+      {/* On a line of its own on phones, or the second link would wrap alone. */}
+      <span className="tabular text-mute max-lg:basis-full">
         {t("status", { page, total: totalPages })}
       </span>
-
-      {page >= totalPages ? (
-        <span className={disabledClass} aria-disabled="true">
-          ›
-        </span>
-      ) : (
-        <Link href={href(page + 1)} aria-label={t("next")} className={linkClass}>
-          ›
-        </Link>
-      )}
+      {page > 1 ? <TextLink href={href(page - 1)}>{t("prev")}</TextLink> : null}
+      {page < totalPages ? <TextLink href={href(page + 1)}>{t("next")}</TextLink> : null}
     </nav>
   );
 }

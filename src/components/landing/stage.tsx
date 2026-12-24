@@ -55,6 +55,8 @@ export function Stage({
   const section = useRef<HTMLElement>(null);
   const [hour, setHour] = useState(RESTING_HOUR);
   const [sliding, setSliding] = useState(false);
+  // An hour the visitor set goes along to the order form; the sweep's does not.
+  const [hourChosen, setHourChosen] = useState(false);
   // Once the visitor does anything on the stage, the sweep does not start.
   const touched = useRef(false);
   /** The running animation frame; 0 when the sun stands still. */
@@ -193,7 +195,12 @@ export function Stage({
         </p>
         <div>
           {client ? (
-            <ClientButtons place={place} viewer={viewer} hasPeople={photographers.length > 0} />
+            <ClientButtons
+              place={place}
+              time={hourChosen ? clock : null}
+              viewer={viewer}
+              hasPeople={photographers.length > 0}
+            />
           ) : (
             <PhotographerButtons place={place} viewer={viewer} shoots={shoots} />
           )}
@@ -225,6 +232,7 @@ export function Stage({
               stopSweep();
               setSliding(true);
               setHour(Number(e.target.value));
+              setHourChosen(true);
             }}
           />
           <p className={s.legend}>{t("clientLegend")}</p>
@@ -263,10 +271,13 @@ export function Stage({
 
 function ClientButtons({
   place,
+  time,
   viewer,
   hasPeople,
 }: {
   place: Place;
+  /** "17:30", if the visitor chose one. */
+  time: string | null;
   viewer: Viewer;
   hasPeople: boolean;
 }) {
@@ -279,7 +290,13 @@ function ClientButtons({
         <Link
           href={{
             pathname: "/shoots/new",
-            query: { ort: place.name, kanton: place.canton },
+            // Read by lib/shoot-form-start.ts.
+            query: {
+              ort: place.name,
+              kanton: place.canton,
+              ...(place.severalPostcodes ? null : { plz: place.postcode }),
+              ...(time ? { zeit: time } : null),
+            },
           }}
           className={s.primary}
           data-testid="landing-post"

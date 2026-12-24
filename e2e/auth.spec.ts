@@ -31,7 +31,8 @@ test.describe("auth journey", () => {
       page.getByRole("heading", { name: new RegExp(SEED_CLIENT_FIRST_NAME) })
     ).toBeVisible();
 
-    // Sign out from the app nav.
+    // Sign out at the end of the profile.
+    await page.getByTestId("nav-profile").click();
     await page.getByTestId("sign-out").click();
     await expect(page).toHaveURL(/\/de(\/login)?$/, { timeout: 20_000 });
 
@@ -50,11 +51,9 @@ test.describe("auth journey", () => {
     // zodResolver blocks submission: still on /register, no navigation away.
     await expect(page).toHaveURL(/\/de\/register/);
     // A field-level validation message must appear next to the password input.
-    // The input now sits inside a relative wrapper (show/hide-password toggle),
-    // so the error <p> is a sibling of that wrapper, not of the input itself.
     // ...in the page's language, not Zod's English default (review UI-02).
     await expect(
-      page.locator("div:has(> #register-password) ~ p.text-accent")
+      page.locator("#register-password-error")
     ).toHaveText("Mindestens 8 Zeichen.");
   });
 
@@ -67,7 +66,7 @@ test.describe("auth journey", () => {
 
     await expect(page).toHaveURL(/\/fr\/register/);
     await expect(
-      page.locator("div:has(> #register-password) ~ p.text-accent")
+      page.locator("#register-password-error")
     ).toHaveText("Au moins 8 caractères.");
     await expect(page.getByText("Merci d'indiquer une adresse e-mail valide.")).toBeVisible();
   });

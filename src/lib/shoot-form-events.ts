@@ -61,18 +61,32 @@ const SENT_KEY = "rintakez:shoot-form-sent";
 /** The part of sessionStorage the tracking needs. */
 export type VisitStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
+/** What the form reports itself; "published" is counted where the order is saved. */
+export type ShootFormStep = Exclude<ShootFormEvent, "published">;
+
+/** The visit the order belongs to, to be sent along with it. */
+export function shootFormVisit(storage: VisitStorage): string | null {
+  return storage.getItem(VISIT_KEY);
+}
+
+/** A published order ends the visit: a second one in the same tab is a new visit. */
+export function endShootFormVisit(storage: VisitStorage): void {
+  storage.removeItem(VISIT_KEY);
+  storage.removeItem(SENT_KEY);
+}
+
 /**
  * Whether `event` is reported for this visit, and under which visit id: each
- * event at most once per visit (one browser-tab session). A published order
- * ends the visit, so a second order in the same tab is counted as a new one.
- * Returns the visit id to report with, or null when already reported.
+ * event at most once per visit (one browser-tab session, or less: see
+ * endShootFormVisit). Returns the visit id to report with, or null when
+ * already reported.
  */
 export function claimShootFormEvent(
   storage: VisitStorage,
-  event: ShootFormEvent,
+  event: ShootFormStep,
   newId: () => string
 ): string | null {
-  let visitId = storage.getItem(VISIT_KEY);
+  let visitId = shootFormVisit(storage);
   if (!visitId) {
     visitId = newId();
     storage.setItem(VISIT_KEY, visitId);
@@ -85,11 +99,6 @@ export function claimShootFormEvent(
     sent = [];
   }
   if (sent.includes(event)) return null;
-  if (event === "published") {
-    storage.removeItem(VISIT_KEY);
-    storage.removeItem(SENT_KEY);
-  } else {
-    storage.setItem(SENT_KEY, JSON.stringify([...sent, event]));
-  }
+  storage.setItem(SENT_KEY, JSON.stringify([...sent, event]));
   return visitId;
 }

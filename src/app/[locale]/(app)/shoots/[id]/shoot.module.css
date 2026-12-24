@@ -1,0 +1,264 @@
+/* ── Shared by all views ─────────────────────────────────────────── */
+/* What the client wrote, large enough to be read first. */
+.text {
+  max-width: 28em;
+  font-size: 22px;
+  line-height: 31px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.about {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 32px clamp(24px, 5vw, 96px);
+}
+.about .text {
+  padding: 16px 0 12px;
+}
+.aboutRelief {
+  position: relative;
+  height: 300px;
+  margin-bottom: 12px;
+}
+
+/* ── The client's own page ───────────────────────────────────────── */
+/* Booked or done: the facts on the left, the photographer's work beside them. */
+.booking {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 36px clamp(24px, 4vw, 72px);
+}
+.booking dl {
+  margin-top: 32px;
+}
+.bookingPicture {
+  position: relative;
+  overflow: hidden;
+  align-self: start;
+  aspect-ratio: 4 / 3;
+  background: var(--chip);
+}
+.bookingPicture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Just published: the map at night, lights for whom it has reached. */
+.online {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 0 24px;
+  padding-top: clamp(16px, 2vw, 32px);
+}
+.onlineWords {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 26px;
+  padding-top: clamp(20px, 2.4vw, 40px);
+}
+
+/* ── Everybody else's page ───────────────────────────────────────── */
+/* The night top: the brief on the left, the country around the place beside it. */
+.brief {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 32px clamp(24px, 4vw, 72px);
+}
+.briefWords {
+  padding-bottom: 56px;
+}
+.brief .text {
+  max-width: 26em;
+  padding: 28px 0;
+}
+.brief dl > div {
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+}
+.briefRelief {
+  position: relative;
+  min-height: clamp(380px, 36vw, 600px);
+  /* Up to the header and out to the edge of the screen, fading into the night. */
+  margin: -40px calc(var(--gutter) * -1) 0 0;
+  mask-image: linear-gradient(90deg, transparent, #000 18%),
+    linear-gradient(transparent, #000 14%, #000 84%, transparent);
+  mask-composite: intersect;
+}
+/* A name on the left, what there is to do beside it, in the columns of the top. */
+.part {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 32px clamp(24px, 4vw, 72px);
+}
+.big {
+  font-size: clamp(42px, 4.5vw, 76px);
+  letter-spacing: -0.035em;
+  line-height: 1.03;
+}
+
+/* ── The price ───────────────────────────────────────────────────── */
+.amount {
+  display: flex;
+  align-items: baseline;
+  gap: 0.2em;
+  font-size: clamp(64px, 8vw, 132px);
+  font-weight: 500;
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+.amount > span {
+  color: var(--quiet);
+}
+.amount > input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  background: transparent;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: inherit;
+}
+.amount > input::placeholder {
+  color: var(--line-strong);
+  opacity: 1;
+}
+.amount > input:focus-visible {
+  outline: none;
+  box-shadow: 0 3px 0 var(--ink);
+}
+/* The whole line is the price, the black part of it the client's budget. */
+.scale {
+  position: relative;
+  height: 66px;
+  margin-top: 18px;
+}
+.scale::before {
+  content: "";
+  position: absolute;
+  top: 11px;
+  right: 0;
+  left: 0;
+  height: 1.5px;
+  background: var(--line);
+}
+.scale > i {
+  position: absolute;
+  top: 9px;
+  height: 5px;
+  background: var(--ink);
+}
+.scale > span {
+  position: absolute;
+  top: 32px;
+  color: var(--mute);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+.scale > b {
+  position: absolute;
+  top: 0;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 5px var(--paper);
+  transform: translateX(-50%);
+}
+/* No price yet: a ring to take hold of. */
+.scale > b[data-empty="true"] {
+  border: 2px solid var(--accent);
+  background: var(--paper);
+}
+.scale > input {
+  position: absolute;
+  z-index: 1;
+  top: -10px;
+  left: -12px;
+  width: calc(100% + 24px);
+  height: 44px;
+  margin: 0;
+  opacity: 0;
+  cursor: grab;
+}
+.scale > input:active {
+  cursor: grabbing;
+}
+.scale > input:focus-visible ~ b {
+  outline: 2px solid var(--ink);
+  outline-offset: 5px;
+}
+
+@media (min-width: 1000px) {
+  /* Half a page wide: the names need less room than the values. */
+  .booking dl > div {
+    grid-template-columns: 130px minmax(0, 1fr) auto;
+  }
+}
+
+@media (max-width: 999px) {
+  .text {
+    font-size: 20px;
+    line-height: 28px;
+  }
+  .about,
+  .booking,
+  .part {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .about {
+    gap: 20px;
+  }
+  .aboutRelief {
+    height: 220px;
+  }
+  .bookingPicture {
+    aspect-ratio: 3 / 2;
+  }
+  .part {
+    gap: 24px;
+  }
+
+  .online {
+    display: flex;
+    flex-direction: column;
+    padding-top: 0;
+  }
+  .online > :last-child {
+    order: -1;
+  }
+  .onlineWords {
+    align-items: stretch;
+    gap: 20px;
+    padding-top: 16px;
+  }
+
+  .brief {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .briefRelief {
+    order: -1;
+    height: 260px;
+    min-height: 0;
+    margin: -36px calc(var(--gutter) * -1) 0;
+    mask-image: linear-gradient(#000 70%, transparent);
+  }
+  .briefWords {
+    padding: 14px 0 30px;
+  }
+  .brief .text {
+    padding: 16px 0 20px;
+  }
+  .brief dl > div {
+    grid-template-columns: 80px minmax(0, 1fr) auto;
+  }
+  .brief dl dt {
+    grid-column: auto;
+    font-size: 16px;
+  }
+}

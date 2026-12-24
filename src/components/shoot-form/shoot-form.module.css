@@ -1,0 +1,297 @@
+/* The form a shoot is posted and edited with. */
+
+/* ── Which step, and what it asks ─────────────────────────────────── */
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px 40px;
+  padding-bottom: 26px;
+}
+.head > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.head > p {
+  flex: none;
+}
+.nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-top: 44px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+}
+/* The first step is one tap: the way on stays in sight below the choices. */
+@media (min-height: 521px) {
+  .nav[data-in-sight="true"] {
+    position: sticky;
+    z-index: 5;
+    bottom: 0;
+  }
+}
+.free {
+  padding-top: 8px;
+  color: var(--mute);
+  text-align: right;
+}
+.nav button[data-main] {
+  min-width: 220px;
+}
+
+/* ── Type ─────────────────────────────────────────────────────────── */
+.type {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  gap: 32px clamp(24px, 4vw, 72px);
+}
+.photos {
+  display: flex;
+  justify-content: flex-end;
+  gap: 14px;
+  height: clamp(360px, 36vw, 560px);
+}
+.photos img {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  height: 100%;
+  background: var(--chip);
+  object-fit: cover;
+}
+.about {
+  min-height: 1.45em;
+  padding-top: 18px;
+  color: var(--mute);
+}
+.credit {
+  padding-top: 14px;
+  color: var(--mute);
+  text-align: right;
+}
+.credit a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 5px;
+}
+.credit a:hover {
+  color: var(--accent);
+}
+
+/* ── Where and when ───────────────────────────────────────────────── */
+.where {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  align-items: start;
+  gap: 24px;
+}
+.fields {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+}
+.date {
+  text-align: left;
+}
+.date[data-empty="true"] {
+  color: var(--quiet);
+}
+.date[data-invalid="true"] {
+  border-color: var(--accent);
+}
+.calendar {
+  padding: 14px 18px 10px;
+  border: 1.5px solid var(--ink);
+  border-top: 0;
+  background: var(--paper);
+}
+.clock {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 8px;
+  font-size: 19px;
+  font-weight: 500;
+}
+.clock > input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  font-size: clamp(46px, 4.4vw, 72px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
+.clock > input::placeholder {
+  color: var(--quiet);
+  opacity: 1;
+}
+.clock > input:focus-visible {
+  outline: none;
+  box-shadow: 0 3px 0 var(--ink);
+}
+/* Nobody has set it yet: a ring instead of the full handle. */
+.slider[data-open="true"]::-webkit-slider-thumb {
+  box-sizing: border-box;
+  border: 1.5px solid var(--ink);
+  background: var(--paper);
+}
+.slider[data-open="true"]::-moz-range-thumb {
+  box-sizing: border-box;
+  border: 1.5px solid var(--ink);
+  background: var(--paper);
+}
+.still,
+.hours {
+  position: absolute;
+  inset: 0;
+}
+.still {
+  background-image: var(--relief);
+  background-size: 100% 100%;
+}
+.hours {
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.hours[data-live="true"] {
+  opacity: 1;
+  transition: opacity 0.45s ease;
+}
+/* The pictures do not end in exactly the colour of the dark page. */
+:global([data-theme="dark"]) .hours {
+  clip-path: inset(2px);
+}
+
+/* ── Details, with what photographers will see beside them ────────── */
+.details {
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  align-items: start;
+  gap: 32px clamp(24px, 4vw, 72px);
+}
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+.references {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 20px;
+  padding-top: 12px;
+}
+.references figure {
+  position: relative;
+  width: 104px;
+  height: 104px;
+  background: var(--chip);
+}
+.references figure img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.references figure button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0 0 12px 12px;
+}
+.references figure button span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  background: var(--paper);
+  color: var(--ink);
+  line-height: 1;
+}
+.references figure button:hover span {
+  background: var(--ink);
+  color: var(--paper);
+}
+.add {
+  position: relative;
+  cursor: pointer;
+}
+.add:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+.preview {
+  position: sticky;
+  top: 24px;
+}
+.previewPicture {
+  position: relative;
+  overflow: hidden;
+  height: clamp(260px, 24vw, 380px);
+  margin-bottom: 14px;
+  background: var(--chip);
+}
+
+@media (max-width: 999px) {
+  .head {
+    gap: 16px;
+    padding-bottom: 14px;
+  }
+  .nav {
+    margin-top: 28px;
+    padding: 10px 0;
+  }
+  /* Above the bar with the five words, which only signed-in people have. */
+  :global(.app-shell:has([data-tabs="true"])) .nav {
+    bottom: calc(57px + max(8px, env(safe-area-inset-bottom)));
+  }
+  .free {
+    text-align: left;
+  }
+  .nav button[data-main] {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+  }
+  .type,
+  .where,
+  .details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .type {
+    gap: 26px;
+  }
+  .photos {
+    justify-content: flex-start;
+    height: 66vw;
+    max-height: 420px;
+  }
+  .about {
+    padding-top: 12px;
+  }
+  .credit {
+    text-align: left;
+  }
+  .map {
+    order: -1;
+  }
+  .fields {
+    gap: 22px;
+  }
+  .preview {
+    position: static;
+  }
+}

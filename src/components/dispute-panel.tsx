@@ -3,9 +3,15 @@
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
-import { openDispute } from "@/lib/actions/disputes";
+import { TextField } from "@/components/kit/field";
+import { actionsClass, linkClass } from "@/components/kit/text";
+import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toaster";
+import { openDispute } from "@/lib/actions/disputes";
 
+const MIN_CHARS = 10;
+
+/** Tells Framly about a problem with a booking, or how far it has got. */
 export function DisputePanel({
   shootId,
   existingStatus,
@@ -17,82 +23,63 @@ export function DisputePanel({
   const tToast = useTranslations("toast");
   const { toast } = useToast();
   const router = useRouter();
-  const [show, setShow] = useState(false);
+  const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [isPending, startTransition] = useTransition();
 
   if (existingStatus) {
-    return (
-      <p className="text-[13px] text-mute">
-        {t("existing")}: {t(`status.${existingStatus}`)}
-      </p>
-    );
+    return <p className="text-mute">{t(`status.${existingStatus}`)}</p>;
   }
 
   function submit() {
     setError(null);
-    start(async () => {
-      const r = await openDispute(shootId, { reason });
-      if (r.ok) {
-        setShow(false);
-        setReason("");
+    startTransition(async () => {
+      const res = await openDispute(shootId, { reason });
+      if (res.ok) {
         toast(tToast("disputeOpened"), {
           description: tToast("disputeOpenedDesc"),
         });
         router.refresh();
-      } else {
-        setError(t("error"));
-      }
+      } else setError(t("error"));
     });
   }
 
-  if (!show) {
+  if (!open) {
     return (
-      <button
-        type="button"
-        onClick={() => setShow(true)}
-        className="press text-[13px] text-mute hover:text-ink"
-      >
+      <button type="button" className={linkClass} onClick={() => setOpen(true)}>
         {t("open")}
       </button>
     );
   }
 
   return (
-    <div className="space-y-2 border border-line p-4">
-      <p className="label text-mute">{t("open")}</p>
-      <textarea
+    <div className="flex w-full max-w-[34em] flex-col gap-5 pt-4">
+      <TextField
+        label={t("label")}
+        hint={t("hint")}
+        error={error}
+        rows={3}
         value={reason}
         onChange={(e) => setReason(e.target.value)}
-        rows={3}
-        // Panel is revealed by the user's own click (not on page load); moving
-        // focus to the primary field is the standard disclosure-pattern UX,
-        // not a disorienting page-load autofocus.
+        // Opened by the reader's own click; the field is what comes next.
         // eslint-disable-next-line jsx-a11y/no-autofocus
         autoFocus
-        placeholder={t("placeholder")}
-        className="w-full resize-none border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-mute-2 focus:border-ink focus:outline-none"
       />
-      {reason.trim().length < 10 && (
-        <p className="text-[12px] text-mute-2">
-          {t("minChars", { count: reason.trim().length })}
-        </p>
-      )}
-      {error && <p className="text-[13px] text-accent">{error}</p>}
-      <div className="flex items-center gap-3">
-        <button
+      <div className={actionsClass}>
+        <Button
           type="button"
+          pending={isPending}
+          disabled={reason.trim().length < MIN_CHARS}
           onClick={submit}
-          disabled={pending || reason.trim().length < 10}
-          className="press border border-line px-4 py-2 text-sm text-ink disabled:opacity-50"
         >
           {t("submit")}
-        </button>
+        </Button>
         <button
           type="button"
-          onClick={() => setShow(false)}
-          className="press label text-mute hover:text-ink"
+          className={linkClass}
+          disabled={isPending}
+          onClick={() => setOpen(false)}
         >
           {t("cancel")}
         </button>

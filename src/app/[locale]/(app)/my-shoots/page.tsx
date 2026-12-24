@@ -1,17 +1,28 @@
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
-import { redirect, Link } from "@/i18n/navigation";
+import { Link, redirect } from "@/i18n/navigation";
+import { ClientShootRow } from "@/components/client-shoot-row";
+import { wordClass, wordsClass } from "@/components/kit/choice";
+import { MapDot, MIDDLE, spreadDots, SwissMap } from "@/components/kit/map";
+import { Rows } from "@/components/kit/rows";
+import { ShootPicture } from "@/components/kit/shoot-picture";
+import { Heading, HeadRow, linkClass, Section, Title } from "@/components/kit/text";
+import { budgetText, whenText } from "@/components/kit/words";
+import { buttonClass } from "@/components/ui/button";
 import { getProfile } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
-import { shootImage } from "@/lib/shoot-image";
-import { getShootCoverUrls } from "@/lib/shoot-cover";
-import { getPublicShootCoverUrlsCached } from "@/lib/shoot-cover-cached";
-import { MyShootsList, type MyShootRow } from "@/components/my-shoots-list";
+import { getClientShoots, type ClientShoot } from "@/lib/client-shoots";
+import { photographerPlaces } from "@/lib/nearby-photographers";
 import { NOINDEX } from "@/lib/seo-indexing";
+import { isOver, mostUrgent, waitsForClient } from "@/lib/shoot-stage";
+import { SHOOT_TYPES } from "@/lib/validation/photographer";
+import s from "./my-shoots.module.css";
 
 export const metadata: Metadata = { robots: NOINDEX };
 
 export const dynamic = "force-dynamic";
+
+/** Further back the past ones are folded away. */
+const PAST_SHOWN = 6;
 
 export default async function MyShootsPage() {
   const [profile, locale] = await Promise.all([getProfile(), getLocale()]);
@@ -25,124 +36,158 @@ export default async function MyShootsPage() {
     return null;
   }
 
-  const tMyShoots = await getTranslations("myShoots");
-  const supabase = await createClient();
+  const [t, shoots] = await Promise.all([
+    getTranslations("myShoots"),
+    getClientShoots(profile.id),
+  ]);
+  if (shoots.length === 0) return <NoShoots />;
 
-  const { data: shoots } = await supabase
-    .from("shoots")
-    .select(
-      "id,title,type,location_city,canton,shoot_date,budget_min_chf,budget_max_chf,status"
-    )
-    .eq("client_id", profile.id)
-    .order("created_at", { ascending: false });
-
-  const shootList = shoots ?? [];
-
-  // Active-offer counts in a single query (was one shoot_bid_count RPC per row).
-  // Mirrors shoot_bid_count: count only pending + accepted bids. RLS lets the
-  // owning client read bids on their own shoots.
-  const shootIds = shootList.map((s) => s.id);
-  const { data: bidRows } = shootIds.length
-    ? await supabase
-        .from("bids")
-        .select("shoot_id, status")
-        .in("shoot_id", shootIds)
-        .in("status", ["pending", "accepted"])
-    : { data: [] as { shoot_id: string; status: string }[] };
-  const bidCountBy = new Map<string, number>();
-  for (const b of bidRows ?? []) {
-    bidCountBy.set(b.shoot_id, (bidCountBy.get(b.shoot_id) ?? 0) + 1);
-  }
-
-  // Stats — 4 KPI tiles computed over every fetched shoot.
-  const activeCount = shootList.filter((s) => s.status === "open").length;
-  const bookedCount = shootList.filter((s) => s.status === "assigned").length;
-  const completedCount = shootList.filter((s) => s.status === "completed").length;
-  const offersTotal = [...bidCountBy.values()].reduce((sum, n) => sum + n, 0);
-
-  const stats: { key: string; label: string; value: string }[] = [
-    { key: "active", label: tMyShoots("statActive"), value: String(activeCount) },
-    { key: "offers", label: tMyShoots("statOffers"), value: String(offersTotal) },
-    { key: "booked", label: tMyShoots("statBooked"), value: String(bookedCount) },
-    {
-      key: "completed",
-      label: tMyShoots("statCompleted"),
-      value: String(completedCount),
-    },
-  ];
-
-  // The owner's own shoots — always show THEIR uploaded photo when present.
-  // Open ones come from the cached public signer (stable, browser-cacheable
-  // URLs); non-open statuses fall back to per-request authenticated signing.
-  const covers = await getPublicShootCoverUrlsCached(shootIds);
-  const missingCoverIds = shootIds.filter((id) => !covers.has(id));
-  if (missingCoverIds.length > 0) {
-    const own = await getShootCoverUrls(supabase, missingCoverIds);
-    own.forEach((v, k) => covers.set(k, v));
-  }
-
-  const rows: MyShootRow[] = shootList.map((shoot) => ({
-    id: shoot.id,
-    imageUrl:
-      covers.get(shoot.id) ?? shootImage(shoot.type, shoot.id, 160, 120),
-    type: shoot.type,
-    locationCity: shoot.location_city,
-    canton: shoot.canton,
-    shootDate: shoot.shoot_date,
-    title: shoot.title,
-    budgetMin: shoot.budget_min_chf,
-    budgetMax: shoot.budget_max_chf,
-    status: shoot.status,
-    offerCount: bidCountBy.get(shoot.id) ?? 0,
-  }));
-
-  const createCtaLink = (
-    <Link
-      href="/shoots/new"
-      data-testid="my-shoots-create"
-      className="press inline-flex items-center gap-1.5 bg-ink px-5 py-2.5 text-paper label"
-    >
-      <span className="text-base leading-none">+</span>
-      {tMyShoots("createCta")}
-    </Link>
-  );
+  const waiting = shoots.filter((x) => waitsForClient(x.stage));
+  const first = mostUrgent(waiting);
+  const running = shoots.filter((x) => x !== first && !isOver(x.stage));
+  const past = shoots
+    .filter((x) => isOver(x.stage))
+    .sort((a, b) => b.shoot_date.localeCompare(a.shoot_date));
+  const rows = (list: readonly ClientShoot[]) =>
+    list.map((shoot) => <ClientShootRow key={shoot.id} shoot={shoot} />);
 
   return (
-    <div className="space-y-10">
-      <header className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-3">
-          <p className="label text-mute">{tMyShoots("eyebrow")}</p>
-          <h1 className="text-4xl font-semibold leading-[1.05] tracking-tight text-ink sm:text-5xl">
-            {tMyShoots("title")}
-          </h1>
-          <p className="max-w-xl text-mute">{tMyShoots("subtitle")}</p>
+    <div data-testid="my-shoots-list">
+      <Section space="top">
+        <div className={s.head}>
+          <HeadRow align="end">
+            <Title second={t("waiting", { count: waiting.length })}>{t("title")}</Title>
+            <Link
+              href="/shoots/new"
+              data-testid="my-shoots-create"
+              className={buttonClass("primary", "lg")}
+            >
+              {t("create")}
+            </Link>
+          </HeadRow>
         </div>
-        <div className="shrink-0">{createCtaLink}</div>
-      </header>
+      </Section>
 
-      {shootList.length === 0 ? (
-        <div className="flex flex-col items-center gap-5 border border-line bg-surface py-20 text-center">
-          <p className="text-mute">{tMyShoots("empty")}</p>
-          {createCtaLink}
-        </div>
-      ) : (
-        <>
-          {/* 4-KPI stats grid — a 1px `bg-line` gap between `bg-paper` cells
-              renders as a seamless hairline divider at any grid shape. */}
-          <div className="grid grid-cols-2 gap-px overflow-hidden border border-line bg-line lg:grid-cols-4">
-            {stats.map((s) => (
-              <div key={s.key} className="bg-paper p-5">
-                <p className="label text-mute">{s.label}</p>
-                <p className="tabular mt-1 text-3xl font-semibold text-ink sm:text-4xl">
-                  {s.value}
-                </p>
+      {first ? <Waiting shoot={first} /> : null}
+
+      {running.length > 0 ? (
+        <Section space={first ? "gap" : "none"}>
+          <Heading className="pb-[22px]">{t("running")}</Heading>
+          <Rows>{rows(running)}</Rows>
+        </Section>
+      ) : null}
+
+      {past.length > 0 ? (
+        <Section space={first || running.length > 0 ? "gap" : "none"}>
+          <Heading className="pb-[22px]">{t("past")}</Heading>
+          <Rows>{rows(past.slice(0, PAST_SHOWN))}</Rows>
+          {past.length > PAST_SHOWN ? (
+            <details>
+              <summary className={`${linkClass} mt-3 cursor-pointer list-none`}>
+                {t("older", { count: past.length - PAST_SHOWN })}
+              </summary>
+              <div className="pt-3">
+                <Rows>{rows(past.slice(PAST_SHOWN))}</Rows>
               </div>
-            ))}
-          </div>
-
-          <MyShootsList rows={rows} />
-        </>
-      )}
+            </details>
+          ) : null}
+        </Section>
+      ) : null}
     </div>
+  );
+}
+
+/** The shoot that goes no further without the client. */
+async function Waiting({ shoot }: { shoot: ClientShoot }) {
+  const [t, tKit, locale] = await Promise.all([
+    getTranslations("myShoots"),
+    getTranslations("kit"),
+    getLocale(),
+  ]);
+  const { stage, booked } = shoot;
+  const page = `/shoots/${shoot.id}`;
+  return (
+    <Section space="none">
+      <article className={s.waiting} data-testid={`my-shoot-${shoot.id}`}>
+        {/* The heading and the button lead there too. */}
+        <Link href={page} className={s.picture} tabIndex={-1} aria-hidden="true">
+          <ShootPicture
+            url={shoot.cover}
+            place={shoot.location.place}
+            sizes="(max-width: 999px) 100vw, 62vw"
+            zoom={2100}
+            large
+          />
+        </Link>
+        <div className={s.next}>
+          <Heading
+            second={
+              stage === "offers"
+                ? t("offers", { count: shoot.offers })
+                : stage === "expired"
+                  ? t("expired")
+                  : booked
+                    ? t("bookedWith", { name: booked.name })
+                    : t("booked")
+            }
+          >
+            <Link href={page} className="hover:underline">
+              {shoot.title}
+            </Link>
+          </Heading>
+          <p className="text-mute">
+            {whenText(tKit, locale, shoot)}, {tKit("hours", { hours: shoot.duration_hours })}
+            <br />
+            {stage === "finish"
+              ? shoot.location_city
+              : budgetText(tKit, shoot.budget_min_chf, shoot.budget_max_chf)}
+          </p>
+          <Link
+            href={stage === "expired" ? `${page}/edit` : page}
+            className={buttonClass("primary", "lg")}
+          >
+            {stage === "offers"
+              ? t("compare", { count: shoot.offers })
+              : t(stage === "expired" ? "changeDate" : "complete")}
+          </Link>
+        </div>
+      </article>
+    </Section>
+  );
+}
+
+/** Before the first shoot: what it could be. Each word starts the form with it. */
+async function NoShoots() {
+  const [t, tForm, tLanding, tShoot, tDirectory, people] = await Promise.all([
+    getTranslations("myShoots"),
+    getTranslations("createShoot"),
+    getTranslations("landing"),
+    getTranslations("shoot"),
+    getTranslations("directory"),
+    photographerPlaces(),
+  ]);
+  return (
+    <Section space="top">
+      <div className={s.empty}>
+        <div>
+          <Title second={t("emptySecond")}>{t("empty")}</Title>
+          <nav className={wordsClass} aria-label={tLanding("typesLabel")}>
+            {SHOOT_TYPES.map((type) => (
+              <Link key={type} href={`/shoots/new?art=${type}`} className={wordClass}>
+                {type === "other" ? tForm("otherType") : tShoot(`types.${type}`)}
+              </Link>
+            ))}
+          </nav>
+        </div>
+        <div className={s.beside}>
+          <SwissMap focus={MIDDLE} label={tDirectory("mapLabel")}>
+            {spreadDots(people).map((person) => (
+              <MapDot key={person.id} place={person.place} />
+            ))}
+          </SwissMap>
+          <p>{t("emptyText")}</p>
+        </div>
+      </div>
+    </Section>
   );
 }

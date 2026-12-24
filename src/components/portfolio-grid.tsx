@@ -1,52 +1,70 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "next-intl";
+import { FigurePhoto, figureProps, photoRatio, PhotoWall } from "@/components/kit/photos";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
+import type { StoredPhoto } from "@/lib/portfolio-photo";
 
-interface PortfolioImage {
-  id: string;
-  url: string;
-  caption?: string | null;
-}
-
-interface PortfolioGridProps {
-  images: PortfolioImage[];
-}
-
-export function PortfolioGrid({ images }: PortfolioGridProps) {
-  const [active, setActive] = useState<PortfolioImage | null>(null);
-
-  if (images.length === 0) return null;
+/** All photos of a photographer in their own shape; one tap shows them large, one after the other. */
+export function PortfolioGrid({
+  photos,
+  name,
+}: {
+  photos: (StoredPhoto & { id: string; caption: string | null })[];
+  name: string;
+}) {
+  const t = useTranslations("kit");
+  const [at, setAt] = useState<number | null>(null);
+  const one = photos.length === 1;
+  const altOf = (caption: string | null) => caption ?? t("photoBy", { name });
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
-        {images.map((image) => (
+      <PhotoWall
+        height={one ? 620 : 420}
+        heightSmall={230}
+        few={photos.length < 3}
+        style={{ gap: "clamp(12px, 1.7vw, 24px)" }}
+      >
+        {photos.map((photo, i) => (
           <button
-            key={image.id}
+            key={photo.id}
             type="button"
-            onClick={() => setActive(image)}
-            className="press group relative block aspect-[4/3] w-full overflow-hidden rounded-lg bg-chip"
+            data-testid="portfolio-photo"
+            onClick={() => setAt(i)}
+            {...figureProps(photo)}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={image.url}
-              loading="lazy"
-              decoding="async"
-              alt={image.caption ?? ""}
-              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            <FigurePhoto
+              photo={photo}
+              alt={altOf(photo.caption)}
+              sizes={
+                photoRatio(photo) > 1
+                  ? "(max-width: 999px) 94vw, 52vw"
+                  : "(max-width: 999px) 60vw, 32vw"
+              }
+              eager={i < 3}
             />
           </button>
         ))}
-      </div>
-      {active && (
+      </PhotoWall>
+      {at !== null ? (
         <ImageLightbox
-          src={active.url}
-          alt={active.caption ?? undefined}
-          caption={active.caption}
-          onClose={() => setActive(null)}
+          src={photos[at].src}
+          alt={altOf(photos[at].caption)}
+          caption={photos[at].caption ?? name}
+          steps={
+            one
+              ? undefined
+              : {
+                  at,
+                  of: photos.length,
+                  go: (by) => setAt((at + by + photos.length) % photos.length),
+                }
+          }
+          onClose={() => setAt(null)}
         />
-      )}
+      ) : null}
     </>
   );
 }

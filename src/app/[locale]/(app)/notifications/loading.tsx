@@ -1,23 +1,21 @@
+import { Section } from "@/components/kit/text";
 import { Skeleton } from "@/components/ui/skeleton";
+import s from "@/components/notifications.module.css";
 
-/** Mirrors the notifications history list (icon + two text lines + time) so the
- *  page settles without a shape jump when data arrives. */
 export default function NotificationsLoading() {
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-6">
-      <Skeleton className="h-8 w-56" />
-      <div className="divide-y divide-line border-y border-line">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="flex items-start gap-3 py-3">
-            <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
-            <div className="min-w-0 flex-1 space-y-2">
-              <Skeleton className="h-4 w-2/3" />
-              <Skeleton className="h-3 w-1/3" />
-            </div>
-            <Skeleton className="h-3 w-10 shrink-0" />
-          </div>
-        ))}
+    <Section space="top" aria-hidden="true">
+      <div className={s.page}>
+        <div>
+          <Skeleton className="h-[1em] w-[min(5em,90%)] text-[clamp(42px,4.5vw,76px)]" />
+          <Skeleton className="mt-3 h-[1em] w-[min(6em,90%)] text-[clamp(42px,4.5vw,76px)]" />
+        </div>
+        <div className="space-y-5 pt-14">
+          {Array.from({ length: 6 }, (_, i) => (
+            <Skeleton key={i} className="h-16" />
+          ))}
+        </div>
       </div>
-    </div>
+    </Section>
   );
 }

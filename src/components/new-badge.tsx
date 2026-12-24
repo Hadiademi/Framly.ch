@@ -1,7 +1,4 @@
-/**
- * The small accent "New" chip on shoot cards and offers. Dark text on the
- * accent in both themes: white on the dark theme's lighter accent misses AA.
- */
+/** The red word "Neu" behind a title or a name. */
 export function NewBadge({
   label,
   testId,
@@ -12,10 +9,7 @@ export function NewBadge({
   className?: string;
 }) {
   return (
-    <span
-      data-testid={testId}
-      className={`label bg-accent px-1.5 py-0.5 text-paper ${className}`}
-    >
+    <span data-testid={testId} className={`text-[16px] font-medium text-accent ${className}`}>
       {label}
     </span>
   );

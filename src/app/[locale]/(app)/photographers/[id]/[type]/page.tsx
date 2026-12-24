@@ -1,19 +1,20 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { unstable_cache } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
-import { createPublicClient } from "@/lib/supabase/public";
-import { CANTONS, SHOOT_TYPES } from "@/lib/validation/photographer";
-import { cantonLocative } from "@/lib/canton-names";
-import { PhotographerCard } from "@/components/photographer-card";
+import { MIDDLE } from "@/components/kit/map";
+import { leadClass, Section, TextLink, Title } from "@/components/kit/text";
+import { PhotographerFinder } from "@/components/photographer-finder";
+import { buttonClass } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { cantonLocative } from "@/lib/canton-names";
+import { searchDirectory, toDots, toPeople } from "@/lib/directory-search";
+import { directoryHref } from "@/lib/directory-params";
+import { safeJsonLd } from "@/lib/json-ld";
+import { locate } from "@/lib/locate";
 import { buildAlternates } from "@/lib/seo";
 import { NOINDEX, isLandingIndexable } from "@/lib/seo-indexing";
-import { isListedPhotographer } from "@/lib/unlisted-photographers";
-import { safeJsonLd } from "@/lib/json-ld";
-import type { Plan } from "@/lib/billing/plans";
-import { compareByDefaultRank } from "@/lib/photographer-directory";
+import { CANTONS, SHOOT_TYPES } from "@/lib/validation/photographer";
 
 // NOTE ON THE FOLDER NAME: this route lives at `photographers/[id]/[type]`,
 // reusing the `id` segment name from the sibling `photographers/[id]/page.tsx`
@@ -40,134 +41,6 @@ function isShootType(value: string): value is ShootType {
   return (SHOOT_TYPES as readonly string[]).includes(value);
 }
 
-/**
- * Public, viewer-independent snapshot of photographers matching a canton ×
- * shoot-type combo. Cached briefly (matches the profile page's pattern) so
- * repeated crawler/visitor hits for the same combo don't re-query on every
- * request; tagged per-combo so it's easy to invalidate later if needed.
- */
-async function getLandingData(canton: Canton, type: ShootType) {
-  return unstable_cache(
-    async () => {
-      const supabase = createPublicClient();
-
-      const { data: details } = await supabase
-        .from("photographer_details")
-        .select(
-          "profile_id, specialties, coverage_cantons, hourly_rate_chf, verification_status, disciplines, cover_path"
-        )
-        .contains("specialties", [type])
-        .contains("coverage_cantons", [canton]);
-
-      const rows = details ?? [];
-      const ids = rows.map((d) => d.profile_id);
-
-      const [{ data: profiles }, { data: ratings }, { data: tiers }] =
-        await Promise.all([
-          ids.length
-            ? supabase
-                .from("profiles")
-                .select("id, display_name, city, canton, avatar_url, is_suspended, created_at")
-                .in("id", ids)
-            : Promise.resolve({ data: [] as never[] }),
-          ids.length
-            ? supabase
-                .from("photographer_ratings")
-                .select("photographer_id, avg_rating, review_count")
-                .in("photographer_id", ids)
-            : Promise.resolve({ data: [] as never[] }),
-          ids.length
-            ? supabase
-                .from("photographer_effective_tier")
-                .select("profile_id, effective_tier")
-                .in("profile_id", ids)
-            : Promise.resolve({ data: [] as never[] }),
-        ]);
-
-      const profileBy = new Map((profiles ?? []).map((p) => [p.id, p]));
-      const ratingBy = new Map(
-        (ratings ?? []).map((r) => [
-          r.photographer_id,
-          { avg: r.avg_rating ?? 0, count: r.review_count ?? 0 },
-        ])
-      );
-      const tierBy = new Map(
-        (tiers ?? []).map((t) => [t.profile_id, t.effective_tier as Plan])
-      );
-
-      let list = rows
-        .map((d) => {
-          const profile = profileBy.get(d.profile_id);
-          const rating = ratingBy.get(d.profile_id) ?? { avg: 0, count: 0 };
-          const effective_tier = tierBy.get(d.profile_id) ?? "free";
-          return profile ? { ...d, profile, rating, effective_tier } : null;
-        })
-        .filter((x): x is NonNullable<typeof x> => x !== null)
-        .filter((x) => !x.profile.is_suspended && isListedPhotographer(x.profile_id));
-
-      // Paid tiers (standard/premium) placed above free/basic — the
-      // subscription placement perk — then the same ranking as the directory
-      // default: top rated, then most reviewed, then verified, then name —
-      // so the snapshot mirrors what a visitor would see landing on the full
-      // directory with these filters. This is the only ranking on this page
-      // (no explicit sort param), so the tier term is unconditional.
-      list = list.sort(compareByDefaultRank);
-
-      const total = list.length;
-      const pageItems = list.slice(0, SNAPSHOT_LIMIT);
-
-      const pageIds = pageItems.map((x) => x.profile_id);
-      const { data: coverRows } = pageIds.length
-        ? await supabase
-            .from("portfolio_images")
-            .select("photographer_id, storage_path")
-            .in("photographer_id", pageIds)
-            .order("sort_order", { ascending: true })
-            .order("created_at", { ascending: true })
-        : { data: [] as { photographer_id: string; storage_path: string }[] };
-      const firstPortfolioBy = new Map<string, string>();
-      for (const r of coverRows ?? []) {
-        if (!firstPortfolioBy.has(r.photographer_id))
-          firstPortfolioBy.set(r.photographer_id, r.storage_path);
-      }
-
-      function publicUrl(bucket: "avatars" | "portfolio", path: string | null) {
-        if (!path) return null;
-        if (path.startsWith("http://") || path.startsWith("https://")) return path;
-        return supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl;
-      }
-
-      const items = pageItems.map((x) => {
-        const coverPath = x.cover_path ?? firstPortfolioBy.get(x.profile_id) ?? null;
-        return {
-          id: x.profile_id,
-          name: x.profile.display_name,
-          city: x.profile.city as string | null,
-          canton: x.profile.canton as string | null,
-          avatarUrl: publicUrl("avatars", x.profile.avatar_url),
-          coverUrl: publicUrl("portfolio", coverPath),
-          verified: x.verification_status === "verified",
-          isTopPartner: x.effective_tier === "premium",
-          disciplines: x.disciplines ?? [],
-          specialties: x.specialties ?? [],
-          rating: x.rating,
-          hourlyRate: x.hourly_rate_chf as number | null,
-          memberSinceYear: new Date(x.profile.created_at).getFullYear(),
-        };
-      });
-
-      return { total, items };
-    },
-    ["photographers-landing", canton, type],
-    {
-      revalidate: 300,
-      // The second tag drops this list with the directory (deleted image,
-      // suspended or deleted photographer).
-      tags: [`photographers-landing:${canton}:${type}`, "photographers-directory"],
-    }
-  )();
-}
-
 export async function generateMetadata({
   params,
 }: {
@@ -187,7 +60,7 @@ export async function generateMetadata({
   // search for, with the canton's own preposition (cantonLocative).
   const h1 = tSeo(`h1.${type}`, { inCanton: cantonLocative(canton, locale) });
 
-  const { total } = await getLandingData(canton, type);
+  const { found } = await searchDirectory({ canton, type });
 
   return {
     title: t("landingTitle", { h1 }),
@@ -197,7 +70,7 @@ export async function generateMetadata({
     // has nothing unique to say beyond the generic template, so keep it out of
     // the index (still followable, and still fully rendered) until it has
     // enough listings to compare.
-    robots: isLandingIndexable(total) ? undefined : NOINDEX,
+    robots: isLandingIndexable(found.length) ? undefined : NOINDEX,
   };
 }
 
@@ -210,32 +83,33 @@ export default async function CantonShootTypeLandingPage({
 
   if (!isCanton(canton) || !isShootType(type)) notFound();
 
-  const [t, tShoot, tDir] = await Promise.all([
+  const [t, tShoot, tDir, { found }] = await Promise.all([
     getTranslations("landingSeo"),
     getTranslations("shoot"),
     getTranslations("directory"),
+    // The directory with these two filters: same people, same order.
+    searchDirectory({ canton, type }),
   ]);
-  const tReview = await getTranslations("review");
+  const people = await toPeople(found.slice(0, SNAPSHOT_LIMIT));
 
   const inCanton = cantonLocative(canton, locale);
-  const typeLabel = tShoot(`types.${type}`);
-
-  const { total, items } = await getLandingData(canton, type);
+  const h1 = t(`h1.${type}`, { inCanton });
+  const directory = directoryHref({ canton, type });
 
   const jsonLd: Record<string, unknown> = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
-    name: t("h1." + type, { inCanton }),
-    about: typeLabel,
-    ...(items.length > 0
+    name: h1,
+    about: tShoot(`types.${type}`),
+    ...(people.length > 0
       ? {
           mainEntity: {
             "@type": "ItemList",
-            itemListElement: items.map((item, idx) => ({
+            itemListElement: people.map((person, idx) => ({
               "@type": "ListItem",
               position: idx + 1,
-              url: `/${locale}/photographers/${item.id}`,
-              name: item.name,
+              url: `/${locale}/photographers/${person.id}`,
+              name: person.name,
             })),
           },
         }
@@ -243,88 +117,49 @@ export default async function CantonShootTypeLandingPage({
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8">
+    <>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
       />
 
-      <div className="space-y-3">
-        <h1 className="text-4xl font-semibold tracking-tight text-ink">
-          {t(`h1.${type}`, { inCanton })}
-        </h1>
-        <p className="max-w-2xl text-mute">{t(`intro.${type}`, { inCanton })}</p>
-      </div>
-
-      <div className="flex items-center justify-between gap-4">
-        <p className="label text-mute">
-          {t("snapshotHeading", { inCanton })}
-        </p>
-        <Link
-          href={{ pathname: "/photographers", query: { canton, type } }}
-          className="label shrink-0 text-accent hover:opacity-70 transition-opacity"
-        >
-          {t("viewAllCta", { inCanton })} →
-        </Link>
-      </div>
-
-      {total === 0 ? (
-        <EmptyState
-          title={t("emptyTitle")}
-          description={t("emptyDescription", { inCanton })}
-          action={
-            <div className="flex flex-wrap justify-center gap-3">
-              <Link
-                href="/photographers"
-                className="press border border-line px-4 py-2 text-[14px] text-ink hover:border-ink"
-              >
-                {t("emptyBrowseAll")}
-              </Link>
-              <Link
-                href="/register"
-                className="press bg-ink px-4 py-2 text-[14px] font-medium text-paper"
-              >
-                {t("emptyJoin")}
-              </Link>
-            </div>
-          }
-        />
-      ) : (
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {items.map((x) => (
-            <PhotographerCard
-              key={x.id}
-              verifiedLabel={tDir("verified")}
-              newLabel={tReview("newBadge")}
-              topPartnerLabel={tDir("topPartner")}
-              data={{
-                id: x.id,
-                name: x.name,
-                city: x.city,
-                canton: x.canton,
-                avatarUrl: x.avatarUrl,
-                coverUrl: x.coverUrl,
-                verified: x.verified,
-                isTopPartner: x.isTopPartner,
-                disciplineLabels: x.disciplines.map((d) => tShoot(`disciplines.${d}`)),
-                specialtyLabels: x.specialties.map((s) => tShoot(`types.${s}`)),
-                rating: x.rating,
-                hourlyRate: x.hourlyRate,
-                memberSinceYear: x.memberSinceYear,
-              }}
-            />
-          ))}
+      <PhotographerFinder
+        people={people}
+        dots={toDots(found)}
+        focus={locate(null, canton).place ?? MIDDLE}
+      >
+        <Title>{h1}</Title>
+        <p className={leadClass}>{t(`intro.${type}`, { inCanton })}</p>
+        <div className="flex flex-wrap items-baseline gap-x-6 text-mute">
+          <p>{tDir("count", { count: found.length })}</p>
+          <TextLink href={directory} className="text-ink">
+            {t("changeSearch")}
+          </TextLink>
         </div>
-      )}
+      </PhotographerFinder>
 
-      <div className="border-t border-line pt-6 text-center">
-        <Link
-          href={{ pathname: "/photographers", query: { canton, type } }}
-          className="press inline-block border border-line px-5 py-3 text-[14px] text-ink hover:border-ink"
-        >
-          {t("viewAllCta", { inCanton })}
-        </Link>
-      </div>
-    </div>
+      <Section space="near">
+        {found.length === 0 ? (
+          <EmptyState
+            title={t("emptyTitle")}
+            description={t("emptyDescription", { inCanton })}
+            action={
+              <div className="flex flex-wrap gap-3">
+                <Link href="/photographers" className={buttonClass("primary", "lg")}>
+                  {t("emptyBrowseAll")}
+                </Link>
+                <Link href="/register" className={buttonClass("secondary", "lg")}>
+                  {t("emptyJoin")}
+                </Link>
+              </div>
+            }
+          />
+        ) : (
+          <Link href={directory} className={buttonClass("secondary", "lg")}>
+            {t("viewAllCta", { inCanton })}
+          </Link>
+        )}
+      </Section>
+    </>
   );
 }

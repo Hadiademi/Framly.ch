@@ -119,10 +119,10 @@ export function SheetDialog({
           ref.current?.close();
         }
       }}
-      className="sheet-dialog fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none overflow-visible bg-transparent p-0 text-ink backdrop:bg-black/50 sm:inset-0 sm:m-auto sm:h-fit sm:w-[calc(100%-2rem)] sm:max-w-[440px]"
+      className="sheet-dialog fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none overflow-visible bg-transparent p-0 text-ink backdrop:bg-black/50 sm:inset-0 sm:m-auto sm:h-fit sm:w-[calc(100%-2rem)] sm:max-w-[520px]"
     >
       {overlay}
-      <div className="max-h-[88dvh] overflow-y-auto border-t border-line bg-paper pb-[env(safe-area-inset-bottom)] shadow-[0_-20px_60px_-20px_rgb(0_0_0/0.35)] sm:max-h-[85dvh] sm:border sm:pb-0 sm:shadow-[0_30px_80px_-20px_rgb(0_0_0/0.45)]">
+      <div className="max-h-[88dvh] overflow-y-auto border-t-[1.5px] border-ink bg-paper pb-[env(safe-area-inset-bottom)] text-[17px] leading-[1.45] sm:max-h-[85dvh] sm:border-[1.5px] sm:pb-0">
         {children(requestClose)}
       </div>
     </dialog>

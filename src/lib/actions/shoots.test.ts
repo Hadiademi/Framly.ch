@@ -41,6 +41,8 @@ const { after } = vi.hoisted(() => ({
 }));
 vi.mock("next/server", () => ({ after }));
 vi.mock("@/lib/observability", () => ({ captureError: vi.fn() }));
+const { trackShootFormEvent } = vi.hoisted(() => ({ trackShootFormEvent: vi.fn() }));
+vi.mock("@/lib/actions/shoot-form-tracking", () => ({ trackShootFormEvent }));
 
 import { acceptBidAction, cancelShootAction, createShootAction, updateShootAction } from "./shoots";
 
@@ -102,6 +104,14 @@ describe("acceptBidAction", () => {
     expect(notifyEmail).toHaveBeenCalledWith(expect.objectContaining({ kind: "bid_accepted", shootId: "shoot-1" }));
   });
 
+  it("says that nothing can be accepted once the day has passed", async () => {
+    createClient.mockResolvedValue({
+      rpc: vi.fn().mockResolvedValue({ error: { code: "P0001", message: "shoot date passed" } }),
+    });
+    await expect(acceptBidAction("bid-1")).resolves.toEqual({ ok: false, error: "shoot_closed" });
+    expect(notifyEmail).not.toHaveBeenCalled();
+  });
+
   it("still reports success when the conversation can't be found", async () => {
     fakeAccept({ bids: { photographer_id: "photog-1", shoot_id: "shoot-1" } });
     await expect(acceptBidAction("bid-1")).resolves.toEqual({ ok: true, conversationId: null });
@@ -124,6 +134,37 @@ const openShoot = {
   budgetMaxChf: undefined,
 };
 
+// The form's own report of a published order got lost when it left the page.
+describe("the order form's funnel", () => {
+  function fakeInsert(result: { data: unknown; error: unknown }) {
+    rateLimit.mockResolvedValue(true);
+    getProfile.mockResolvedValue({ role: "client" });
+    createClient.mockResolvedValue({
+      from: vi.fn(() => ({
+        insert: () => ({ select: () => ({ single: vi.fn().mockResolvedValue(result) }) }),
+      })),
+    });
+  }
+
+  it("counts an order as published with the visit it came from", async () => {
+    fakeInsert({ data: { id: "s1" }, error: null });
+    await createShootAction(openShoot, "visit-1");
+    expect(trackShootFormEvent).toHaveBeenCalledExactlyOnceWith({
+      visitId: "visit-1",
+      event: "published",
+      locale: "de",
+    });
+  });
+
+  it("counts nothing when the order was not saved, or came without a visit", async () => {
+    fakeInsert({ data: null, error: { code: "XX000", message: "boom" } });
+    await createShootAction(openShoot, "visit-1");
+    fakeInsert({ data: { id: "s1" }, error: null });
+    await createShootAction(openShoot);
+    expect(trackShootFormEvent).not.toHaveBeenCalled();
+  });
+});
+
 describe("open budget", () => {
   it("createShootAction inserts null budgets", async () => {
     rateLimit.mockResolvedValue(true);
@@ -136,6 +177,23 @@ describe("open budget", () => {
     expect(insert).toHaveBeenCalledWith(
       expect.objectContaining({ budget_min_chf: null, budget_max_chf: null })
     );
+  });
+
+  it("createShootAction stores the hour, or null while it is open", async () => {
+    rateLimit.mockResolvedValue(true);
+    getProfile.mockResolvedValue({ role: "client" });
+    const insert = vi.fn(() => ({
+      select: () => ({ single: vi.fn().mockResolvedValue({ data: { id: "s1" }, error: null }) }),
+    }));
+    createClient.mockResolvedValue({ from: vi.fn(() => ({ insert })) });
+    await createShootAction({ ...openShoot, startTime: "17:30" });
+    await createShootAction({ ...openShoot, startTime: "" });
+    expect(insert).toHaveBeenNthCalledWith(1, expect.objectContaining({ start_time: "17:30" }));
+    expect(insert).toHaveBeenNthCalledWith(2, expect.objectContaining({ start_time: null }));
+    await expect(createShootAction({ ...openShoot, startTime: "25:00" })).resolves.toEqual({
+      ok: false,
+      error: "invalid_input",
+    });
   });
 
   it("createShootAction drops stale numbers when budgetUnclear is set", async () => {
@@ -214,7 +272,7 @@ describe("new order notice", () => {
 
   it("schedules the notice after the response with the inserted data", async () => {
     setup();
-    await expect(createShootAction({ ...openShoot, budgetUnclear: false, budgetMinChf: 800, budgetMaxChf: 1200 })).resolves.toEqual({ ok: true, id: "s1" });
+    await expect(createShootAction({ ...openShoot, startTime: "17:30", budgetUnclear: false, budgetMinChf: 800, budgetMaxChf: 1200 })).resolves.toEqual({ ok: true, id: "s1" });
     expect(after).toHaveBeenCalledTimes(1);
     expect(sendNewShootNotice).toHaveBeenCalledWith({
       shootId: "s1",
@@ -224,6 +282,7 @@ describe("new order notice", () => {
       city: "Zermatt",
       canton: "VS",
       shootDate: "2099-08-14",
+      startTime: "17:30",
       durationHours: 10,
       budgetMin: 800,
       budgetMax: 1200,

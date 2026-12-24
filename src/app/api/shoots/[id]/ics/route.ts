@@ -19,7 +19,7 @@ export async function GET(
   const { data: shoot } = await supabase
     .from("shoots")
     .select(
-      "id, client_id, title, location_city, canton, shoot_date, status, accepted_bid_id"
+      "id, client_id, title, location_city, canton, shoot_date, start_time, duration_hours, status, accepted_bid_id"
     )
     .eq("id", id)
     .maybeSingle();
@@ -44,6 +44,8 @@ export async function GET(
     uid: shoot.id,
     title: shoot.title,
     date: shoot.shoot_date,
+    startTime: shoot.start_time,
+    durationHours: shoot.duration_hours,
     location: [shoot.location_city, shoot.canton].filter(Boolean).join(", "),
     description: shoot.title,
     stamp: new Date().toISOString(),

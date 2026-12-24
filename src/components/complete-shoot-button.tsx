@@ -3,13 +3,15 @@
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
-import { completeShootAction } from "@/lib/actions/shoots";
-import { errorKey } from "@/lib/error-messages";
+import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
 import { useToast } from "@/components/ui/toaster";
+import { completeShootAction } from "@/lib/actions/shoots";
+import { errorKey } from "@/lib/error-messages";
 
+/** Closes a booked shoot; the server accepts it from the shoot day on. */
 export function CompleteShootButton({ shootId }: { shootId: string }) {
-  const t = useTranslations("review");
+  const t = useTranslations("shootDetail");
   const tErr = useTranslations("errors");
   const tc = useTranslations("confirm");
   const tToast = useTranslations("toast");
@@ -20,8 +22,8 @@ export function CompleteShootButton({ shootId }: { shootId: string }) {
   const [isPending, startTransition] = useTransition();
 
   async function onComplete() {
-    // Completing is terminal (unlocks the review, can't be undone) — confirm,
-    // like accept/decline/cancel/withdraw already do.
+    // Completing is terminal (unlocks the review, can't be undone), so it is
+    // confirmed like accept, decline and withdraw.
     const ok = await confirm({
       title: tc("completeTitle"),
       body: tc("completeBody"),
@@ -41,18 +43,21 @@ export function CompleteShootButton({ shootId }: { shootId: string }) {
   }
 
   return (
-    <div className="flex flex-col items-start gap-2">
-      <p className="text-[14px] text-mute">{t("completedHint")}</p>
-      <button
+    <>
+      <Button
         type="button"
-        data-testid="complete-shoot"
+        size="lg"
+        pending={isPending}
         onClick={onComplete}
-        disabled={isPending}
-        className="press bg-ink px-5 py-2.5 text-sm font-medium text-paper disabled:opacity-50"
+        data-testid="complete-shoot"
       >
-        {t("markCompleted")}
-      </button>
-      {error ? <p className="text-sm text-accent">{error}</p> : null}
-    </div>
+        {t("complete")}
+      </Button>
+      {error ? (
+        <p role="alert" className="w-full text-accent">
+          {error}
+        </p>
+      ) : null}
+    </>
   );
 }

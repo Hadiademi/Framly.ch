@@ -1,35 +1,38 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { usePathname } from "@/i18n/navigation";
+import { useEffect, type ReactNode } from "react";
+import { usePathname, useRouter } from "@/i18n/navigation";
+import { Section } from "@/components/kit/text";
+import s from "./messages.module.css";
 
 /**
- * Responsive master–detail shell for Messages. On desktop it's a two-pane inbox
- * (conversation sidebar + active thread). On mobile it's single-pane: the list
- * on /messages, the thread on /messages/[id] — toggled by the current path.
+ * The two halves of the inbox. Wide screens always show both, so there
+ * /messages leads on to the newest conversation; a phone shows the list on
+ * /messages and the conversation on /messages/[id].
  */
 export function MessagesShell({
-  sidebar,
+  list,
+  newestId,
   children,
 }: {
-  sidebar: ReactNode;
+  list: ReactNode;
+  newestId: string;
   children: ReactNode;
 }) {
-  const pathname = usePathname();
-  const isIndex = pathname === "/messages";
+  const router = useRouter();
+  const open = usePathname() !== "/messages";
+
+  useEffect(() => {
+    if (!open && window.matchMedia("(min-width: 1000px)").matches)
+      router.replace(`/messages/${newestId}`, { scroll: false });
+  }, [open, newestId, router]);
 
   return (
-    <div className="lg:grid lg:h-[calc(100vh-9rem)] lg:grid-cols-[340px_1fr] lg:border lg:border-line">
-      <aside
-        className={`${isIndex ? "block" : "hidden"} lg:block lg:h-full lg:overflow-hidden lg:border-r lg:border-line`}
-      >
-        {sidebar}
-      </aside>
-      <section
-        className={`${isIndex ? "hidden" : "block"} lg:block lg:h-full lg:overflow-hidden`}
-      >
-        {children}
-      </section>
-    </div>
+    <Section space="none">
+      <div className={s.inbox} data-open={open || undefined}>
+        <div className={s.list}>{list}</div>
+        <div className={s.pane}>{children}</div>
+      </div>
+    </Section>
   );
 }

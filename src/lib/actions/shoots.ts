@@ -10,9 +10,10 @@ import { notifyEmail, type EmailKind } from "@/lib/email";
 import { rateLimit } from "@/lib/rate-limit";
 import { isAllowedImage } from "@/lib/uploads";
 import { getLocale, getTranslations } from "next-intl/server";
-import { resolveShootTitle } from "@/lib/shoot-title";
+import { autoShootTitle, resolveShootTitle } from "@/lib/shoot-title";
 import { sendNewShootNotice } from "@/lib/emails/new-shoot-notice";
 import { captureError } from "@/lib/observability";
+import { trackShootFormEvent } from "@/lib/actions/shoot-form-tracking";
 
 type ErrResult = { ok: false; error: string };
 
@@ -49,13 +50,7 @@ async function shootTitle(v: { title?: string; type: string; locationCity: strin
   if (v.title?.trim()) return resolveShootTitle(v.title, "");
   const locale = await getLocale();
   const t = await getTranslations({ locale });
-  return resolveShootTitle(
-    v.title,
-    t("createShoot.autoTitle", {
-      type: t(`shoot.types.${v.type}`),
-      city: v.locationCity.trim(),
-    })
-  );
+  return resolveShootTitle(v.title, autoShootTitle(t, locale, v.type, v.locationCity));
 }
 
 function imageExt(file: File): string {
@@ -76,7 +71,9 @@ function imageExt(file: File): string {
 }
 
 export async function createShootAction(
-  raw: unknown
+  raw: unknown,
+  /** The visit to the order form, for the admin's funnel. */
+  visitId?: string
 ): Promise<{ ok: true; id: string } | ErrResult> {
   const parsed = createShootSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: "invalid_input" };
@@ -109,6 +106,7 @@ export async function createShootAction(
       location_postcode: v.locationPostcode || null,
       canton: v.canton,
       shoot_date: v.shootDate,
+      start_time: v.startTime || null,
       duration_hours: v.durationHours,
       budget_min_chf: v.budgetUnclear ? null : (v.budgetMinChf ?? null),
       budget_max_chf: v.budgetUnclear ? null : (v.budgetMaxChf ?? null),
@@ -120,6 +118,13 @@ export async function createShootAction(
 
   revalidatePath("/[locale]/(app)/my-shoots", "page");
   revalidatePath("/[locale]/(app)/home", "page");
+
+  // Counted here, with the order itself: the form leaves for the order's page
+  // right after, and a request of its own got lost on the way.
+  if (visitId) {
+    const locale = await getLocale();
+    after(() => trackShootFormEvent({ visitId, event: "published", locale }));
+  }
 
   // Internal heads-up to the team; best-effort, after the response.
   const budgetOpen = v.budgetUnclear;
@@ -133,6 +138,7 @@ export async function createShootAction(
         city: v.locationCity,
         canton: v.canton,
         shootDate: v.shootDate,
+        startTime: v.startTime || null,
         durationHours: v.durationHours,
         budgetMin: budgetOpen ? null : (v.budgetMinChf ?? null),
         budgetMax: budgetOpen ? null : (v.budgetMaxChf ?? null),
@@ -175,6 +181,7 @@ export async function updateShootAction(
       location_postcode: v.locationPostcode || null,
       canton: v.canton,
       shoot_date: v.shootDate,
+      start_time: v.startTime || null,
       duration_hours: v.durationHours,
       budget_min_chf: v.budgetUnclear ? null : (v.budgetMinChf ?? null),
       budget_max_chf: v.budgetUnclear ? null : (v.budgetMaxChf ?? null),
@@ -222,7 +229,7 @@ export async function addShootImage(
     .select("id", { count: "exact", head: true })
     .eq("shoot_id", shootId);
   if ((count ?? 0) >= MAX_SHOOT_IMAGES)
-    return { ok: false, error: "limit_reached" };
+    return { ok: false, error: "photos_full" };
 
   const path = `${user.id}/${shootId}/${crypto.randomUUID()}.${imageExt(file)}`;
 
@@ -297,7 +304,7 @@ export async function acceptBidAction(
   const supabase = await createClient();
   const { error } = await supabase.rpc("accept_bid", { p_bid_id: bidId });
   if (error) {
-    // accept_bid raises five distinct, user-actionable refusals; collapsing
+    // accept_bid raises distinct, user-actionable refusals; collapsing
     // them all to "generic" left the client staring at "something went wrong"
     // with no idea whether to retry, pick someone else, or call support. The
     // raise messages are stable API of the function — map them to codes the
@@ -310,6 +317,7 @@ export async function acceptBidAction(
         "discipline mismatch": "discipline_mismatch",
         "photographer unavailable": "photographer_unavailable",
         "photographer already booked": "photographer_already_booked",
+        "shoot date passed": "shoot_closed",
       } as const
     )[msg];
     if (mapped) return { ok: false, error: mapped };

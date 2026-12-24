@@ -1,0 +1,92 @@
+.shell {
+  /* The picture of the theme, also where the side around it is night. */
+  --day: var(--relief);
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  min-height: 900px;
+}
+.side {
+  position: relative;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+}
+.brand {
+  position: absolute;
+  z-index: 3;
+  top: 20px;
+  left: var(--gutter);
+  line-height: 44px;
+}
+.side > .map {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  margin: 0;
+  transform: translateY(-50%);
+}
+.day,
+.night {
+  position: absolute;
+  inset: 0;
+  background-size: 100% 100%;
+}
+.day {
+  background-image: var(--day);
+}
+/* Under the night it would shine through at the edges. */
+.side[data-night] .day {
+  opacity: 0;
+}
+.night {
+  background-image: var(--relief);
+  opacity: 0;
+}
+.night[data-on="true"] {
+  opacity: 1;
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 26px;
+  padding: 60px var(--gutter) 60px clamp(24px, 5vw, 96px);
+}
+.form form {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .side {
+    transition: background-color 0.7s;
+  }
+  .night {
+    transition: opacity 0.7s;
+  }
+  .side[data-night] .day {
+    transition: opacity 0s 0.7s;
+  }
+}
+
+@media (max-width: 999px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    min-height: 0;
+  }
+  .brand {
+    top: 10px;
+  }
+  .side > .map {
+    position: relative;
+    top: 0;
+    transform: none;
+  }
+  .form {
+    padding: 26px var(--gutter) 48px;
+  }
+}

@@ -1,17 +1,12 @@
-// Real cover images for shoot cards.
-//
-// Clients upload reference images with their brief (private `shoot-refs`
-// bucket). Cards used to show only the decorative per-type stock art, which
-// reads as "someone else's photo" next to the owner's own shoot. Cards now
-// prefer the shoot's own first uploaded image; the stock art stays as the
-// fallback for shoots without uploads.
+// Cover images of shoots in lists: the first photo the client uploaded with
+// their brief (private `shoot-refs` bucket). A shoot without one shows the
+// country around its place (components/kit/shoot-picture.tsx).
 //
 // Visibility is the existing M1 RLS, unchanged: refs of OPEN shoots are
 // readable by anyone (that is what lets the public landing feature the latest
 // shoot's real photo); otherwise only the owner or the accepted photographer.
 // Signing happens with the CALLER's client, so a viewer who may not see a
-// shoot's refs simply gets no map entry and the card falls back to stock —
-// no policy change, no leak.
+// shoot's refs simply gets no map entry: no leak.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -42,8 +37,8 @@ export function firstPathPerShoot(rows: ShootImageRow[]): Map<string, string> {
 
 /**
  * Signed cover URL (1h) per shoot that has an uploaded image the viewer is
- * allowed to see. Shoots without one simply have no entry — callers fall back
- * to `shootImage()`. Never throws: cover art must not take a page down.
+ * allowed to see. Shoots without one simply have no entry. Never throws: a
+ * cover must not take a page down.
  */
 export async function getShootCoverUrls(
   supabase: SupabaseClient,
@@ -74,7 +69,7 @@ export async function getShootCoverUrls(
       if (url) covers.set(id, url);
     }
   } catch {
-    // Fall through to the stock covers.
+    // Go on without covers.
   }
   return covers;
 }

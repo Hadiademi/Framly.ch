@@ -1,0 +1,56 @@
+/* The words lie on the map; on phones the map comes first. */
+.top {
+  display: grid;
+  padding-top: clamp(20px, 2.4vw, 40px);
+}
+.top > * {
+  grid-area: 1 / 1;
+}
+.map {
+  align-self: start;
+  justify-self: end;
+  width: 66%;
+}
+.words {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: start;
+  gap: 26px;
+  width: 38%;
+  padding-top: clamp(16px, 2vw, 32px);
+}
+.words > p {
+  max-width: 25em;
+  color: var(--mute);
+}
+/* Fewer than three offers: the photos keep their height, the line stays open. */
+.rest {
+  flex: var(--ratio) 1 0;
+}
+
+@media (max-width: 999px) {
+  .top {
+    display: flex;
+    flex-direction: column;
+    padding-top: 0;
+  }
+  .map {
+    order: -1;
+    align-self: stretch;
+    width: auto;
+    margin-top: -8px;
+  }
+  .words {
+    align-items: stretch;
+    align-self: stretch;
+    gap: 18px;
+    width: auto;
+    padding-top: 16px;
+  }
+  .rest {
+    display: none;
+  }
+}

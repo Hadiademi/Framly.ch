@@ -12,8 +12,7 @@ import { useMoment } from "@/components/ui/moment";
 import { useToast } from "@/components/ui/toaster";
 
 /**
- * The owner's accept / decline flow for one offer, shared by the single
- * BidCard and the side-by-side BidCompare so both behave identically:
+ * The owner's accept / decline flow for one offer:
  * branded confirmation → server action → the booking moment (accept) or a
  * toast (decline) → refresh.
  */
@@ -22,6 +21,7 @@ export function useBidDecision({
   photographerName,
   amountChf,
   shootDateLabel,
+  otherOffers,
 }: {
   bidId: string;
   /** Null when the bidder's profile is gone; a neutral label is used. */
@@ -29,6 +29,8 @@ export function useBidDecision({
   amountChf: number;
   /** Already formatted on the server (Swiss date). */
   shootDateLabel: string;
+  /** How many offers accepting this one declines. */
+  otherOffers: number;
 }) {
   const tDetail = useTranslations("shootDetail");
   const tc = useTranslations("confirm");
@@ -42,12 +44,12 @@ export function useBidDecision({
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const name = photographerName ?? tDetail("byPhotographer");
+  const name = photographerName ?? tDetail("offers.someone");
 
   async function accept() {
     const ok = await confirm({
-      title: tc("acceptTitle", { name }),
-      body: tc("acceptBody"),
+      title: tc("acceptTitle", { name, price: formatCHF(amountChf) }),
+      body: tc("acceptBody", { name, date: shootDateLabel, others: otherOffers }),
       confirmLabel: tc("acceptAction"),
     });
     if (!ok) return;
@@ -60,7 +62,6 @@ export function useBidDecision({
       }
       track("accept_bid");
       celebrate({
-        eyebrow: tm("eyebrow"),
         title: tm("title", { name }),
         body: tm("body", { name }),
         details: [

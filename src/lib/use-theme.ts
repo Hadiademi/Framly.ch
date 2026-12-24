@@ -30,3 +30,18 @@ export function setTheme(next: Theme): void {
     // Blocked storage: the choice holds for this page only.
   }
 }
+
+/**
+ * What ThemeScript does before the first paint, for the pages where it never
+ * runs: Next renders an unknown address (404) in the browser only.
+ */
+export function restoreTheme(): void {
+  let theme: string | null = null;
+  try {
+    theme = localStorage.getItem("theme");
+  } catch {
+    // Blocked storage: the system decides.
+  }
+  theme ??= window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", theme);
+}

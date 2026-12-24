@@ -15,7 +15,7 @@
 // constraint in playwright.config.ts, since each context logs in as a
 // DIFFERENT seed user (no refresh-token rotation collision).
 import { test, expect, type Page } from "@playwright/test";
-import { login } from "./helpers";
+import { confirmDialog, login } from "./helpers";
 
 const CLIENT = {
   email: "lena@example.ch",
@@ -112,9 +112,9 @@ test.describe("messaging", () => {
         /\/de\/messages\/[0-9a-f-]{36}/,
         { timeout: 20_000 }
       );
-      await expect(
-        photographerPage.getByText(CLIENT.name, { exact: true }).first()
-      ).toBeVisible({ timeout: 20_000 });
+      await expect(photographerConvRow).toHaveAttribute("aria-current", "page", {
+        timeout: 20_000,
+      });
 
       // Reused for every later direct navigation to the same thread instead
       // of re-finding the inbox row each time.
@@ -135,8 +135,12 @@ test.describe("messaging", () => {
       await expect(clientPage.getByTestId("nav-messages-badge")).toBeVisible({
         timeout: 20_000,
       });
-      // The inbox row for THIS conversation specifically also shows its own
-      // unread dot — the precise, per-conversation signal.
+      // The inbox row for THIS conversation specifically also says "1 neu"
+      // — the precise, per-conversation signal. On a phone, where the inbox
+      // is a page of its own; a wide screen opens the newest conversation
+      // beside the list, which reads it.
+      const wide = clientPage.viewportSize()!;
+      await clientPage.setViewportSize({ width: 390, height: 844 });
       await clientPage.goto("/de/messages");
       const clientConvRow = findConversationRow(clientPage, PHOTOGRAPHER.name);
       await expect(clientConvRow).toBeVisible({ timeout: 20_000 });
@@ -153,15 +157,16 @@ test.describe("messaging", () => {
         threadLog(clientPage).getByText(firstMessage).first()
       ).toBeVisible({ timeout: 20_000 });
 
-      // ── This conversation's own unread dot clears once opened (mark-read
+      // ── This conversation's own unread count clears once opened (mark-read
       //    on mount) — checked on the row itself, not the aggregate nav
       //    count, for the same reason as above. ───────────────────────────
-      await clientPage.goto("/de/messages");
+      await clientPage.getByRole("link", { name: "Alle Nachrichten" }).click();
       await expect(
         findConversationRow(clientPage, PHOTOGRAPHER.name).getByTestId(
           "conversation-unread-dot"
         )
       ).toHaveCount(0, { timeout: 20_000 });
+      await clientPage.setViewportSize(wide);
 
       // ── Client replies (persistence-confirmed); photographer sees it
       //    after a reload (avoids racing the realtime socket — assert the
@@ -221,6 +226,7 @@ test.describe("messaging", () => {
       //    for both sides (their own "you blocked them" / "they blocked
       //    you" notice), verified after a reload on the client's side. ────
       await photographerPage.getByTestId("thread-block-toggle").click();
+      await confirmDialog(photographerPage);
       await expect(
         photographerPage.getByTestId("message-input")
       ).toHaveCount(0, { timeout: 20_000 });

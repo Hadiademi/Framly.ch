@@ -5,6 +5,9 @@ import { useForm } from "react-hook-form";
 import { localizedZodResolver } from "@/lib/validation/resolver";
 import { useValidationMessage } from "@/lib/validation/use-validation-message";
 import { useTranslations } from "next-intl";
+import { AuthNotice } from "@/components/auth-shell";
+import { Field } from "@/components/kit/field";
+import { Button } from "@/components/ui/button";
 import { forgotPasswordAction } from "@/lib/actions/auth";
 import { errorKey } from "@/lib/error-messages";
 import {
@@ -38,49 +41,29 @@ export default function ForgotPasswordForm() {
   }
 
   if (sent) {
-    return (
-      <p
-        data-testid="reset-sent"
-        className="border-l-2 border-accent bg-surface px-4 py-3 text-[14px] text-ink"
-      >
-        {t("resetEmailSent")}
-      </p>
-    );
+    return <AuthNotice testId="reset-sent">{t("resetEmailSent")}</AuthNotice>;
   }
 
   return (
-    <form
-      onSubmit={handleSubmit(onSubmit)}
-      noValidate
-      className="flex w-full flex-col gap-5"
-    >
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="forgot-email" className="label text-mute">
-          {t("email")}
-        </label>
-        <input
-          id="forgot-email"
-          data-testid="forgot-email"
-          type="email"
-          autoComplete="email"
-          {...register("email")}
-          className="w-full border border-line bg-surface px-4 py-3 text-ink placeholder:text-mute-2 focus:border-ink focus:outline-none"
-        />
-        {errors.email && (
-          <p className="text-[12px] text-accent break-words">{validationMessage(errors.email)}</p>
-        )}
-      </div>
-
-      {serverError && <p className="text-[13px] text-accent">{serverError}</p>}
-
-      <button
-        type="submit"
-        data-testid="forgot-submit"
-        disabled={isSubmitting}
-        className="press w-full bg-ink py-3.5 text-[14px] font-medium text-paper disabled:opacity-50"
-      >
+    <form onSubmit={handleSubmit(onSubmit)} noValidate>
+      <Field
+        id="forgot-email"
+        data-testid="forgot-email"
+        type="email"
+        autoComplete="email"
+        label={t("email")}
+        placeholder={t("emailPlaceholder")}
+        error={validationMessage(errors.email)}
+        {...register("email")}
+      />
+      {serverError && (
+        <p role="alert" className="text-accent">
+          {serverError}
+        </p>
+      )}
+      <Button type="submit" size="lg" data-testid="forgot-submit" pending={isSubmitting}>
         {t("sendResetLink")}
-      </button>
+      </Button>
     </form>
   );
 }

@@ -27,7 +27,7 @@ test.describe("seo", () => {
     );
     expect(robots.length).toBeGreaterThan(0);
     for (const r of robots) expect(r).toContain("noindex");
-    await page.getByRole("link", { name: /accueil/i }).click();
+    await page.getByRole("link", { name: "Accueil", exact: true }).click();
     await expect(page).toHaveURL(/\/fr$/);
   });
 
@@ -93,15 +93,12 @@ test.describe("seo", () => {
     expect(contact).not.toBe(home);
   });
 
-  test("every FAQ answer is in the raw pricing HTML and a closed one opens on click", async ({ page, request }) => {
+  test("the answers about price, trial and cancelling are in the raw pricing HTML", async ({ page, request }) => {
     const html = await (await request.get("/de/pricing")).text();
-    for (const n of [0, 1, 2, 3]) expect(html, `panel ${n}`).toContain(`id="pricing-faq-panel-${n}"`);
-
     await page.goto("/de/pricing");
-    const panel = page.locator("#pricing-faq-panel-1");
-    await expect(panel).toBeHidden();
-    await page.locator("#pricing-faq-button-1").click();
-    await expect(panel).toBeVisible();
+    const answers = page.getByTestId("pricing-facts").locator("dd");
+    await expect(answers).toHaveCount(5);
+    for (const answer of await answers.allInnerTexts()) expect(html).toContain(`>${answer}</dd>`);
   });
 
   test("visitors see the client note on the pricing page", async ({ page }) => {

@@ -11,7 +11,7 @@ const { createAdminClient } = vi.hoisted(() => ({
 
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient }));
 
-import { notifyEmail } from "@/lib/email";
+import { link, notifyEmail } from "@/lib/email";
 
 type QueryResult = { data: unknown; error: null };
 
@@ -230,3 +230,27 @@ describe("renderCompGranted (the gift email)", () => {
   });
 });
 
+
+describe("where an e-mail's button leads", () => {
+  const path = (...args: Parameters<typeof link>) => {
+    const { pathname, search } = new URL(link(...args));
+    return pathname + search;
+  };
+
+  it("goes through signing in when it is about one person's shoot", () => {
+    for (const kind of [
+      "bid_received",
+      "bid_accepted",
+      "shoot_cancelled",
+      "zero_bid_rescue",
+      "review_request",
+    ] as const) {
+      expect(path(kind, "fr", "42")).toBe("/fr/login?next=%2Fshoots%2F42");
+    }
+  });
+
+  it("shows a shoot that is still open right away", () => {
+    expect(path("shoot_invitation", "de", "42")).toBe("/de/shoots/42");
+    expect(path("shoot_match", "en", "42")).toBe("/en/shoots/42");
+  });
+});

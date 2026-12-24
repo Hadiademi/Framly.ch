@@ -1,10 +1,11 @@
 -- accept_bid hardening from 20260624010000_accept_bid_hardening.sql:
 -- acceptance refuses a discipline mismatch, a suspended photographer, and a
--- suspended shoot, and otherwise succeeds and assigns the shoot.
+-- suspended shoot, and otherwise succeeds and assigns the shoot. Since
+-- 20261224140000 also a shoot whose day has passed.
 begin;
 create extension if not exists pgtap;
 
-select plan(5);
+select plan(9);
 
 -- 1 client + 3 photographers (a photo pro, a video pro, a suspended photo pro).
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password,
@@ -89,6 +90,35 @@ select is(
      where id = '10000000-0000-0000-0000-0000000000a5'),
   'assigned',
   'accepted shoot becomes assigned'
+);
+
+-- 6-9: up to the day itself, in Swiss time; not after it. A new date makes the
+-- same offer acceptable again.
+update public.shoots set shoot_date = (now() at time zone 'Europe/Zurich')::date - 1
+  where id = '10000000-0000-0000-0000-0000000000a7';
+insert into public.bids (id, shoot_id, photographer_id, amount_chf, message)
+values ('20000000-0000-0000-0000-0000000000a9', '10000000-0000-0000-0000-0000000000a7',
+        '00000000-0000-0000-0000-0000000000a2', 700, 'Nobody answered in time.');
+
+set local role authenticated;
+select throws_ok(
+  $$select public.accept_bid('20000000-0000-0000-0000-0000000000a9')$$,
+  'P0001', 'shoot date passed', 'accept_bid refuses a shoot whose day has passed'
+);
+select is(
+  (select status::text from public.bids where id = '20000000-0000-0000-0000-0000000000a9'),
+  'pending', 'the offer stays as it was'
+);
+update public.shoots set shoot_date = (now() at time zone 'Europe/Zurich')::date
+  where id = '10000000-0000-0000-0000-0000000000a7';
+select lives_ok(
+  $$select public.accept_bid('20000000-0000-0000-0000-0000000000a9')$$,
+  'with a date from today on, the same offer can be accepted'
+);
+reset role;
+select is(
+  (select status::text from public.shoots where id = '10000000-0000-0000-0000-0000000000a7'),
+  'assigned', 'and books the shoot'
 );
 
 select * from finish();

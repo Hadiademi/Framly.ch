@@ -1,0 +1,23 @@
+/* Five dots to press: small to look at, 48px to hit. */
+.rating {
+  display: flex;
+  margin-left: -11px;
+}
+.rating > button {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+}
+.rating > button::before {
+  content: "";
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  border: 1.5px solid var(--mute-2);
+  border-radius: 50%;
+}
+.rating > button[data-on="true"]::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}

@@ -1,0 +1,88 @@
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 28px 40px;
+}
+.head > :first-child {
+  flex: 1 1 560px;
+}
+.actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.under {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 40px;
+  padding-top: 14px;
+}
+.trust {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 20px;
+  color: var(--mute);
+  line-height: 32px;
+}
+.trust a {
+  color: var(--ink);
+}
+.photos {
+  padding-top: 22px;
+}
+.noPhotos {
+  padding-top: clamp(36px, 4vw, 64px);
+}
+
+/* What, where and when side by side; who and the reviews keep to the same
+   lines: a name on the left, the words over the other two. */
+.three {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 48px clamp(32px, 5vw, 88px);
+}
+.words {
+  grid-column: span 2;
+}
+.relief {
+  height: 230px;
+  margin-bottom: 12px;
+}
+.who {
+  align-items: baseline;
+}
+.review {
+  padding: 28px 0;
+  border-top: 1px solid var(--line);
+}
+.reply {
+  margin-top: 20px;
+  padding-left: 24px;
+  border-left: 1px solid var(--line);
+}
+
+@media (max-width: 999px) {
+  .actions {
+    flex: 1 1 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .photos {
+    padding-top: 14px;
+  }
+  .three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .words {
+    grid-column: auto;
+  }
+  .who,
+  .review {
+    gap: 14px;
+  }
+}

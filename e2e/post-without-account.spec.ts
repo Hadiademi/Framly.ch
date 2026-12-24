@@ -14,7 +14,7 @@
 // (env or .env.local) gives the admin test its funnel baseline and lets the
 // spec delete the orders and visitor accounts it created afterwards.
 import { test, expect, type Page, type TestInfo } from "@playwright/test";
-import { SEED, closeMoment, futureDate, login } from "./helpers";
+import { SEED, fillWhereAndWhen, login, openPublishedShoot } from "./helpers";
 import { countMessages, latestCode, messageIds } from "./mailpit";
 import { serviceRoleClient } from "./service-role";
 
@@ -179,7 +179,7 @@ async function draftKeys(page: Page): Promise<string[]> {
 }
 
 /**
- * Steps 1–3 as a visitor, then on to the account step ("Konto"). An empty
+ * Steps 1–3 as a visitor, then on to the account step ("Fast geschafft."). An empty
  * `title` leaves the field empty (the server generates one). With
  * `navigate: false` the page is already on the form.
  */
@@ -190,17 +190,15 @@ async function fillOrderAsVisitor(
 ): Promise<void> {
   if (navigate) await page.goto("/de/shoots/new");
   await expect(page).toHaveURL(/\/de\/shoots\/new(\?|$)/);
-  await expect(page.getByText("01 / 04")).toBeVisible();
+  await expect(page.getByText("1 von 4")).toBeVisible();
 
   await page.getByTestId("shoot-type-portrait").click();
   await page.getByTestId("shoot-next").click();
-  await expect(page.getByText("02 / 04")).toBeVisible();
-  await page.getByTestId("shoot-city").fill("Bern");
-  await page.getByTestId("shoot-canton").selectOption("BE");
-  await page.getByTestId("shoot-date").fill(futureDate());
-  await page.getByTestId("shoot-duration").fill("2");
+  await expect(page.getByText("2 von 4")).toBeVisible();
+  await fillWhereAndWhen(page, "Bern");
   await page.getByTestId("shoot-next").click();
-  await expect(page.getByText("03 / 04")).toBeVisible();
+  await page.getByTestId("shoot-duration").fill("2");
+  await expect(page.getByText("3 von 4")).toBeVisible();
   await page.getByTestId("shoot-title").fill(title);
   await page.getByTestId("shoot-brief").fill("Ein Auftrag ohne Konto, aus dem Test.");
   await page.getByTestId("shoot-budget-unclear").check();
@@ -216,8 +214,8 @@ async function fillOrderAsVisitor(
   await expect(page.getByTestId("shoot-submit")).toHaveCount(0);
   await page.getByTestId("shoot-next").click();
 
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Konto");
-  await expect(page.getByText("04 / 04")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Fast geschafft.");
+  await expect(page.getByText("4 von 4")).toBeVisible();
 }
 
 async function fillAccountDetails(page: Page, email: string): Promise<void> {
@@ -239,9 +237,7 @@ async function sendAndEnterCode(page: Page, email: string): Promise<void> {
 
 /**
  * Runs `act` (the click that publishes) and waits for the new shoot's page
- * with ?published=1 and its "Dein Auftrag ist online" moment. The page drops
- * the query once the moment is shown, so the URL is awaited from before the
- * click. Returns the shoot id.
+ * with ?published=1 ("Online."), then goes on to the shoot itself. Returns the shoot id.
  */
 async function publishedShoot(page: Page, act: () => Promise<void>): Promise<string> {
   const landed = page.waitForURL(/\/de\/shoots\/[0-9a-f-]{36}\?published=1$/, {
@@ -250,13 +246,13 @@ async function publishedShoot(page: Page, act: () => Promise<void>): Promise<str
   await act();
   await landed;
   const id = page.url().match(/\/shoots\/([0-9a-f-]{36})/)![1];
-  await closeMoment(page, "Dein Auftrag ist online");
+  await openPublishedShoot(page);
   return id;
 }
 
-/** The shoot's card on the public list (newest first, so on page 1). */
+/** The shoot's card on the public list, with the newest on page 1. */
 async function browseCard(page: Page, id: string) {
-  await page.goto("/de/shoots");
+  await page.goto("/de/shoots?near=Thun&sort=new");
   const card = page.getByTestId("browse-list").locator(`a[href$="/shoots/${id}"]`);
   await expect(card).toBeVisible();
   return card;
@@ -397,7 +393,7 @@ test.describe("post a shoot without an account", () => {
       });
       await page.waitForTimeout(500);
       await expect(password).toBeVisible();
-      await expect(page.getByText("04 / 04")).toBeVisible();
+      await expect(page.getByText("4 von 4")).toBeVisible();
       await snap(page, testInfo, "account-password-390");
 
       await password.fill(PASSWORD);
@@ -447,7 +443,7 @@ test.describe("post a shoot without an account", () => {
       // Back on the code field, for the same address, and the countdown goes
       // on from where it was (it does not start over at 60 s).
       await expect(code).toBeVisible();
-      await expect(page.getByText("04 / 04")).toBeVisible();
+      await expect(page.getByText("4 von 4")).toBeVisible();
       await expect(page.getByText(email)).toBeVisible();
       const resend = page.getByTestId("account-resend");
       await expect(resend).toBeDisabled();
@@ -480,8 +476,7 @@ test.describe("post a shoot without an account", () => {
       await expect.poll(() => draftKeys(page)).toEqual([userKey]);
       await expect.poll(() => storedPhotos(page)).toEqual({ [userKey]: 1 });
       await password.fill(PASSWORD);
-      await page.getByTestId("account-publish").click();
-      await expect(page).toHaveURL(/\/de\/shoots\/[0-9a-f-]{36}/, { timeout: 30_000 });
+      await publishedShoot(page, () => page.getByTestId("account-publish").click());
       publishedThisRun.visitors++;
 
       // The shoot has the one photo, and the draft is gone with its photos.
@@ -523,7 +518,7 @@ test.describe("post a shoot without an account", () => {
 
     // "Entwurf verwerfen" clears it all.
     await page.getByTestId("shoot-draft-discard").click();
-    await expect(page.getByText("01 / 04")).toBeVisible();
+    await expect(page.getByText("1 von 4")).toBeVisible();
     await expect.poll(() => draftKeys(page)).toEqual([]);
   });
 
@@ -554,7 +549,7 @@ test.describe("post a shoot without an account", () => {
 
     await page.reload();
     await expect(password).toBeVisible();
-    await expect(page.getByText("04 / 04")).toBeVisible();
+    await expect(page.getByText("4 von 4")).toBeVisible();
     await expect(page.getByTestId("shoot-draft-discard")).toBeVisible();
 
     // Nothing of the order is lost.
@@ -617,7 +612,7 @@ test.describe("post a shoot without an account", () => {
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     const password = page.getByTestId("account-password");
     await expect(password).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText("04 / 04")).toBeVisible();
+    await expect(page.getByText("4 von 4")).toBeVisible();
     await expect.poll(() => storedPhotos(page)).toEqual({ [userKey]: 1 });
 
     await password.fill(PASSWORD);
@@ -643,7 +638,7 @@ test.describe("post a shoot without an account", () => {
 
     const password = page.getByTestId("account-password");
     await expect(password).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText("04 / 04")).toBeVisible();
+    await expect(page.getByText("4 von 4")).toBeVisible();
     await password.fill(PASSWORD);
     const id = await publishedShoot(page, () => page.getByTestId("account-publish").click());
     publishedThisRun.visitors++;
@@ -659,7 +654,7 @@ test.describe("post a shoot without an account", () => {
 
     // The card on the public list shows the generated title too.
     const card = await browseCard(page, id);
-    await expect(card.getByRole("heading", { level: 3 })).toHaveText(AUTO_TITLE);
+    await expect(card).toContainText(AUTO_TITLE);
   });
 
   // An address that already has a client account: the code signs it in and
@@ -676,9 +671,9 @@ test.describe("post a shoot without an account", () => {
 
     const id = await publishedShoot(page, async () => {
       await page.getByTestId("account-verify").click();
-      // Whatever comes next must be the published moment, not a password.
+      // Whatever comes next must be the published page, not a password.
       const password = page.getByTestId("account-password");
-      await expect(page.getByTestId("moment").or(password)).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole("heading", { name: /^Online\./ }).or(password)).toBeVisible({ timeout: 30_000 });
       await expect(
         password,
         `${TEST_CLIENT.email} must be an existing client: ${MISSING_TEST_ACCOUNTS}`
@@ -738,14 +733,12 @@ test.describe("post a shoot without an account", () => {
     if (await discard.isVisible().catch(() => false)) await discard.click();
 
     // Signed in: three steps, no account step.
-    await expect(page.getByText("01 / 03")).toBeVisible();
+    await expect(page.getByText("1 von 3")).toBeVisible();
     await page.getByTestId("shoot-type-event").click();
     await page.getByTestId("shoot-next").click();
-    await page.getByTestId("shoot-city").fill("Thun");
-    await page.getByTestId("shoot-canton").selectOption("BE");
-    await page.getByTestId("shoot-date").fill(futureDate());
-    await page.getByTestId("shoot-duration").fill("3");
+    await fillWhereAndWhen(page, "Thun");
     await page.getByTestId("shoot-next").click();
+    await page.getByTestId("shoot-duration").fill("3");
     const title = `Budget offen Test ${RUN}`;
     await page.getByTestId("shoot-title").fill(title);
     await page.getByTestId("shoot-brief").fill("Das Budget ist noch nicht klar.");
@@ -756,7 +749,7 @@ test.describe("post a shoot without an account", () => {
     const id = await publishedShoot(page, () => page.getByTestId("shoot-submit").click());
     publishedThisRun.clients++;
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
-    await expect(page.getByText("Budget offen", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Budget offen").first()).toBeVisible();
 
     const card = await browseCard(page, id);
     await expect(card).toContainText(title);
@@ -808,8 +801,16 @@ test.describe("post a shoot without an account", () => {
       timeout: 20_000,
     });
 
+    // Step by step out of the form, then to the page before it.
+    await page.goBack();
+    await expect(page.getByTestId("shoot-title")).toHaveValue(title);
+    await page.goBack();
+    await expect(page.getByTestId("shoot-place")).toBeVisible();
+    await page.goBack();
+    await expect(page.getByTestId("shoot-type-portrait")).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL(/\/de$/);
+    await expect(page.locator('#main a[href^="/de/shoots/new"]').first()).toBeVisible();
     await page.goForward();
     // From the landing page, the address carries the chosen place.
     await expect(page).toHaveURL(/\/de\/shoots\/new\?ort=/);
@@ -819,7 +820,7 @@ test.describe("post a shoot without an account", () => {
 
     // Back on the password step of the order, nothing typed lost.
     await expect(password).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText("04 / 04")).toBeVisible();
+    await expect(page.getByText("4 von 4")).toBeVisible();
     await page.getByTestId("shoot-back").click();
     await expect(page.getByTestId("shoot-title")).toHaveValue(title);
     await expect(page.getByTestId("shoot-brief")).toHaveValue(

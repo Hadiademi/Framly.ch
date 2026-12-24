@@ -88,11 +88,6 @@ test.describe("admin console", () => {
   });
 
   test("admin navigation is reachable on a 390px viewport", async ({ page }) => {
-    // login() asserts the desktop sign-out testid, which is CSS-hidden below
-    // the `lg` breakpoint (the mobile nav's sign-out deliberately omits the
-    // testid to keep Playwright strict-mode happy — see app-nav.tsx). So log
-    // in at the default desktop viewport, then resize before exercising the
-    // mobile admin nav.
     await login(page, SEED.admin.email, SEED.admin.password);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/de/admin");

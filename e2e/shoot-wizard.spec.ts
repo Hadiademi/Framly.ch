@@ -1,6 +1,6 @@
 // Precondition: run `npx supabase db reset` for clean seed state (CI e2e job does this).
 import { test, expect } from "@playwright/test";
-import { SEED, login, futureDate } from "./helpers";
+import { SEED, fillWhereAndWhen, login, openPublishedShoot, pickPlace } from "./helpers";
 
 // Regression for review UI-01: the wizard's "Weiter" and "Veröffentlichen"
 // buttons shared one DOM slot, so the click that advanced from step 2 to step 3
@@ -28,20 +28,36 @@ test.describe("new-shoot wizard", () => {
     await page.getByTestId("shoot-next").click();
     await expect(page.getByTestId("shoot-free-note")).toBeVisible();
 
-    // Cantons are listed by name in the page's language, not by code.
+    // A place is found by its name in any of the languages, or by its postcode,
+    // which then goes along. One the directory does not know is taken as it is
+    // written, once its canton is given.
+    const place = page.getByTestId("shoot-place");
     const canton = page.getByTestId("shoot-canton");
-    await expect(canton.locator('option[value="VS"]')).toHaveText("Wallis");
-    await expect(canton.locator('option[value="GE"]')).toHaveText("Genf");
+    await place.fill("Wil");
+    await place.press("Tab");
+    await expect(page.locator('p[role="alert"]')).toContainText("Davon gibt es mehrere.");
+    await place.fill("9490 Vaduz");
+    await place.press("Tab");
+    await expect(canton).toBeVisible();
+    await page.getByTestId("shoot-next").click();
+    await expect(page.locator('p[role="alert"]').first()).toContainText("Wähle den Kanton");
+    // The first field with an error has the focus.
+    await expect(canton).toBeFocused();
+    await canton.selectOption("SG");
+    await expect(page.getByText("9490 Vaduz SG")).toBeVisible();
+    await place.fill("Genf");
+    await place.press("Enter");
+    await expect(place).toHaveValue("Genève");
+    await expect(canton).toBeHidden();
+    await pickPlace(page, "3011");
+    await expect(place).toHaveValue("Bern");
+    await expect(page.getByText("3011 Bern BE")).toBeVisible();
 
-    await page.getByTestId("shoot-city").fill("Bern");
-    await page.getByTestId("shoot-postcode").fill("3011");
-    await page.getByTestId("shoot-canton").selectOption("BE");
-    await page.getByTestId("shoot-date").fill(futureDate());
-    await page.getByTestId("shoot-duration").fill("2");
+    await fillWhereAndWhen(page, "Bern");
     await page.getByTestId("shoot-next").click();
 
     const form = page.locator("form");
-    const fieldErrors = form.locator("p.text-accent");
+    const fieldErrors = form.locator('p[role="alert"]');
 
     // Step 3 is open and untouched: no validation errors yet. Focus moved to
     // the new step's heading (the clicked button no longer exists).
@@ -51,7 +67,7 @@ test.describe("new-shoot wizard", () => {
 
     // Back to step 2 and forward again: still the form, still no errors.
     await page.getByTestId("shoot-back").click();
-    await expect(page.getByTestId("shoot-city")).toBeVisible();
+    await expect(page.getByTestId("shoot-place")).toBeVisible();
     await page.getByTestId("shoot-next").click();
     await expect(page.getByTestId("shoot-title")).toBeVisible();
     await page.waitForTimeout(1500); // a stray submit would navigate or render errors by now
@@ -70,11 +86,9 @@ test.describe("new-shoot wizard", () => {
 
     await page.getByTestId("shoot-type-portrait").click();
     await page.getByTestId("shoot-next").click();
-    await page.getByTestId("shoot-city").fill("Basel");
-    await page.getByTestId("shoot-canton").selectOption("BS");
-    await page.getByTestId("shoot-date").fill(futureDate());
-    await page.getByTestId("shoot-duration").fill("2");
+    await fillWhereAndWhen(page, "Basel");
     await page.getByTestId("shoot-next").click();
+    await page.getByTestId("shoot-duration").fill("2");
     await page.getByTestId("shoot-title").fill("Doppelklick-Test");
     await page.getByTestId("shoot-brief").fill("Dieser Auftrag darf nicht veröffentlicht werden.");
     await page.getByTestId("shoot-budget-min").fill("300");
@@ -137,11 +151,9 @@ test.describe("new-shoot wizard", () => {
 
     await page.getByTestId("shoot-type-event").click();
     await page.getByTestId("shoot-next").click();
-    await page.getByTestId("shoot-city").fill("Luzern");
-    await page.getByTestId("shoot-canton").selectOption("LU");
-    await page.getByTestId("shoot-date").fill(futureDate());
-    await page.getByTestId("shoot-duration").fill("3");
+    await fillWhereAndWhen(page, "Luzern");
     await page.getByTestId("shoot-next").click();
+    await page.getByTestId("shoot-duration").fill("3");
     await page.getByTestId("shoot-title").fill(`E2E Grosses Foto ${Date.now()}`);
     await page.getByTestId("shoot-brief").fill("Referenzbild direkt vom Handy, unverkleinert.");
     await page.getByTestId("shoot-budget-min").fill("500");
@@ -178,7 +190,7 @@ test.describe("new-shoot wizard", () => {
     });
 
     await page.getByTestId("shoot-submit").click();
-    await expect(page).toHaveURL(/\/de\/shoots\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+    await openPublishedShoot(page);
     await expect(page.getByTestId("ref-upload-warning")).toHaveCount(0);
     await expect(page.locator('img[src*="shoot-refs"]').first()).toBeVisible();
   });

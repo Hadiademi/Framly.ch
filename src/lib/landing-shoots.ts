@@ -1,7 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { createPublicClient } from "@/lib/supabase/public";
 import { zurichDateString } from "@/lib/billing/zurich";
-import { locate } from "@/lib/landing-photographers";
+import { locate } from "@/lib/locate";
 
 /** Dots on the map stay readable up to about this many. */
 const MAX_SHOOTS = 60;

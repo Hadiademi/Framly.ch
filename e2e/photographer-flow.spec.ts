@@ -8,8 +8,8 @@
 //     so the submit-bid flow runs cleanly. It is also the only OPEN shoot in
 //     canton VD, which makes the canton filter assertion deterministic.
 //   my-bids assertion uses the same shoot title after the bid is submitted.
-import { test, expect, type Page } from "@playwright/test";
-import { confirmDialog } from "./helpers";
+import { test, expect } from "@playwright/test";
+import { confirmDialog, login } from "./helpers";
 
 const SEED_PHOTOGRAPHER_EMAIL = "claire@example.ch";
 const PASSWORD = "password123";
@@ -18,23 +18,12 @@ const PASSWORD = "password123";
 const TARGET_SHOOT_TITLE = "Porträtserie für Forschungsteam";
 const TARGET_SHOOT_CANTON = "VD";
 
-async function login(page: Page) {
-  await page.goto("/de/login");
-  await page.getByTestId("login-email").fill(SEED_PHOTOGRAPHER_EMAIL);
-  await page.getByTestId("login-password").fill(PASSWORD);
-  await page.getByTestId("login-submit").click();
-  await expect(page).toHaveURL(/\/de\/home/, { timeout: 20_000 });
-  // Wait for the authenticated nav so the session cookie is fully committed
-  // before we navigate to other protected routes.
-  await expect(page.getByTestId("sign-out")).toBeVisible({ timeout: 20_000 });
-}
-
 test.describe("photographer flow", () => {
   // Dev server cold-compiles routes on first hit; give each test room.
   test.setTimeout(90_000);
 
   test("browse shoots and filter by canton", async ({ page }) => {
-    await login(page);
+    await login(page, SEED_PHOTOGRAPHER_EMAIL, PASSWORD);
 
     await page.goto("/de/shoots");
     const list = page.getByTestId("browse-list");
@@ -43,6 +32,7 @@ test.describe("photographer flow", () => {
 
     // Filter by the target canton (VD); the URL gains canton= and the list
     // still renders with the known VD shoot present.
+    await page.getByTestId("filter-scope").click();
     await page.getByTestId("filter-canton").selectOption(TARGET_SHOOT_CANTON);
     await expect(page).toHaveURL(/canton=VD/, { timeout: 20_000 });
     await expect(list).toBeVisible({ timeout: 20_000 });
@@ -52,7 +42,7 @@ test.describe("photographer flow", () => {
   });
 
   test("submit a bid on an open shoot", async ({ page }) => {
-    await login(page);
+    await login(page, SEED_PHOTOGRAPHER_EMAIL, PASSWORD);
 
     await page.goto("/de/shoots");
     const list = page.getByTestId("browse-list");
@@ -71,15 +61,15 @@ test.describe("photographer flow", () => {
       .fill("Automatisierter Test — dokumentarischer Stil und ehrlich.");
     await page.getByTestId("bid-submit").click();
 
-    // The my-bid panel appears with status "Ausstehend" (pending).
+    // In place of the form stands the offer that was sent.
     await expect(page.getByTestId("mybid-status")).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.getByTestId("mybid-status")).toContainText("Ausstehend");
+    await expect(page.getByTestId("mybid-status")).toContainText(/2.200/);
   });
 
   test("the submitted bid appears in my-bids", async ({ page }) => {
-    await login(page);
+    await login(page, SEED_PHOTOGRAPHER_EMAIL, PASSWORD);
 
     await page.goto("/de/my-bids");
     await expect(page.getByTestId("my-bids-list")).toBeVisible({
@@ -91,7 +81,7 @@ test.describe("photographer flow", () => {
   });
 
   test("withdraw the bid from the shoot detail panel", async ({ page }) => {
-    await login(page);
+    await login(page, SEED_PHOTOGRAPHER_EMAIL, PASSWORD);
 
     // Reach the shoot detail via the my-bids card.
     await page.goto("/de/my-bids");
@@ -103,8 +93,8 @@ test.describe("photographer flow", () => {
       timeout: 20_000,
     });
 
-    // withdrawBidAction sets status='withdrawn'. The redesigned shoot detail
-    // then swaps MyBidPanel for the BidSheet form again — a withdrawn bidder
+    // withdrawBidAction sets status='withdrawn'. The shoot page then shows
+    // the empty offer form again — a withdrawn bidder
     // may re-bid on a still-open shoot — so the panel disappears and the bid
     // form returns. Confirmed in the branded confirmation sheet.
 

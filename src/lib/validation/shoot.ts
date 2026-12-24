@@ -31,6 +31,11 @@ export const createShootSchema = z
       const parsed = new Date(d + "T00:00:00");
       return !Number.isNaN(parsed.getTime()) && parsed >= today;
     }, "v:dateMustBeFuture"),
+    // "17:30" in Swiss time, or empty while the client does not know it yet.
+    startTime: z
+      .string()
+      .regex(/^(([01][0-9]|2[0-3]):[0-5][0-9])?$/)
+      .optional(),
     durationHours: z.coerce.number().int().min(1).max(24),
     // "Noch unklar": the client leaves the budget open; both numbers are then
     // ignored (the actions store null/null).

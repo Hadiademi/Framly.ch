@@ -1,0 +1,47 @@
+/* The directory and its canton pages: words beside the map, then the wall.
+   "section" in front: these paddings must win over the kit's Section. */
+section.head {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 0 24px;
+  padding-top: clamp(16px, 2vw, 32px);
+}
+/* Above the map, or its dots would lie on an open choice. */
+.text {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 26px;
+  padding-top: clamp(20px, 2.4vw, 40px);
+}
+section.wall {
+  padding-top: 44px;
+}
+.standing {
+  display: block;
+  color: var(--mute);
+  font-size: 16px;
+  line-height: 24px;
+}
+
+@media (max-width: 999px) {
+  section.head {
+    display: flex;
+    flex-direction: column;
+  }
+  .text {
+    gap: 14px;
+  }
+  .map {
+    margin-top: 8px;
+  }
+  section.wall {
+    padding-top: 22px;
+  }
+  .standing {
+    font-size: 15px;
+    line-height: 22px;
+  }
+}

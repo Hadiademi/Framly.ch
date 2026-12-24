@@ -5,20 +5,17 @@ import {
   getDirectoryBaseList,
   type DirectoryEntry,
 } from "@/lib/photographer-directory";
-import { readImageSize, type ImageSize } from "@/lib/image-size";
+import { getStoredPhoto, type StoredPhoto } from "@/lib/portfolio-photo";
 import {
   LANDING_TYPES,
   PHOTOGRAPHER_PICKS,
   TYPE_PICKS,
   type LandingType,
 } from "@/lib/landing/picks";
-import { resolvePlace, type Place, type PlacesFile } from "@/lib/swiss-places";
-import placesJson from "@/lib/swiss-places/places.json";
+import { locate } from "@/lib/locate";
 
 /** The whole list goes to the browser (it re-sorts by distance), so it is capped. */
 const MAX_PHOTOGRAPHERS = 120;
-/** Shape used when a photo's size cannot be read; the photo is then cropped to it. */
-const FALLBACK_SIZE: ImageSize = { width: 3, height: 2 };
 
 /** Each photographer's portfolio paths, in the order they chose. */
 type Portfolios = ReadonlyMap<string, readonly string[]>;
@@ -81,30 +78,7 @@ export function selectTypePhotos(
   });
 }
 
-/**
- * Size of a stored photo. A photo's URL never gets another content (every
- * upload has a new name), so an answer is kept for good; a failure is not.
- */
-const readStoredSize = unstable_cache(
-  async (url: string): Promise<ImageSize> => {
-    // The header nearly always fits in 64 KB; some cameras put more before it.
-    for (const last of [65_535, 1_048_575]) {
-      const res = await fetch(url, {
-        headers: { Range: `bytes=0-${last}` },
-        signal: AbortSignal.timeout(4_000),
-        cache: "no-store",
-      });
-      if (!res.ok) break;
-      const size = readImageSize(new Uint8Array(await res.arrayBuffer()));
-      if (size) return size;
-    }
-    throw new Error("image size unreadable");
-  },
-  ["portfolio-photo-size"],
-  { revalidate: false }
-);
-
-export type LandingPhoto = ImageSize & { src: string };
+export type LandingPhoto = StoredPhoto;
 
 /**
  * What the landing page shows of the photographers: the people, best ranked
@@ -134,14 +108,6 @@ export const getLandingPhotographers = unstable_cache(
       else portfolios.set(r.photographer_id, [r.storage_path]);
     }
 
-    async function photo(path: string): Promise<LandingPhoto> {
-      // A path is what its photographer wrote into the row. Only files in our
-      // own storage are read here, never an address someone else chose.
-      if (/^https?:\/\//.test(path)) return { src: path, ...FALLBACK_SIZE };
-      const src = supabase.storage.from("portfolio").getPublicUrl(path).data.publicUrl;
-      return { src, ...(await readStoredSize(src).catch(() => FALLBACK_SIZE)) };
-    }
-
     const [people, types] = await Promise.all([
       Promise.all(
         selectLandingPhotographers(list, portfolios).map(async ({ entry, print, focus, wall }) => ({
@@ -151,8 +117,8 @@ export const getLandingPhotographers = unstable_cache(
           ...locate(entry.profile.city, entry.profile.canton),
           verified: entry.verification_status === "verified",
           hourlyRate: entry.hourly_rate_chf,
-          print: { ...(await photo(print)), focus },
-          wall: await photo(wall),
+          print: { ...(await getStoredPhoto(print)), focus },
+          wall: await getStoredPhoto(wall),
         }))
       ),
       Promise.all(
@@ -161,7 +127,7 @@ export const getLandingPhotographers = unstable_cache(
           photographerId: entry.profile_id,
           name: entry.profile.display_name,
           city: entry.profile.city,
-          photos: await Promise.all(paths.map(photo)),
+          photos: await Promise.all(paths.map(getStoredPhoto)),
         }))
       ),
     ]);
@@ -174,13 +140,3 @@ export const getLandingPhotographers = unstable_cache(
 type LandingPeople = Awaited<ReturnType<typeof getLandingPhotographers>>;
 export type LandingPhotographer = LandingPeople["people"][number];
 export type LandingTypePhotos = LandingPeople["types"][number];
-
-const places = placesJson as unknown as PlacesFile;
-
-/** Where a profile or a shoot sits on the map; `exact` unless only the canton is known. */
-export function locate(
-  city: string | null,
-  canton: string | null
-): { place: Place | null; exact: boolean } {
-  return resolvePlace(places, city, canton) ?? { place: null, exact: false };
-}
