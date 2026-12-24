@@ -1,6 +1,6 @@
 // Precondition: run `npx supabase db reset` for clean seed state.
 import { test, expect, type Page } from "@playwright/test";
-import { SEED, closeMoment, confirmDialog, futureDate, login } from "./helpers";
+import { SEED, confirmDialog, fillWhereAndWhen, login, openPublishedShoot } from "./helpers";
 
 // An admin must be able to take any shoot off the platform at once: hide it
 // (reversible) or delete it for good. Regression for a client's unsuitable
@@ -26,18 +26,16 @@ test.describe("admin shoot moderation", () => {
     if (await discard.isVisible().catch(() => false)) await discard.click();
     await client.getByTestId("shoot-type-portrait").click();
     await client.getByTestId("shoot-next").click();
-    await client.getByTestId("shoot-city").fill("Chur");
-    await client.getByTestId("shoot-canton").selectOption("GR");
-    await client.getByTestId("shoot-date").fill(futureDate());
-    await client.getByTestId("shoot-duration").fill("2");
+    await fillWhereAndWhen(client, "Chur");
     await client.getByTestId("shoot-next").click();
+    await client.getByTestId("shoot-duration").fill("2");
     await client.getByTestId("shoot-title").fill(title);
     await client.getByTestId("shoot-brief").fill("Automatisierter Test für die Admin-Moderation.");
     await client.getByTestId("shoot-budget-min").fill("500");
     await client.getByTestId("shoot-budget-max").fill("1000");
     await client.getByTestId("shoot-submit").click();
     await expect(client).toHaveURL(/\/de\/shoots\/[0-9a-f-]{36}/, { timeout: 20_000 });
-    await closeMoment(client, "Dein Auftrag ist online");
+    await openPublishedShoot(client);
     const shootId = client.url().match(/shoots\/([0-9a-f-]{36})/)![1];
 
     const visitorContext = await browser.newContext();

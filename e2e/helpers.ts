@@ -23,12 +23,46 @@ export async function login(
   await page.getByTestId("login-password").fill(password);
   await page.getByTestId("login-submit").click();
   await expect(page).toHaveURL(/\/de\/home/, { timeout: 20_000 });
-  await expect(page.getByTestId("sign-out")).toBeVisible({ timeout: 20_000 });
+  // Only signed-in people have it; by then the session cookie is there, too.
+  await expect(page.getByTestId("nav-profile")).toBeVisible({ timeout: 20_000 });
 }
 
 export function futureDate(): string {
   const year = new Date().getFullYear() + 1;
   return `${year}-09-15`;
+}
+
+/** Picks `place` (a name or a postcode) in the order form: the first match. */
+export async function pickPlace(page: Page, place: string): Promise<void> {
+  const field = page.getByTestId("shoot-place");
+  // Emptied first: filling in what already stands there would not be typing.
+  await field.fill("");
+  await field.fill(place);
+  await page.getByRole("listbox").getByRole("option").first().click();
+}
+
+/** Second step of the order form: a place from the list and a day in the calendar. */
+export async function fillWhereAndWhen(
+  page: Page,
+  place: string,
+  date: string = futureDate()
+): Promise<void> {
+  await pickPlace(page, place);
+  await page.getByTestId("shoot-date").click();
+  const day = page.getByTestId(`shoot-day-${date}`);
+  for (let month = 0; month < 24 && (await day.count()) === 0; month++) {
+    await page.getByTestId("shoot-day-next").click();
+  }
+  await day.click();
+}
+
+/** From the page that follows publishing ("Online.") on to the shoot itself. */
+export async function openPublishedShoot(page: Page): Promise<void> {
+  await expect(page.getByRole("heading", { level: 1, name: /^Online\./ })).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.getByRole("link", { name: "Auftrag ansehen" }).click();
+  await expect(page).toHaveURL(/\/shoots\/[0-9a-f-]{36}$/, { timeout: 20_000 });
 }
 
 /**

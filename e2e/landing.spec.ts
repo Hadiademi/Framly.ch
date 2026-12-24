@@ -26,8 +26,8 @@ test.describe("landing page", () => {
     await expect(page).toHaveURL(/\/de\/shoots\/new\?/);
     await page.getByTestId("shoot-type-portrait").click();
     await page.getByTestId("shoot-next").click();
-    await expect(page.getByTestId("shoot-city")).toHaveValue("Zermatt");
-    await expect(page.getByTestId("shoot-canton")).toHaveValue("VS");
+    await expect(page.getByTestId("shoot-place")).toHaveValue("Zermatt");
+    await expect(page.getByText("3920 Zermatt VS")).toBeVisible();
   });
 
   test("the place field works by keyboard, by postcode and with other names", async ({ page }) => {

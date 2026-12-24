@@ -4,28 +4,45 @@ import { SEED, login } from "./helpers";
 test.describe("account settings", () => {
   test.setTimeout(90_000);
 
-  test("security + notification sections render and a pref saves", async ({
-    page,
-  }) => {
+  test("the password opens in place and an e-mail switch saves", async ({ page }) => {
     await login(page, SEED.client.email, SEED.client.password);
     await page.goto("/de/profile");
 
-    // Settings became tabbed panels in the profile redesign: only the active
-    // section renders, so select each tab before asserting its content.
-    await page.getByTestId("profile-tab-security").click();
-    // "Aktuelles Passwort" is unique to the change-password form.
-    await expect(page.getByText("Aktuelles Passwort")).toBeVisible({
+    await page.getByTestId("password-edit").click();
+    // It asks for the current password first.
+    await expect(page.getByLabel("Aktuelles Passwort")).toBeFocused({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Abbrechen" }).click();
+    await expect(page.getByTestId("password-edit")).toBeFocused();
+
+    // Turn an e-mail off; it persists (server action). And on again.
+    const mails = page.getByTestId("mail-notifyBids");
+    await mails.click();
+    await expect(page.getByRole("status").getByText("Gespeichert.").first()).toBeVisible({
       timeout: 20_000,
     });
+    // Settled first: a click on the bare HTML, before React takes over, is lost.
+    await page.reload({ waitUntil: "networkidle" });
+    await expect(mails).toHaveAttribute("aria-checked", "false");
+    await mails.click();
+    await expect(page.getByRole("status").getByText("Gespeichert.").first()).toBeVisible({
+      timeout: 20_000,
+    });
+  });
 
-    // Toggle a notification preference; it persists (server action).
-    await page.getByTestId("profile-tab-notifications").click();
-    await page.getByRole("switch").first().click();
-    // The unified toast (role=status) is the save confirmation; an inline
-    // "Gespeichert." paragraph also exists, so target the toast specifically.
-    await expect(
-      page.getByRole("status").getByText("Gespeichert.")
-    ).toBeVisible({ timeout: 20_000 });
+  test("a photographer changes their price where it stands", async ({ page }) => {
+    await login(page, SEED.photographer.email, SEED.photographer.password);
+    await page.goto("/de/profile");
+
+    const row = page.locator('[id="profile.pro-rate"]');
+    const field = page.getByTestId("pro-details-rate");
+    await page.getByTestId("pro-details-price").click();
+    const before = await field.inputValue();
+    for (const rate of ["165", before]) {
+      if (!(await field.isVisible())) await page.getByTestId("pro-details-price").click();
+      await field.fill(rate);
+      await page.getByTestId("pro-details-save").click();
+      await expect(row).toContainText(`ab CHF ${rate} pro Stunde`, { timeout: 20_000 });
+    }
   });
 
   // revFADP Art. 25: the export must contain everything we hold about the
@@ -37,7 +54,6 @@ test.describe("account settings", () => {
   }) => {
     await login(page, SEED.photographer.email, SEED.photographer.password);
     await page.goto("/de/profile");
-    await page.getByTestId("profile-tab-privacy").click();
 
     const [download] = await Promise.all([
       page.waitForEvent("download", { timeout: 30_000 }),

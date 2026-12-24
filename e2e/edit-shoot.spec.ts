@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { SEED, closeMoment, login, futureDate } from "./helpers";
+import { SEED, fillWhereAndWhen, login, openPublishedShoot } from "./helpers";
 
 test.describe("edit shoot (P4 core loop)", () => {
   test.setTimeout(90_000);
@@ -13,15 +13,13 @@ test.describe("edit shoot (P4 core loop)", () => {
 
     // Post a video shoot through the wizard.
     await page.goto("/de/shoots/new");
-    await page.getByTestId("shoot-discipline-video").click();
     await page.getByTestId("shoot-type-portrait").click();
     await page.getByTestId("shoot-next").click();
 
-    await page.getByTestId("shoot-city").fill("Bern");
-    await page.getByTestId("shoot-canton").selectOption("BE");
-    await page.getByTestId("shoot-date").fill(futureDate());
-    await page.getByTestId("shoot-duration").fill("3");
+    await fillWhereAndWhen(page, "Bern");
     await page.getByTestId("shoot-next").click();
+    await page.getByTestId("shoot-discipline-video").click();
+    await page.getByTestId("shoot-duration").fill("3");
 
     await page.getByTestId("shoot-title").fill(title);
     await page
@@ -31,16 +29,15 @@ test.describe("edit shoot (P4 core loop)", () => {
     await page.getByTestId("shoot-budget-max").fill("1500");
     await page.getByTestId("shoot-submit").click();
 
-    await expect(page).toHaveURL(/\/de\/shoots\/[0-9a-f-]{36}$/, {
-      timeout: 20_000,
-    });
-    await closeMoment(page, "Dein Auftrag ist online");
+    await openPublishedShoot(page);
 
     // Edit it.
     const newTitle = `${title} EDITED`;
     await page.getByRole("link", { name: "Bearbeiten" }).click();
     await expect(page).toHaveURL(/\/edit$/, { timeout: 20_000 });
-    await page.locator("#e-title").fill(newTitle);
+    await expect(page.getByTestId("shoot-place")).toHaveValue("Bern");
+    await expect(page.getByTestId("shoot-discipline-video")).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("shoot-title").fill(newTitle);
     await page.getByRole("button", { name: "Änderungen speichern" }).click();
 
     // Back on the detail page with the new title (same shoot, bids intact).
