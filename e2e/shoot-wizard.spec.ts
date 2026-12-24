@@ -29,14 +29,26 @@ test.describe("new-shoot wizard", () => {
     await expect(page.getByTestId("shoot-free-note")).toBeVisible();
 
     // A place is found by its name in any of the languages, or by its postcode,
-    // which then goes along. Something that is no place is not accepted.
+    // which then goes along. One the directory does not know is taken as it is
+    // written, once its canton is given.
     const place = page.getByTestId("shoot-place");
-    await place.fill("Nirgendwo");
+    const canton = page.getByTestId("shoot-canton");
+    await place.fill("Wil");
     await place.press("Tab");
-    await expect(page.locator('p[role="alert"]')).toContainText("Wähle einen Ort aus der Liste.");
+    await expect(page.locator('p[role="alert"]')).toContainText("Davon gibt es mehrere.");
+    await place.fill("9490 Vaduz");
+    await place.press("Tab");
+    await expect(canton).toBeVisible();
+    await page.getByTestId("shoot-next").click();
+    await expect(page.locator('p[role="alert"]').first()).toContainText("Wähle den Kanton");
+    // The first field with an error has the focus.
+    await expect(canton).toBeFocused();
+    await canton.selectOption("SG");
+    await expect(page.getByText("9490 Vaduz SG")).toBeVisible();
     await place.fill("Genf");
     await place.press("Enter");
     await expect(place).toHaveValue("Genève");
+    await expect(canton).toBeHidden();
     await pickPlace(page, "3011");
     await expect(place).toHaveValue("Bern");
     await expect(page.getByText("3011 Bern BE")).toBeVisible();

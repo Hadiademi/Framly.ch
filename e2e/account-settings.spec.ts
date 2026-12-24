@@ -14,16 +14,21 @@ test.describe("account settings", () => {
     await page.getByRole("button", { name: "Abbrechen" }).click();
     await expect(page.getByTestId("password-edit")).toBeFocused();
 
-    // Turn an e-mail off; it persists (server action). And on again.
+    // Turn an e-mail switch over; it persists (server action). And back again.
     const mails = page.getByTestId("mail-notifyBids");
+    const before = (await mails.getAttribute("aria-checked"))!;
+    const after = before === "true" ? "false" : "true";
     await mails.click();
     await expect(page.getByRole("status").getByText("Gespeichert.").first()).toBeVisible({
       timeout: 20_000,
     });
-    // Settled first: a click on the bare HTML, before React takes over, is lost.
-    await page.reload({ waitUntil: "networkidle" });
-    await expect(mails).toHaveAttribute("aria-checked", "false");
-    await mails.click();
+    await page.reload();
+    await expect(mails).toHaveAttribute("aria-checked", after);
+    // A click on the bare HTML, before React takes over, is lost: try again.
+    await expect(async () => {
+      await mails.click();
+      await expect(mails).toHaveAttribute("aria-checked", before, { timeout: 1_000 });
+    }).toPass({ timeout: 20_000 });
     await expect(page.getByRole("status").getByText("Gespeichert.").first()).toBeVisible({
       timeout: 20_000,
     });

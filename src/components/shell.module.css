@@ -90,10 +90,15 @@
   display: grid;
   overflow: hidden;
   place-items: center;
+  box-sizing: border-box;
   width: 44px;
   height: 44px;
+  margin: 0 -2px;
+  /* Room for the finger around a circle of 40px. */
+  border: 2px solid transparent;
+  background-clip: padding-box;
   border-radius: 50%;
-  background: var(--ink);
+  background-color: var(--ink);
   color: var(--paper);
   font-size: 14px;
   font-weight: 500;
