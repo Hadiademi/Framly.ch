@@ -2,8 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
-import { toggleFavorite } from "@/lib/actions/favorites";
+import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toaster";
+import { toggleFavorite } from "@/lib/actions/favorites";
 
 export function SaveButton({
   photographerId,
@@ -12,51 +13,35 @@ export function SaveButton({
   photographerId: string;
   initialSaved: boolean;
 }) {
-  const t = useTranslations("profile");
+  const t = useTranslations("publicProfile");
   const tErr = useTranslations("errors");
   const { toast } = useToast();
   const [saved, setSaved] = useState(initialSaved);
   const [isPending, startTransition] = useTransition();
 
-  function onToggle() {
-    // Optimistic.
+  function toggle() {
+    // Shown at once; taken back, with a word about it, when it did not work.
     const next = !saved;
     setSaved(next);
     startTransition(async () => {
       const res = await toggleFavorite(photographerId);
-      if (!res.ok) {
-        // Revert AND say so — a silent revert looked like a missed tap.
-        setSaved(!next);
-        toast(tErr("generic"), { variant: "error" });
-      } else setSaved(res.favorited);
+      setSaved(res.ok ? res.favorited : !next);
+      if (!res.ok) toast(tErr("generic"), { variant: "error" });
     });
   }
 
   return (
-    <button
-      type="button"
+    <Button
+      variant="secondary"
+      size="lg"
       data-testid="save-photographer"
-      onClick={onToggle}
-      disabled={isPending}
       aria-pressed={saved}
-      className={`press inline-flex items-center gap-2 border px-4 py-2 text-sm transition-colors ${
-        saved
-          ? "border-ink bg-ink text-paper"
-          : "border-line text-ink hover:border-ink"
-      }`}
+      disabled={isPending}
+      // As wide with either word, so the button beside it stays where it is.
+      className="lg:min-w-36"
+      onClick={toggle}
     >
-      <svg
-        width="15"
-        height="15"
-        viewBox="0 0 24 24"
-        fill={saved ? "currentColor" : "none"}
-        stroke="currentColor"
-        strokeWidth="1.6"
-        aria-hidden="true"
-      >
-        <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 1 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z" />
-      </svg>
       {saved ? t("saved") : t("save")}
-    </button>
+    </Button>
   );
 }

@@ -6,13 +6,24 @@ import type { Database } from "@/lib/supabase/database.types";
 
 export type NotificationItem = {
   id: string;
-  /** The database enum — a new kind there must get a label, icon and link. */
+  /** The database enum: a new kind there must get a label and a link. */
   type: Database["public"]["Enums"]["notification_type"];
   shootId: string | null;
   conversationId: string | null;
   title: string | null;
   readAt: string | null;
   createdAt: string;
+};
+
+/** With what the list says about it: "Nora Keller bietet CHF 1’150". */
+export type NotificationEntry = NotificationItem & {
+  /** Who did it, when it was the other side. */
+  name: string | null;
+  amountChf: number | null;
+  city: string | null;
+  /** Both null while the client leaves the budget open. */
+  budgetMinChf: number | null;
+  budgetMaxChf: number | null;
 };
 
 /** How many notifications the current user has not seen, for the bell. */
@@ -29,10 +40,9 @@ export async function getUnreadNotificationCount(): Promise<number> {
 }
 
 /**
- * A page of the current user's notifications (most recent first), for the full
- * `/notifications` history. Shoot titles and the conversation a message
- * belongs to are looked up in further queries. Returns `hasMore` so the client
- * can offer a "load more" without a separate count query.
+ * A page of the current user's notifications, newest first. Returns `hasMore`
+ * so the client can offer a "load more" without a separate count query. What
+ * the caller may no longer see (a shoot given to someone else) stays null.
  */
 export async function getNotificationsPage({
   offset,
@@ -40,7 +50,7 @@ export async function getNotificationsPage({
 }: {
   offset: number;
   limit?: number;
-}): Promise<{ items: NotificationItem[]; hasMore: boolean }> {
+}): Promise<{ items: NotificationEntry[]; hasMore: boolean }> {
   const user = await getSessionUser();
   if (!user) return { items: [], hasMore: false };
 
@@ -49,57 +59,79 @@ export async function getNotificationsPage({
   // Fetch one extra row to detect a further page without a count query.
   const { data: rows } = await supabase
     .from("notifications")
-    .select("id, type, shoot_id, read_at, created_at")
+    .select("id, type, shoot_id, bid_id, read_at, created_at")
     .order("created_at", { ascending: false })
+    // Several can be created in one go; without this they change pages.
+    .order("id")
     .range(offset, offset + limit);
 
   const all = rows ?? [];
-  const hasMore = all.length > limit;
-  const list = hasMore ? all.slice(0, limit) : all;
-
-  const shootIds = [
-    ...new Set(list.map((r) => r.shoot_id).filter((v): v is string => !!v)),
+  const list = all.slice(0, limit);
+  const ids = (values: (string | null)[]) => [
+    ...new Set(values.filter((v): v is string => !!v)),
   ];
 
-  const titles: Record<string, string> = {};
-  if (shootIds.length) {
-    const { data: shoots } = await supabase
+  const [{ data: shoots }, { data: bids }, { data: conversations }] = await Promise.all([
+    supabase
       .from("shoots")
-      .select("id, title")
-      .in("id", shootIds);
-    for (const s of shoots ?? []) titles[s.id] = s.title;
-  }
-
-  const msgShootIds = [
-    ...new Set(
-      list
-        .filter((r) => r.type === "message_received" && r.shoot_id)
-        .map((r) => r.shoot_id as string)
-    ),
-  ];
-  const convByShoot: Record<string, string> = {};
-  if (msgShootIds.length) {
-    const { data: convs } = await supabase
+      .select("id, title, client_id, location_city, budget_min_chf, budget_max_chf")
+      .in("id", ids(list.map((r) => r.shoot_id))),
+    supabase
+      .from("bids")
+      .select("id, photographer_id, amount_chf")
+      .in("id", ids(list.map((r) => r.bid_id))),
+    supabase
       .from("conversations")
-      .select("id, shoot_id")
-      .in("shoot_id", msgShootIds);
-    for (const c of convs ?? []) convByShoot[c.shoot_id] = c.id;
+      .select("id, shoot_id, client_id, photographer_id")
+      .in(
+        "shoot_id",
+        ids(list.filter((r) => r.type === "message_received").map((r) => r.shoot_id))
+      ),
+  ]);
+  const shootBy = new Map((shoots ?? []).map((s) => [s.id, s]));
+  const bidBy = new Map((bids ?? []).map((b) => [b.id, b]));
+  const conversationBy = new Map((conversations ?? []).map((c) => [c.shoot_id, c]));
+
+  /** The other side: who wrote, who made the offer, or whose shoot it is. */
+  function otherId(r: (typeof list)[number]): string | null {
+    const conversation =
+      r.type === "message_received" && r.shoot_id ? conversationBy.get(r.shoot_id) : null;
+    const candidates = conversation
+      ? [conversation.photographer_id, conversation.client_id]
+      : [
+          r.bid_id ? bidBy.get(r.bid_id)?.photographer_id : null,
+          r.shoot_id ? shootBy.get(r.shoot_id)?.client_id : null,
+        ];
+    return candidates.find((id) => id && id !== user!.id) ?? null;
   }
 
-  const items: NotificationItem[] = list.map((r) => ({
-    id: r.id,
-    type: r.type,
-    shootId: r.shoot_id,
-    conversationId:
-      r.type === "message_received" && r.shoot_id
-        ? (convByShoot[r.shoot_id] ?? null)
-        : null,
-    title: r.shoot_id ? (titles[r.shoot_id] ?? null) : null,
-    readAt: r.read_at,
-    createdAt: r.created_at,
-  }));
+  const { data: people } = await supabase
+    .from("profiles")
+    .select("id, display_name")
+    .in("id", ids(list.map(otherId)));
+  const nameBy = new Map((people ?? []).map((p) => [p.id, p.display_name]));
 
-  return { items, hasMore };
+  const items = list.map((r): NotificationEntry => {
+    const shoot = r.shoot_id ? shootBy.get(r.shoot_id) : undefined;
+    return {
+      id: r.id,
+      type: r.type,
+      shootId: r.shoot_id,
+      conversationId:
+        (r.type === "message_received" && r.shoot_id && conversationBy.get(r.shoot_id)?.id) ||
+        null,
+      title: shoot?.title ?? null,
+      readAt: r.read_at,
+      createdAt: r.created_at,
+      name: nameBy.get(otherId(r) ?? "") || null,
+      amountChf: (r.bid_id && bidBy.get(r.bid_id)?.amount_chf) || null,
+      city: shoot?.location_city ?? null,
+      budgetMinChf: shoot?.budget_min_chf ?? null,
+      budgetMaxChf: shoot?.budget_max_chf ?? null,
+    };
+  });
+
+  return { items, hasMore: all.length > limit };
 }
 
 /** Mark all of the current user's unread notifications as read. */

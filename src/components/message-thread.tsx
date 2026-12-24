@@ -1,16 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useTranslations, useFormatter } from "next-intl";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { createClient as createBrowserClient } from "@/lib/supabase/client";
 import { getRealtimeClient } from "@/lib/supabase/realtime";
 import { downscaleImage } from "@/lib/image-downscale";
-import { Avatar } from "@/components/ui/avatar";
-import { EmptyState } from "@/components/ui/empty-state";
-import { Spinner } from "@/components/ui/spinner";
+import { Button } from "@/components/ui/button";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
-import { ReportButton } from "@/components/report-button";
+import { linkClass, TextLink } from "@/components/kit/text";
+import { MessageBubble, type LocalMessage } from "@/components/message-bubble";
+import { MessageComposer } from "@/components/message-composer";
 import {
   sendMessage,
   sendImageMessage,
@@ -24,961 +24,453 @@ import {
   type ThreadMessage,
 } from "@/lib/actions/messages";
 import { errorKey } from "@/lib/error-messages";
-import { formatClockTime, zurichDayKey } from "@/lib/format";
+import { formatLongDate, zurichDayKey } from "@/lib/format";
+import { announceNotificationsRead } from "@/lib/notifications-events";
+import s from "./messages.module.css";
 
-/** A message as held in local state: a server row plus an optional optimistic
- *  status. `sending`/`failed` messages only ever originate from the local user
- *  and carry a temporary `id` (`temp-…`) until the server row reconciles in.
- *  `error` holds the localized failure reason shown on a failed bubble. */
-type LocalMessage = ThreadMessage & {
-  status?: "sending" | "failed";
-  error?: string;
-  /** Object URL of a just-picked/compressed image, shown instantly on the
-   *  optimistic bubble before (and after) the signed URL resolves. */
-  localPreviewUrl?: string;
-};
+/** Marks the conversation read, and tells the bell what is left. */
+async function markRead(conversationId: string) {
+  const res = await markConversationRead(conversationId);
+  if (res.ok) announceNotificationsRead(res.notificationsLeft);
+}
 
-/** Group boundary: same sender within this window renders as one visual block. */
+/** Messages of one person within this window read as one. */
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 /** How close to the bottom (px) still counts as "following along". */
 const NEAR_BOTTOM_PX = 120;
-/** Upload ceiling after client-side downscale (mirrors the server check). */
+/** Mirrors the server's limit, after the photo was made smaller. */
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-/** Longest edge (px) and JPEG quality for the pre-upload canvas downscale —
- *  keeps uploads fast on mobile data without visibly degrading a chat photo. */
-const MAX_IMAGE_DIM = 2000;
-const IMAGE_QUALITY = 0.85;
 
+const minutesApart = (a: ThreadMessage, b: ThreadMessage) =>
+  Date.parse(b.createdAt) - Date.parse(a.createdAt);
 
-function newTempId(): string {
-  return `temp-${
-    typeof crypto !== "undefined" && crypto.randomUUID
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2)}`
-  }`;
-}
-
-export function MessageThread({ thread }: { thread: ThreadData }) {
+/** One conversation: what it is about, the messages, and the line to write on. */
+export function MessageThread({
+  thread,
+  picture,
+  details,
+  otherIsPhotographer,
+}: {
+  thread: ThreadData;
+  /** The shoot's photo, or its place on the map. */
+  picture: ReactNode;
+  /** Place, date and where the booking stands; null when the shoot is hidden. */
+  details: string | null;
+  /** Clients can open the photographer's profile; there is none the other way. */
+  otherIsPhotographer: boolean;
+}) {
   const t = useTranslations("messages");
   const tErr = useTranslations("errors");
-  const format = useFormatter();
+  const locale = useLocale();
 
   const [messages, setMessages] = useState<LocalMessage[]>(thread.messages);
-  const [body, setBody] = useState("");
-  const [sending, setSending] = useState(false);
   const [iBlocked, setIBlocked] = useState(thread.iBlocked);
   const [blocking, setBlocking] = useState(false);
-  const [atBottom, setAtBottom] = useState(true);
   const [hasNew, setHasNew] = useState(false);
-  // Pagination: whether an older page exists (see loadEarlierMessages), and
-  // whether that page is currently being fetched.
   const [hasMore, setHasMore] = useState(thread.hasMore);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
-  // Photo attachments: a validation error for the picker, and the currently
-  // open lightbox image source (null = closed).
-  const [imageError, setImageError] = useState<string | null>(null);
-  const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [zoomed, setZoomed] = useState<string | null>(null);
+  // Kept live below, so "gelesen" appears the moment the other side reads.
+  const [otherLastReadAt, setOtherLastReadAt] = useState(thread.otherLastReadAt);
 
-  // "Today"/"yesterday" local-day keys, seeded once at mount (a chat session
-  // won't outlive a midnight rollover in practice). Lazy initializers are the
-  // sanctioned place for the otherwise-impure `Date` reads.
-  const [{ todayKey, yesterdayKey }] = useState(() => ({
-    todayKey: zurichDayKey(new Date().toISOString()),
-    yesterdayKey: zurichDayKey(new Date(Date.now() - 86_400_000).toISOString()),
+  const [{ today, yesterday }] = useState(() => ({
+    today: zurichDayKey(new Date().toISOString()),
+    yesterday: zurichDayKey(new Date(Date.now() - 86_400_000).toISOString()),
   }));
 
-  // The other party's last-read timestamp. Seeded from the initial load and
-  // then kept live by a conversations-row UPDATE listener (see the realtime
-  // effect below), so a ✓ flips to ✓✓ the instant they read — no reopen needed.
-  const [otherLastReadAt, setOtherLastReadAt] = useState<string | null>(
-    thread.otherLastReadAt
-  );
+  const log = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
+  /** Messages leave one after the other, so they arrive in the order written. */
+  const outbox = useRef(Promise.resolve());
+  const opened = useRef(false);
 
-  const scrollerRef = useRef<HTMLDivElement>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const taRef = useRef<HTMLTextAreaElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const mountedRef = useRef(false);
-  // Latest near-bottom flag, mirrored into a ref so the new-message effect and
-  // the realtime callback read a fresh value without re-subscribing.
-  const atBottomRef = useRef(true);
-  // Enter-to-send only on fine pointers (mouse/trackpad). Computed once, SSR-safe.
-  const finePointerRef = useRef(false);
-  const prefersReducedMotionRef = useRef(false);
+  const reason = (code: string) =>
+    code === "limit_reached" ? t("limitReached") : tErr(errorKey(code));
 
-  useEffect(() => {
-    finePointerRef.current =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(pointer: fine)").matches;
-    prefersReducedMotionRef.current =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  }, []);
-
-  // Merge any messages we don't already have (by id), preserving order. Used by
-  // the realtime self-heal path after a reconnect.
-  const mergeMessages = useCallback((incoming: ThreadMessage[]) => {
-    setMessages((prev) => {
-      const ids = new Set(prev.map((m) => m.id));
-      const fresh = incoming.filter((m) => !ids.has(m.id));
-      return fresh.length ? [...prev, ...fresh] : prev;
-    });
-  }, []);
-
-  // Prepend an older page (already ascending) ahead of what's loaded, deduped
-  // by id. Older pages never race the realtime append (which only ever adds
-  // at the end), so this is a plain merge-at-the-front.
-  const prependMessages = useCallback((older: ThreadMessage[]) => {
-    setMessages((prev) => {
-      const ids = new Set(prev.map((m) => m.id));
-      const fresh = older.filter((m) => !ids.has(m.id));
-      return fresh.length ? [...fresh, ...prev] : prev;
-    });
-  }, []);
-
-  // Fetch (participant-gated) and slot in a signed URL for a message's image.
-  // Stable: only touches setMessages + the server action.
-  const resolveImageUrl = useCallback(async (id: string) => {
-    const res = await getMessageImageUrl(id);
-    if (res?.url)
-      setMessages((prev) =>
-        prev.map((m) => (m.id === id ? { ...m, imageUrl: res.url } : m))
-      );
-  }, []);
-
-  // The other side blocked me, or I blocked them → no new messages either way.
-  const composerDisabled = iBlocked || thread.blockedByThem;
-
-  const scrollToBottom = useCallback((behavior: ScrollBehavior) => {
-    bottomRef.current?.scrollIntoView({ behavior });
-  }, []);
-
-  // Load the previous page of older messages, anchoring the scroll position on
-  // the message the user was already looking at. We capture scrollHeight
-  // before the DOM grows and restore scrollTop by the same delta after, so the
-  // viewport doesn't jump — jumping to top or bottom would lose the user's
-  // place mid-history.
-  async function onLoadEarlier() {
-    if (loadingEarlier || !hasMore || messages.length === 0) return;
-    setLoadingEarlier(true);
-    const oldest = messages[0];
-    const el = scrollerRef.current;
-    const prevScrollHeight = el?.scrollHeight ?? 0;
-    const prevScrollTop = el?.scrollTop ?? 0;
-    try {
-      const res = await loadEarlierMessages(
-        thread.id,
-        oldest.createdAt,
-        oldest.id
-      );
-      if (!res) {
-        setHasMore(false);
-        return;
-      }
-      if (res.messages.length > 0) {
-        prependMessages(res.messages);
-        // Restore the anchor after the DOM has grown with the prepended rows.
-        requestAnimationFrame(() => {
-          const node = scrollerRef.current;
-          if (!node) return;
-          const delta = node.scrollHeight - prevScrollHeight;
-          node.scrollTop = prevScrollTop + delta;
-        });
-      }
-      setHasMore(res.hasMore);
-    } finally {
-      setLoadingEarlier(false);
-    }
+  function scrollToEnd() {
+    const el = log.current;
+    if (!el) return;
+    // Glides over a message or two; a long way is a jump, not a ride.
+    const smooth =
+      opened.current &&
+      el.scrollHeight - el.scrollTop < 3 * el.clientHeight &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "instant" });
   }
 
-  async function onToggleBlock() {
-    if (blocking) return;
-    setBlocking(true);
-    const res = iBlocked
-      ? await unblockUser(thread.otherId)
-      : await blockUser(thread.otherId);
-    if (res.ok) setIBlocked((v) => !v);
-    // A failed block MUST be loud — a user being harassed taps "Block",
-    // nothing changes visually, and without this they have no way to know
-    // the block never took effect. Reuses the composer's alert line.
-    else setImageError(tErr(errorKey(res.error)));
-    setBlocking(false);
-  }
+  // ── Reading ─────────────────────────────────────────────────────
 
-  // Mark read on open.
   useEffect(() => {
-    markConversationRead(thread.id);
+    void markRead(thread.id);
   }, [thread.id]);
 
-  // Realtime: new messages in this conversation.
   useEffect(() => {
-    // Shared realtime client (one websocket per tab); this thread opens its own
-    // channel on it. Token is set/refreshed in the module.
+    // One socket per tab, shared; this thread opens its own channel on it.
     const rt = getRealtimeClient();
-    const channel = rt.channel(`thread:${thread.id}`).on(
-      "postgres_changes",
-      {
-        event: "INSERT",
-        schema: "public",
-        table: "messages",
-        filter: `conversation_id=eq.${thread.id}`,
-      },
-      (payload) => {
-        const m = payload.new as {
-          id: string;
-          sender_id: string;
-          body: string;
-          created_at: string;
-          image_path: string | null;
-        };
-        setMessages((prev) => {
-          // Already have the server row (e.g. reconciled from onSend) → skip.
-          if (prev.some((x) => x.id === m.id)) return prev;
-          // My own echo may beat the send action's response back: reconcile the
-          // oldest still-sending temp bubble instead of appending a duplicate.
-          // Match an image echo to a sending bubble carrying a local preview
-          // (bodies are empty for image-only), a text echo by matching body.
-          if (m.sender_id === thread.meId) {
-            const tempIdx = prev.findIndex((x) =>
-              x.status === "sending" &&
-              (m.image_path ? !!x.localPreviewUrl : x.body === m.body)
-            );
-            if (tempIdx !== -1) {
-              const next = prev.slice();
-              next[tempIdx] = {
-                id: m.id,
-                senderId: m.sender_id,
-                body: m.body,
-                createdAt: m.created_at,
-                imagePath: m.image_path,
-                // Keep the already-loaded local preview so the bubble doesn't
-                // flash while a signed URL would re-fetch the same bytes.
-                imageUrl: null,
-                localPreviewUrl: prev[tempIdx].localPreviewUrl,
-              };
-              return next;
-            }
-          }
-          return [
-            ...prev,
-            {
-              id: m.id,
-              senderId: m.sender_id,
-              body: m.body,
-              createdAt: m.created_at,
-              imagePath: m.image_path,
-              imageUrl: null,
-            },
-          ];
-        });
-        if (m.sender_id !== thread.meId) {
-          markConversationRead(thread.id);
-          // Their message landed while we were scrolled up → surface the pill.
-          // (Our own messages always auto-scroll, so never raise it for those.)
-          if (!atBottomRef.current) setHasNew(true);
-          // Incoming image: the payload has the path but not a signed URL —
-          // fetch one (participant-gated) and slot it in once resolved.
-          if (m.image_path) void resolveImageUrl(m.id);
-        }
-      }
-    ).on(
-      // Live read receipts: when the counterparty marks this conversation read
-      // (mark_conversation_read stamps their *_last_read_at), reflect it so my
-      // sent ✓ flips to ✓✓ without reopening. REPLICA IDENTITY FULL delivers
-      // client_id, so we can pick the counterparty's column: if the OTHER party
-      // is the client, their marker is client_last_read_at, else photographer's.
-      "postgres_changes",
-      {
-        event: "UPDATE",
-        schema: "public",
-        table: "conversations",
-        filter: `id=eq.${thread.id}`,
-      },
-      (payload) => {
-        const row = payload.new as {
-          client_id: string;
-          photographer_id: string;
-          client_last_read_at: string | null;
-          photographer_last_read_at: string | null;
-        };
-        const otherReadAt =
-          row.client_id === thread.otherId
-            ? row.client_last_read_at
-            : row.photographer_last_read_at;
-        // Monotonic: never move the receipt backwards on an out-of-order event.
-        setOtherLastReadAt((prev) =>
-          otherReadAt && (!prev || otherReadAt > prev) ? otherReadAt : prev
-        );
-      }
-    );
-
     let cancelled = false;
+
+    async function addImageUrl(id: string) {
+      const res = await getMessageImageUrl(id);
+      if (cancelled || !res) return;
+      setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, imageUrl: res.url } : m)));
+    }
+
+    const channel = rt
+      .channel(`thread:${thread.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "messages",
+          filter: `conversation_id=eq.${thread.id}`,
+        },
+        ({ new: row }) => {
+          const message: LocalMessage = {
+            id: row.id,
+            senderId: row.sender_id,
+            body: row.body,
+            createdAt: row.created_at,
+            imagePath: row.image_path,
+            imageUrl: null,
+          };
+          const mine = message.senderId === thread.meId;
+          setMessages((prev) => {
+            if (prev.some((m) => m.id === message.id)) return prev;
+            // The echo of my own message can be faster than the answer to
+            // sending it: it takes the place of the bubble still on its way.
+            const waiting = mine
+              ? prev.find(
+                  (m) =>
+                    m.status === "sending" &&
+                    (message.imagePath ? !!m.photo : m.body === message.body)
+                )
+              : undefined;
+            return waiting
+              ? prev.map((m) => (m === waiting ? { ...message, photo: waiting.photo } : m))
+              : [...prev, message];
+          });
+          if (message.imagePath) void addImageUrl(message.id);
+          if (mine) return;
+          void markRead(thread.id);
+          if (!following.current) setHasNew(true);
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "conversations",
+          filter: `id=eq.${thread.id}`,
+        },
+        ({ new: row }) => {
+          const readAt: string | null =
+            row.client_id === thread.otherId
+              ? row.client_last_read_at
+              : row.photographer_last_read_at;
+          // Never backwards: events can arrive out of order.
+          setOtherLastReadAt((prev) => (readAt && (!prev || readAt > prev) ? readAt : prev));
+        }
+      );
+
     (async () => {
       const { data } = await createBrowserClient().auth.getSession();
       if (cancelled || !data.session) return;
       await rt.realtime.setAuth(data.session.access_token);
       channel.subscribe(async (status) => {
-        // Self-heal: after mobile backgrounding the access token can expire and
-        // the socket drop. On error/timeout, refresh the token and re-sync any
-        // messages missed while disconnected so nothing silently vanishes.
-        if (
-          cancelled ||
-          (status !== "CHANNEL_ERROR" && status !== "TIMED_OUT")
-        )
-          return;
-        const { data: s } = await createBrowserClient().auth.getSession();
-        if (s.session) await rt.realtime.setAuth(s.session.access_token);
+        // A phone in the pocket loses the socket and its token runs out: take
+        // a fresh one and fetch what was missed meanwhile.
+        if (cancelled || (status !== "CHANNEL_ERROR" && status !== "TIMED_OUT")) return;
+        const { data: now } = await createBrowserClient().auth.getSession();
+        if (now.session) await rt.realtime.setAuth(now.session.access_token);
         const fresh = await getThread(thread.id);
-        if (!cancelled && fresh) mergeMessages(fresh.messages);
+        if (cancelled || !fresh) return;
+        setMessages((prev) => {
+          const known = new Set(prev.map((m) => m.id));
+          const missed = fresh.messages.filter((m) => !known.has(m.id));
+          return missed.length ? [...prev, ...missed] : prev;
+        });
       });
     })();
 
     return () => {
       cancelled = true;
-      // Remove only THIS channel — never disconnect the shared socket, which
-      // other components' channels multiplex over.
+      // Only this channel: others share the socket.
       rt.removeChannel(channel);
     };
-  }, [thread.id, thread.meId, thread.otherId, mergeMessages, resolveImageUrl]);
+  }, [thread.id, thread.meId, thread.otherId]);
 
-  const lastMessage = messages[messages.length - 1];
-  const lastId = lastMessage?.id;
-  const lastMine = lastMessage?.senderId === thread.meId;
+  // Opens at the newest message without a ride through the history. After
+  // that it only follows while the reader is at the end, or wrote it.
+  const last = messages.at(-1);
+  useEffect(() => {
+    if (following.current || last?.senderId === thread.meId) scrollToEnd();
+    opened.current = true;
+    // Keyed on the newest message; who wrote it belongs to it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [last?.id]);
 
-  // Track whether the scroller is near the bottom. Catching up to the bottom
-  // clears the "new messages" pill; `hasNew` is only ever *raised* from event
-  // sources (realtime INSERT), never from an effect.
   const onScroll = useCallback(() => {
-    const el = scrollerRef.current;
+    const el = log.current;
     if (!el) return;
-    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-    const near = distance <= NEAR_BOTTOM_PX;
-    atBottomRef.current = near;
-    setAtBottom(near);
-    if (near) setHasNew(false);
+    following.current = el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX;
+    if (following.current) setHasNew(false);
   }, []);
 
-  // Smart auto-scroll. First paint jumps instantly to the latest message
-  // (never smooth-scrolls the whole history open). Afterward, auto-scroll only
-  // when the user is already near the bottom OR the newest message is mine.
-  // This effect only touches the DOM (imperative scroll) — no setState — so it
-  // stays clear of the cascading-render rule; the pill is raised elsewhere.
-  useEffect(() => {
-    if (!mountedRef.current) {
-      mountedRef.current = true;
-      scrollToBottom("auto");
-      return;
-    }
-    if (atBottomRef.current || lastMine) {
-      scrollToBottom(prefersReducedMotionRef.current ? "auto" : "smooth");
-    }
-    // Keyed on lastId (a new message). lastMine/atBottom read fresh (ref).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lastId, scrollToBottom]);
-
-  // Pill shows only while a raised "new messages" flag coincides with being
-  // scrolled up; catching up (onScroll) or tapping it clears the flag.
-  const showPill = hasNew && !atBottom;
-
-  async function onSend() {
-    const text = body.trim();
-    if (!text || sending) return;
-    setSending(true);
-
-    // Optimistic: show the bubble immediately, before the round-trip. The text
-    // now lives in the bubble, so we can clear the composer without risk of
-    // losing it — a failed send stays retryable from the bubble itself.
-    const tempId = newTempId();
-    const optimistic: LocalMessage = {
-      id: tempId,
-      senderId: thread.meId,
-      body: text,
-      createdAt: new Date().toISOString(),
-      imagePath: null,
-      imageUrl: null,
-      status: "sending",
-    };
-    setMessages((prev) => [...prev, optimistic]);
-    setBody("");
-    setHasNew(false); // my own send auto-scrolls to the bottom
-    if (taRef.current) taRef.current.style.height = "auto";
-
+  async function loadEarlier() {
+    const el = log.current;
+    if (loadingEarlier || !el || messages.length === 0) return;
+    setLoadingEarlier(true);
     try {
-      const res = await sendMessage(thread.id, { body: text });
-      reconcile(tempId, res);
-    } catch {
-      markFailed(tempId, tErr("generic"));
+      const page = await loadEarlierMessages(thread.id, messages[0].createdAt, messages[0].id);
+      // The place being read stays where it is while the list grows above it.
+      const fromEnd = el.scrollHeight - el.scrollTop;
+      if (page?.messages.length) {
+        setMessages((prev) => {
+          const known = new Set(prev.map((m) => m.id));
+          return [...page.messages.filter((m) => !known.has(m.id)), ...prev];
+        });
+        requestAnimationFrame(() => {
+          el.scrollTop = el.scrollHeight - fromEnd;
+        });
+      }
+      setHasMore(page?.hasMore ?? false);
     } finally {
-      setSending(false);
-      // Refocus so the user can keep typing after either outcome.
-      taRef.current?.focus();
+      setLoadingEarlier(false);
     }
   }
 
-  // Turn a send result into state: reconcile the temp bubble to the server row
-  // on success (deduping against a realtime echo that may already have landed),
-  // or flag it failed with a localized reason. Shared by send + retry paths.
-  function reconcile(
-    tempId: string,
-    res: Awaited<ReturnType<typeof sendMessage>>
-  ) {
-    if (res.ok) {
-      const server = res.message;
+  // ── Writing ─────────────────────────────────────────────────────
+
+  /** Sends a bubble that is already on the screen, for the first or the next time. */
+  async function deliver(message: LocalMessage) {
+    const fail = (why: string) =>
       setMessages((prev) =>
-        prev.some((m) => m.id === server.id)
-          ? prev.filter((m) => m.id !== tempId) // realtime echo already added it
-          : prev.map((m) => (m.id === tempId ? server : m))
+        prev.map((m) => (m.id === message.id ? { ...m, status: "failed", error: why } : m))
       );
-    } else {
-      // Friendly copy for the rate limit; the generic key otherwise.
-      markFailed(
-        tempId,
-        res.error === "limit_reached"
-          ? t("limitReached")
-          : tErr(errorKey(res.error))
+    try {
+      let res: Awaited<ReturnType<typeof sendMessage>>;
+      if (message.photo) {
+        const form = new FormData();
+        form.append("file", message.photo.blob, "photo.jpg");
+        res = await sendImageMessage(thread.id, form);
+      } else {
+        res = await sendMessage(thread.id, { body: message.body });
+      }
+      if (!res.ok) return fail(reason(res.error));
+      const sent = { ...res.message, photo: message.photo };
+      setMessages((prev) =>
+        prev.some((m) => m.id === sent.id)
+          ? prev.filter((m) => m.id !== message.id) // its echo was faster
+          : prev.map((m) => (m.id === message.id ? sent : m))
       );
+    } catch {
+      fail(tErr("generic"));
     }
   }
 
-  function markFailed(tempId: string, error: string) {
-    setMessages((prev) =>
-      prev.map((m) =>
-        m.id === tempId ? { ...m, status: "failed", error } : m
-      )
-    );
-  }
-
-  // Pick → downscale → optimistic bubble → upload. Reuses the sending-status
-  // machinery: the bubble shows a spinner over the local preview until the
-  // server confirms, then reconciles to the real row (keeping the preview so
-  // the image never flashes).
-  async function onPickImage(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (e.target) e.target.value = ""; // allow re-picking the same file
-    if (!file) return;
-    setImageError(null);
-    if (!file.type.startsWith("image/")) {
-      setImageError(t("imageInvalid"));
-      return;
-    }
-
-    setSending(true);
-    const blob = await downscaleImage(file, MAX_IMAGE_DIM, IMAGE_QUALITY);
-    if (blob.size > MAX_IMAGE_BYTES) {
-      setImageError(t("imageTooLarge"));
-      setSending(false);
-      return;
-    }
-
-    const previewUrl = URL.createObjectURL(blob);
-    const tempId = newTempId();
-    const optimistic: LocalMessage = {
-      id: tempId,
+  function add(content: { body: string } | { photo: NonNullable<LocalMessage["photo"]> }) {
+    const message: LocalMessage = {
+      id: `temp-${Date.now()}-${Math.random().toString(36).slice(2)}`,
       senderId: thread.meId,
-      body: "",
       createdAt: new Date().toISOString(),
+      body: "",
       imagePath: null,
       imageUrl: null,
       status: "sending",
-      localPreviewUrl: previewUrl,
+      ...content,
     };
-    setMessages((prev) => [...prev, optimistic]);
-    setHasNew(false); // my own send auto-scrolls to the bottom
-
-    try {
-      const fd = new FormData();
-      fd.append("file", blob, "photo.jpg");
-      const res = await sendImageMessage(thread.id, fd);
-      if (res.ok) {
-        // Keep the already-loaded preview to avoid a flash; the signed URL is a
-        // fallback once the object URL is revoked on unmount/discard.
-        setMessages((prev) =>
-          prev.some((m) => m.id === res.message.id)
-            ? prev.filter((m) => m.id !== tempId) // realtime echo already added it
-            : prev.map((m) =>
-                m.id === tempId
-                  ? { ...res.message, localPreviewUrl: previewUrl }
-                  : m
-              )
-        );
-      } else {
-        markFailed(
-          tempId,
-          res.error === "limit_reached"
-            ? t("limitReached")
-            : tErr(errorKey(res.error))
-        );
-      }
-    } catch {
-      markFailed(tempId, tErr("generic"));
-    } finally {
-      setSending(false);
-    }
+    setError(null);
+    setHasNew(false);
+    setMessages((prev) => [...prev, message]);
+    outbox.current = outbox.current.then(() => deliver(message));
   }
 
-  // Retry a failed message: flip it back to sending and re-run the round-trip.
-  // Re-entrancy guarded — a rapid double-tap on ↻ must not fire two concurrent
-  // sends for the same bubble (the retry button is also disabled while
-  // status === "sending", but the state flip is racy across two fast events
-  // so we re-check here too).
-  async function onRetry(msg: LocalMessage) {
-    if (msg.status === "sending") return;
-    const tempId = msg.id;
-    const previewUrl = msg.localPreviewUrl;
+  async function addPhoto(file: File) {
+    if (!file.type.startsWith("image/")) return setError(t("imageInvalid"));
+    const blob = await downscaleImage(file);
+    if (blob.size > MAX_IMAGE_BYTES) return setError(t("imageTooLarge"));
+    add({ photo: { blob, url: URL.createObjectURL(blob) } });
+  }
+
+  function retry(message: LocalMessage) {
+    // Two quick taps must not send it twice.
+    if (message.status === "sending") return;
     setMessages((prev) =>
-      prev.map((m) =>
-        m.id === tempId ? { ...m, status: "sending", error: undefined } : m
-      )
+      prev.map((m) => (m.id === message.id ? { ...m, status: "sending", error: undefined } : m))
     );
-    try {
-      // Image bubble: re-read the compressed bytes from the object URL and
-      // re-upload. Text bubble: re-send the body.
-      if (previewUrl) {
-        const blob = await (await fetch(previewUrl)).blob();
-        const fd = new FormData();
-        fd.append("file", blob, "photo.jpg");
-        const res = await sendImageMessage(thread.id, fd);
-        if (res.ok) {
-          setMessages((prev) =>
-            prev.some((m) => m.id === res.message.id)
-              ? prev.filter((m) => m.id !== tempId)
-              : prev.map((m) =>
-                  m.id === tempId
-                    ? { ...res.message, localPreviewUrl: previewUrl }
-                    : m
-                )
-          );
-        } else {
-          markFailed(
-            tempId,
-            res.error === "limit_reached"
-              ? t("limitReached")
-              : tErr(errorKey(res.error))
-          );
-        }
-      } else {
-        const res = await sendMessage(thread.id, { body: msg.body });
-        reconcile(tempId, res);
-      }
-    } catch {
-      markFailed(tempId, tErr("generic"));
-    } finally {
-      taRef.current?.focus();
-    }
+    void deliver(message);
   }
 
-  // Discard a failed message: drop the bubble entirely (the user chose to
-  // discard, so the text goes with it).
-  function onDiscard(tempId: string) {
-    setMessages((prev) => {
-      const gone = prev.find((m) => m.id === tempId);
-      if (gone?.localPreviewUrl) URL.revokeObjectURL(gone.localPreviewUrl);
-      return prev.filter((m) => m.id !== tempId);
-    });
+  function discard(message: LocalMessage) {
+    if (message.photo) URL.revokeObjectURL(message.photo.url);
+    setMessages((prev) => prev.filter((m) => m.id !== message.id));
   }
 
-  // Localized day-separator label: "Heute"/"Gestern" for the two most recent
-  // local days (keys seeded at mount), otherwise a medium localized date.
-  function formatDayLabel(iso: string): string {
-    const key = zurichDayKey(iso);
-    if (key === todayKey) return t("today");
-    if (key === yesterdayKey) return t("yesterday");
-    return format.dateTime(new Date(iso), {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    });
+  async function toggleBlock() {
+    setBlocking(true);
+    setError(null);
+    const res = await (iBlocked ? unblockUser : blockUser)(thread.otherId);
+    if (res.ok) setIBlocked(!iBlocked);
+    // Must be loud: whoever blocks someone has to know when it did not work.
+    else setError(tErr(errorKey(res.error)));
+    setBlocking(false);
   }
 
-  // Precompute per-message render flags: day separators (local date) and
-  // grouping (same sender within 5 min → tight spacing, one timestamp).
+  // ── On the screen ───────────────────────────────────────────────
+
   const rows = useMemo(() => {
-    return messages.map((m, i) => {
-      const prev = messages[i - 1];
-      const next = messages[i + 1];
-      const showDay = !prev || zurichDayKey(prev.createdAt) !== zurichDayKey(m.createdAt);
-      const prevSameGroup =
-        !!prev &&
-        !showDay &&
-        prev.senderId === m.senderId &&
-        new Date(m.createdAt).getTime() -
-          new Date(prev.createdAt).getTime() <
-          GROUP_WINDOW_MS;
-      const nextShowDay =
-        !!next && zurichDayKey(next.createdAt) !== zurichDayKey(m.createdAt);
-      const nextSameGroup =
-        !!next &&
-        !nextShowDay &&
-        next.senderId === m.senderId &&
-        new Date(next.createdAt).getTime() -
-          new Date(m.createdAt).getTime() <
-          GROUP_WINDOW_MS;
-      // Timestamp only on the last message of a group.
-      const isGroupEnd = !nextSameGroup;
-      return { message: m, showDay, prevSameGroup, isGroupEnd };
+    const readUpTo = otherLastReadAt
+      ? messages.findLast(
+          (m) => m.senderId === thread.meId && !m.status && m.createdAt <= otherLastReadAt
+        )?.id
+      : undefined;
+    const sameGroup = (a?: LocalMessage, b?: LocalMessage) =>
+      !!a &&
+      !!b &&
+      a.senderId === b.senderId &&
+      zurichDayKey(a.createdAt) === zurichDayKey(b.createdAt) &&
+      minutesApart(a, b) < GROUP_WINDOW_MS;
+    return messages.map((message, i) => {
+      const day = zurichDayKey(message.createdAt);
+      const before = messages[i - 1];
+      return {
+        message,
+        day: before && zurichDayKey(before.createdAt) === day ? null : day,
+        follows: sameGroup(before, message),
+        showTime: !sameGroup(message, messages[i + 1]),
+        read: message.id === readUpTo,
+      };
     });
-  }, [messages]);
+  }, [messages, otherLastReadAt, thread.meId]);
+
+  const dayName = (day: string) =>
+    day === today
+      ? t("today")
+      : day === yesterday
+        ? t("yesterday")
+        : formatLongDate(day, locale);
+
+  const blockButton = (testId?: string) => (
+    <button
+      type="button"
+      data-testid={testId}
+      className={linkClass}
+      disabled={blocking}
+      onClick={toggleBlock}
+    >
+      {iBlocked ? t("unblock") : t("block")}
+    </button>
+  );
 
   return (
-    // Mobile: 100dvh (which now shrinks with the on-screen keyboard, see the
-    // `viewport.interactiveWidget` export in [locale]/layout.tsx) minus the
-    // chrome that sits in document flow above/below this component on the
-    // (app) route group — the mobile AppNav bar (~60px) plus the shared
-    // container's `pt-10 pb-24` (the pb-24 reserves room for the fixed
-    // MobileTabBar + its safe-area inset). That total is ~12rem; changing
-    // it requires updating src/app/[locale]/(app)/layout.tsx in lockstep.
-    // Desktop: MessagesShell gives this component a real `h-full` inside its
-    // own `lg:h-[calc(100vh-9rem)]` grid, so `lg:h-full` takes over there.
-    <div className="flex h-[calc(100dvh-12rem)] flex-col lg:h-full">
-      <div className="mx-auto flex h-full w-full max-w-3xl flex-col lg:px-6">
-      {/* Header */}
-      <div className="flex shrink-0 items-center gap-3 border-b border-line py-4">
-        <Link
-          href="/messages"
-          className="press -m-2 flex h-11 w-11 items-center justify-center text-mute hover:text-ink lg:hidden"
-          aria-label={t("back")}
-        >
-          ←
-        </Link>
-        <Avatar name={thread.otherName} src={thread.otherAvatarUrl} size={38} />
+    <>
+      <h1 className="sr-only lg:hidden">{t("conversationLabel", { name: thread.otherName })}</h1>
+      <div className={s.phoneBar}>
+        <TextLink href="/messages">{t("allMessages")}</TextLink>
+        {blockButton()}
+      </div>
+      <div className={s.about}>
+        <div className={s.picture}>{picture}</div>
         <div className="min-w-0">
-          <p className="truncate font-semibold tracking-tight text-ink">
-            {thread.otherName}
+          <h2 className={s.shoot}>
+            {details && thread.shootTitle ? (
+              <Link href={`/shoots/${thread.shootId}`}>{thread.shootTitle}</Link>
+            ) : (
+              thread.shootTitle
+            )}
+          </h2>
+          {details ? <p className={s.with}>{details}</p> : null}
+          <p className={s.with}>
+            {t.rich("with", {
+              name: thread.otherName,
+              link: (name) =>
+                otherIsPhotographer ? (
+                  <Link href={`/photographers/${thread.otherId}`}>{name}</Link>
+                ) : (
+                  name
+                ),
+            })}
           </p>
-          {thread.shootTitle && (
-            <p className="truncate text-[13px] text-mute">
-              {t("about", { title: thread.shootTitle })}
-            </p>
-          )}
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-2">
-          {thread.shootId && (
-            <Link
-              href={`/shoots/${thread.shootId}`}
-              className="press hidden min-h-11 items-center border border-line px-4 text-[13px] text-ink transition-colors hover:border-ink sm:inline-flex"
-            >
-              {t("viewShoot")}
-            </Link>
-          )}
-          <button
-            type="button"
-            data-testid="thread-block-toggle"
-            onClick={onToggleBlock}
-            disabled={blocking}
-            className="press flex min-h-11 items-center border border-line px-3.5 text-[12px] text-mute transition-colors hover:border-ink hover:text-ink disabled:opacity-50"
-          >
-            {iBlocked ? t("unblock") : t("block")}
-          </button>
-        </div>
+        <div className={s.block}>{blockButton("thread-block-toggle")}</div>
       </div>
 
-      {/* Messages */}
-      <div className="relative flex-1 min-h-0">
+      <div className={s.logFrame}>
         <div
-          ref={scrollerRef}
+          ref={log}
           onScroll={onScroll}
           role="log"
           aria-live="polite"
           aria-label={t("conversationLabel", { name: thread.otherName })}
-          // This is the WCAG-recommended technique for making a scrollable region
-          // keyboard operable (arrow/page keys scroll it) since role="log" isn't
-          // in the rule's interactive-elements list.
+          // A region that scrolls has to be reachable by keyboard; role="log"
+          // is missing from the rule's list of interactive roles.
           // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
           tabIndex={0}
-          className="h-full space-y-0 overflow-y-auto overscroll-contain py-5 focus:outline-none"
+          className={s.log}
         >
-          {messages.length === 0 ? (
-            <div className="flex h-full items-center justify-center">
-              <EmptyState description={t("threadEmpty")} />
-            </div>
-          ) : (
-            <>
-              {hasMore && (
-                <div className="mb-3 flex justify-center">
-                  <button
-                    type="button"
-                    onClick={onLoadEarlier}
-                    disabled={loadingEarlier}
-                    className="press rounded-full border border-line px-3.5 py-1.5 text-[12px] text-mute transition-colors hover:border-ink hover:text-ink disabled:opacity-50"
-                  >
-                    {loadingEarlier ? t("loadingEarlier") : t("loadEarlier")}
-                  </button>
-                </div>
-              )}
-              {rows.map(({ message: m, showDay, prevSameGroup, isGroupEnd }) => {
-              const mine = m.senderId === thread.meId;
-              const failed = m.status === "failed";
-              const isRead =
-                mine &&
-                !m.status &&
-                otherLastReadAt != null &&
-                m.createdAt <= otherLastReadAt;
-              return (
-                <div key={m.id}>
-                  {showDay && (
-                    <div className="my-3 flex justify-center">
-                      <span className="label text-mute-2">
-                        {formatDayLabel(m.createdAt)}
-                      </span>
-                    </div>
-                  )}
-                  <div
-                    className={`group flex flex-col ${
-                      mine ? "items-end" : "items-start"
-                    } ${prevSameGroup ? "mt-0.5" : "mt-3"}`}
-                  >
-                    {(() => {
-                      const hasImage = !!(m.imagePath || m.localPreviewUrl);
-                      const imgSrc = m.localPreviewUrl ?? m.imageUrl;
-                      return (
-                        <>
-                          {hasImage && (
-                            <div
-                              className={`flex flex-col ${
-                                mine ? "items-end" : "items-start"
-                              } ${m.status === "sending" ? "opacity-70" : ""}`}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => imgSrc && setLightboxSrc(imgSrc)}
-                                disabled={!imgSrc}
-                                aria-label={t("photoAlt")}
-                                className="press relative block max-w-[78%] overflow-hidden rounded border border-line bg-chip"
-                              >
-                                <span className="sr-only">
-                                  {mine ? t("you") : thread.otherName}:{" "}
-                                </span>
-                                {imgSrc ? (
-                                  // eslint-disable-next-line @next/next/no-img-element
-                                  <img
-                                    src={imgSrc}
-                                    alt={t("photoAlt")}
-                                    loading="lazy"
-                                    decoding="async"
-                                    className="block max-h-80 w-full object-cover"
-                                  />
-                                ) : (
-                                  <span className="flex h-40 w-40 items-center justify-center text-mute">
-                                    <Spinner />
-                                  </span>
-                                )}
-                                {m.status === "sending" && (
-                                  <span className="absolute inset-0 flex items-center justify-center bg-ink/20 text-paper">
-                                    <Spinner />
-                                  </span>
-                                )}
-                              </button>
-                            </div>
-                          )}
-                          {m.body && (
-                            <span
-                              className={`${hasImage ? "mt-1 " : ""}max-w-[78%] whitespace-pre-wrap break-words [overflow-wrap:anywhere] px-4 py-2.5 text-[14px] leading-relaxed ${
-                                mine
-                                  ? failed
-                                    ? "bg-accent/60 text-paper"
-                                    : "bg-accent text-paper"
-                                  : "bg-chip text-ink"
-                              } ${m.status === "sending" ? "opacity-70" : ""}`}
-                            >
-                              {!hasImage && (
-                                <span className="sr-only">
-                                  {mine ? t("you") : thread.otherName}:{" "}
-                                </span>
-                              )}
-                              {m.body}
-                            </span>
-                          )}
-                        </>
-                      );
-                    })()}
-
-                    {failed ? (
-                      <span
-                        role="alert"
-                        className="mt-1 flex items-center gap-2 px-1 text-[11px] text-accent"
-                      >
-                        <span>{m.error ?? t("sendFailed")}</span>
-                        <button
-                          type="button"
-                          onClick={() => onRetry(m)}
-                          disabled={m.status === "sending"}
-                          aria-label={t("retry")}
-                          className="press -m-1 flex h-11 w-11 items-center justify-center rounded-full hover:text-ink disabled:pointer-events-none disabled:opacity-50"
-                        >
-                          ↻
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDiscard(m.id)}
-                          disabled={m.status === "sending"}
-                          aria-label={t("discard")}
-                          className="press -m-1 flex h-11 w-11 items-center justify-center rounded-full hover:text-ink disabled:pointer-events-none disabled:opacity-50"
-                        >
-                          ✕
-                        </button>
-                      </span>
-                    ) : (
-                      isGroupEnd && (
-                        <span className="mt-1 flex items-center gap-2 px-1 text-[11px] text-mute-2">
-                          <span className="tabular tracking-[0.18em]">
-                            {formatClockTime(m.createdAt)}
-                          </span>
-                          {mine && !m.status && (
-                            <span aria-hidden>{isRead ? "✓✓" : "✓"}</span>
-                          )}
-                          {!mine && (
-                            <span className="opacity-100 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100">
-                              <ReportButton
-                                targetType="message"
-                                targetId={m.id}
-                                compact
-                              />
-                            </span>
-                          )}
-                        </span>
-                      )
-                    )}
-                  </div>
-                </div>
-              );
-              })}
-            </>
-          )}
-          <div ref={bottomRef} />
-        </div>
-
-        {/* Floating "new messages" pill — only while scrolled up. */}
-        {showPill && (
-          <button
-            type="button"
-            onClick={() => {
-              setHasNew(false);
-              atBottomRef.current = true;
-              setAtBottom(true);
-              scrollToBottom(
-                prefersReducedMotionRef.current ? "auto" : "smooth"
-              );
-            }}
-            className="press absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-[12px] font-medium text-paper shadow-lg"
-          >
-            {t("newMessages")} ↓
-          </button>
-        )}
-      </div>
-
-      {/* Composer */}
-      {composerDisabled ? (
-        <div className="shrink-0 border-t border-line py-4 text-center text-[13px] text-mute">
-          {iBlocked ? t("blockedNotice") : t("blockedByNotice")}
-        </div>
-      ) : (
-        <div className="shrink-0 border-t border-line pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-4">
-          {imageError && (
-            <p role="alert" className="mb-2 px-1 text-[12px] text-accent">
-              {imageError}
-            </p>
-          )}
-          <div className="flex items-end gap-2">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            className="sr-only"
-            data-testid="message-image-input"
-            onChange={onPickImage}
-            disabled={sending}
-          />
-          <button
-            type="button"
-            data-testid="message-attach"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={sending}
-            aria-label={t("attachPhoto")}
-            className="press flex h-11 w-11 shrink-0 items-center justify-center border border-line bg-surface text-mute transition-colors hover:border-ink hover:text-ink disabled:opacity-50"
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden
-            >
-              <rect x="3" y="3" width="18" height="18" rx="2" />
-              <circle cx="8.5" cy="8.5" r="1.5" />
-              <path d="M21 15l-5-5L5 21" />
-            </svg>
-          </button>
-          <textarea
-            ref={taRef}
-            data-testid="message-input"
-            value={body}
-            aria-label={t("inputLabel")}
-            maxLength={4000}
-            enterKeyHint="send"
-            onChange={(e) => {
-              setBody(e.target.value);
-              e.target.style.height = "auto";
-              e.target.style.height = `${Math.min(e.target.scrollHeight, 128)}px`;
-            }}
-            onKeyDown={(e) => {
-              // Guard IME composition: don't submit mid-composition.
-              if (e.nativeEvent.isComposing) return;
-              // Enter submits only on fine pointers (mouse/trackpad). On touch
-              // Enter inserts a newline and the Send button submits instead.
-              if (
-                e.key === "Enter" &&
-                !e.shiftKey &&
-                finePointerRef.current
-              ) {
-                e.preventDefault();
-                onSend();
-              }
-            }}
-            rows={1}
-            placeholder={t("placeholder")}
-            className="max-h-32 flex-1 resize-none border border-line bg-surface px-4 py-3 text-base text-ink placeholder:text-mute-2 focus:border-ink focus:outline-none lg:text-[14px]"
-          />
-          <button
-            type="button"
-            data-testid="message-send"
-            onClick={onSend}
-            disabled={!body.trim() || sending}
-            aria-label={t("send")}
-            className="press flex h-11 w-11 shrink-0 items-center justify-center bg-ink text-paper transition-opacity disabled:opacity-40"
-          >
-            {sending ? (
-              <Spinner />
-            ) : (
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.9"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
+          {hasMore ? (
+            <p className="pb-2 text-center">
+              <button
+                type="button"
+                className={linkClass}
+                disabled={loadingEarlier}
+                onClick={loadEarlier}
               >
-                <path d="M12 20V5M6 11l6-6 6 6" />
-              </svg>
-            )}
-          </button>
-          </div>
+                {loadingEarlier ? t("loadingEarlier") : t("loadEarlier")}
+              </button>
+            </p>
+          ) : null}
+          {messages.length === 0 ? <p className={s.day}>{t("threadEmpty")}</p> : null}
+          {rows.map(({ message, day, ...row }) => (
+            <MessageRow key={message.id} day={day && dayName(day)}>
+              <MessageBubble
+                {...row}
+                message={message}
+                mine={message.senderId === thread.meId}
+                author={message.senderId === thread.meId ? t("you") : thread.otherName}
+                onZoom={setZoomed}
+                onRetry={() => retry(message)}
+                onDiscard={() => discard(message)}
+              />
+            </MessageRow>
+          ))}
         </div>
-      )}
+        {hasNew ? (
+          <Button type="button" className={s.toNew} onClick={scrollToEnd}>
+            {t("newMessages")}
+          </Button>
+        ) : null}
       </div>
-      {lightboxSrc && (
-        <ImageLightbox
-          src={lightboxSrc}
-          alt={t("photoAlt")}
-          onClose={() => setLightboxSrc(null)}
+
+      {iBlocked || thread.blockedByThem ? (
+        <p className={s.closed}>{iBlocked ? t("blockedNotice") : t("blockedByNotice")}</p>
+      ) : (
+        <MessageComposer
+          draftKey={`${thread.meId}:${thread.id}`}
+          placeholder={t("placeholder", {
+            // Clients are people: the first name. Photographers are a studio.
+            name: otherIsPhotographer ? thread.otherName : thread.otherName.split(" ")[0],
+          })}
+          error={error}
+          onSend={(body) => add({ body })}
+          onPhoto={addPhoto}
         />
       )}
-    </div>
+      {zoomed ? (
+        <ImageLightbox src={zoomed} alt={t("photoAlt")} onClose={() => setZoomed(null)} />
+      ) : null}
+    </>
+  );
+}
+
+function MessageRow({ day, children }: { day: string | null; children: ReactNode }) {
+  return (
+    <>
+      {day ? <p className={s.day}>{day}</p> : null}
+      {children}
+    </>
   );
 }

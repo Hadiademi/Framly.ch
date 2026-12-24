@@ -1,9 +1,14 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
 import { ChipMultiSelect } from "@/components/chip-multi-select";
+import { Field, fieldLabelClass } from "@/components/kit/field";
+import { MapDot, MIDDLE, SwissMap } from "@/components/kit/map";
+import { Heading, linkClass, Section, Title } from "@/components/kit/text";
+import { Button } from "@/components/ui/button";
 import {
   savePhotographerDetails,
   addPortfolioImage,
@@ -21,6 +26,8 @@ import { errorKey } from "@/lib/error-messages";
 import { cantonOptions } from "@/lib/canton-names";
 import { useMoment } from "@/components/ui/moment";
 import { useToast } from "@/components/ui/toaster";
+import type { Place } from "@/lib/swiss-places";
+import s from "./onboarding.module.css";
 
 type PortfolioItem = { id: string; url: string };
 
@@ -36,26 +43,28 @@ type InitialDetails = {
   portfolio: PortfolioItem[];
 };
 
-const EMPTY_INITIAL: InitialDetails = {
-  specialties: [],
-  disciplines: ["photo"],
-  cantons: [],
-  hourlyRate: "",
-  links: [],
-  portfolio: [],
-};
+/** What is asked, one after the other the first time, all at once later. */
+const STEPS = ["work", "area", "more"] as const;
+type Step = (typeof STEPS)[number];
 
 export default function OnboardingForm({
-  initial = EMPTY_INITIAL,
-  isEdit = false,
+  initial,
+  isEdit,
+  name,
+  cantonPlaces,
 }: {
-  initial?: InitialDetails;
-  isEdit?: boolean;
+  initial: InitialDetails;
+  /** The details exist already and are only being changed. */
+  isEdit: boolean;
+  /** The first name, for the greeting. */
+  name: string;
+  /** Where each canton's dot sits on the map. */
+  cantonPlaces: { canton: string; place: Place | null }[];
 }) {
   const t = useTranslations("onboarding");
   const tShoot = useTranslations("shoot");
   const tErr = useTranslations("errors");
-  const tCommon = useTranslations("common");
+  const tKit = useTranslations("kit");
   const tWelcome = useTranslations("moments.welcome");
   const tToast = useTranslations("toast");
   const { celebrate } = useMoment();
@@ -83,6 +92,23 @@ export default function OnboardingForm({
   const [saving, setSaving] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [step, setStep] = useState(0);
+  const last = isEdit || step === STEPS.length - 1;
+  // The button that led here is gone or says something else now: the new
+  // question gets the focus, so that it is read out.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const moved = useRef(false);
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    headingRef.current?.focus();
+  }, [step]);
+  function goTo(next: number) {
+    moved.current = true;
+    setSaveError(null);
+    setStep(next);
+  }
 
   const specialtyOptions = SHOOT_TYPES.map((v) => ({
     value: v,
@@ -145,7 +171,33 @@ export default function OnboardingForm({
     });
   }
 
+  /** Puts an answer in, and what was missing out. */
+  const answer = (set: (value: string[]) => void) => (value: string[]) => {
+    set(value);
+    setSaveError(null);
+  };
+
+  /** What a step still needs before it can be left. */
+  function lacking(of: Step): string | null {
+    if (of === "work") {
+      if (specialties.length === 0) return t("needSpecialty");
+      if (disciplines.length === 0) return t("needDiscipline");
+    }
+    return of === "area" && cantons.length === 0 ? t("needCanton") : null;
+  }
+
+  function handleNext() {
+    const problem = lacking(STEPS[step]);
+    if (problem) setSaveError(problem);
+    else goTo(step + 1);
+  }
+
   async function handleFinish() {
+    const problem = STEPS.map(lacking).find((p) => p !== null);
+    if (problem) {
+      setSaveError(problem);
+      return;
+    }
     setSaveError(null);
     const { payload, rowOf } = toLinkPayload(linkRows);
     const input = {
@@ -202,152 +254,194 @@ export default function OnboardingForm({
     }
   }
 
-  const canFinish =
-    specialties.length > 0 && disciplines.length > 0 && cantons.length > 0;
-
-  return (
-    <div className="flex flex-col gap-8 max-w-2xl">
-      {/* Disciplines (photo / video) */}
-      <div className="flex flex-col gap-3">
-        <label className="label text-mute">{t("disciplines")}</label>
-        <ChipMultiSelect
-          options={disciplineOptions}
-          value={disciplines}
-          onChange={setDisciplines}
-          data-testid="onboarding-disciplines"
-        />
-      </div>
-
-      {/* Specialties */}
-      <div className="flex flex-col gap-3">
-        <label className="label text-mute">{t("specialties")}</label>
+  const parts: Record<Step, React.ReactNode> = {
+    work: (
+      <div className={s.work}>
         <ChipMultiSelect
           options={specialtyOptions}
           value={specialties}
-          onChange={setSpecialties}
+          onChange={answer(setSpecialties)}
+          label={t("specialties")}
+          large
           data-testid="onboarding-specialties"
         />
+        <div>
+          <Heading className="pb-3">{t("disciplineQuestion")}</Heading>
+          <ChipMultiSelect
+            options={disciplineOptions}
+            value={disciplines}
+            onChange={answer(setDisciplines)}
+            label={t("disciplines")}
+            data-testid="onboarding-disciplines"
+          />
+        </div>
       </div>
-
-      {/* Cantons */}
-      <div className="flex flex-col gap-3">
-        <label className="label text-mute">{t("cantons")}</label>
+    ),
+    area: (
+      <div className={s.area}>
         <ChipMultiSelect
           options={cantonChoices}
           value={cantons}
-          onChange={setCantons}
+          onChange={answer(setCantons)}
+          label={t("cantons")}
           data-testid="onboarding-cantons"
         />
+        <SwissMap focus={MIDDLE} label={t("map")}>
+          {cantonPlaces.map(({ canton, place }) =>
+            place ? (
+              <MapDot
+                key={canton}
+                place={place}
+                kind={cantons.includes(canton) ? "here" : "other"}
+                label={cantonChoices.find((c) => c.value === canton)?.label}
+                onClick={() =>
+                  answer(setCantons)(
+                    cantons.includes(canton)
+                      ? cantons.filter((c) => c !== canton)
+                      : [...cantons, canton]
+                  )
+                }
+              />
+            ) : null
+          )}
+        </SwissMap>
       </div>
-
-      {/* Hourly rate */}
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="onboarding-rate" className="label text-mute">
-          {t("hourlyRate")}
-        </label>
-        <input
-          id="onboarding-rate"
-          type="number"
-          min={1}
-          step={1}
-          inputMode="numeric"
-          value={hourlyRate}
-          onChange={(e) => {
-            setHourlyRate(e.target.value);
-            setRateError(null);
-          }}
-          aria-invalid={rateError ? true : undefined}
-          aria-describedby={rateError ? "onboarding-rate-error" : undefined}
-          className={`w-48 border bg-surface px-3.5 py-2.5 text-base text-ink placeholder:text-mute-2 focus:border-ink transition-colors ${rateError ? "border-accent" : "border-line"}`}
-          placeholder="—"
-        />
-        {rateError ? (
-          <p id="onboarding-rate-error" className="text-[13px] text-accent">
-            {rateError}
-          </p>
-        ) : null}
-      </div>
-
-      {/* Links — website, Instagram & co, optionally named per field */}
-      <div className="flex flex-col gap-1.5">
-        <p className="label text-mute">{t("links")}</p>
-        <LinksEditor
-          rows={linkRows}
-          onChange={onLinksChange}
-          errors={linkErrors}
-          idPrefix="onboarding"
-        />
-      </div>
-
-      {/* Portfolio */}
-      <div className="flex flex-col gap-3">
-        <label className="label text-mute">{t("portfolio")}</label>
-
-        {portfolio.length < MAX_PORTFOLIO ? (
-          <label className="press inline-flex cursor-pointer items-center gap-2 border border-line px-4 py-2 text-sm text-mute w-fit">
-            {uploading ? "…" : t("addPhotos")}
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              multiple
-              className="sr-only"
-              data-testid="onboarding-portfolio-input"
-              onChange={handleFileChange}
-              disabled={uploading}
+    ),
+    more: (
+      <div className={s.more}>
+        <div className="flex flex-col gap-10">
+          <Field
+            id="onboarding-rate"
+            label={t("hourlyRate")}
+            error={rateError}
+            type="number"
+            min={1}
+            step={1}
+            inputMode="numeric"
+            placeholder="CHF"
+            value={hourlyRate}
+            onChange={(e) => {
+              setHourlyRate(e.target.value);
+              setRateError(null);
+            }}
+          />
+          {/* Website, Instagram & co, optionally named per field. */}
+          <div role="group" aria-label={t("links")}>
+            <p className={fieldLabelClass}>{t("links")}</p>
+            <LinksEditor
+              rows={linkRows}
+              onChange={onLinksChange}
+              errors={linkErrors}
+              idPrefix="onboarding"
             />
-          </label>
-        ) : (
-          <p className="text-[13px] text-mute">{t("portfolioFull")}</p>
-        )}
-
-        {portfolio.length > 0 && (
-          <div
-            className="grid grid-cols-3 gap-3 sm:grid-cols-4"
-            data-testid="onboarding-portfolio-grid"
-          >
-            {portfolio.map((item) => (
-              <div key={item.id} className="relative group">
-                {/* Plain <img> to avoid next/image remote pattern friction with local Supabase */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={item.url}
-                  alt={t("portfolioThumbnailAlt")}
-                  loading="lazy"
-                  decoding="async"
-                  className="aspect-square w-full object-cover border border-line"
-                />
-                <button
-                  type="button"
-                  onClick={() => handleRemove(item.id)}
-                  className="press absolute top-1 right-1 bg-paper/80 border border-line px-1.5 py-0.5 text-xs text-ink opacity-100 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
-                  aria-label={tCommon("remove")}
-                >
-                  ✕
-                </button>
-              </div>
-            ))}
           </div>
-        )}
-      </div>
+        </div>
 
-      {/* Error message */}
-      {saveError && (
-        <p role="alert" className="text-sm text-accent">
+        <div role="group" aria-label={t("portfolio")}>
+          <p className={fieldLabelClass}>{t("portfolio")}</p>
+          {portfolio.length > 0 ? (
+            <div className={s.photos} data-testid="onboarding-portfolio-grid">
+              {portfolio.map((item, i) => (
+                <figure key={item.id}>
+                  <Image
+                    src={item.url}
+                    alt=""
+                    fill
+                    sizes="200px"
+                    className="object-cover"
+                    // Local Supabase answers on http://127.0.0.1, which Next refuses to fetch.
+                    unoptimized={item.url.startsWith("http://")}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleRemove(item.id)}
+                    aria-label={t("removePhoto", { number: i + 1 })}
+                  >
+                    <span aria-hidden="true">✕</span>
+                  </button>
+                </figure>
+              ))}
+            </div>
+          ) : null}
+          {portfolio.length < MAX_PORTFOLIO ? (
+            <label className={`${linkClass} ${s.add}`} aria-busy={uploading}>
+              {uploading ? t("uploading") : t("addPhotos")}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                className="sr-only"
+                data-testid="onboarding-portfolio-input"
+                onChange={handleFileChange}
+                disabled={uploading}
+              />
+            </label>
+          ) : (
+            <p className="pt-2 text-mute">{t("portfolioFull")}</p>
+          )}
+          <p className="text-[15px] leading-[22px] text-mute">{t("portfolioHint")}</p>
+        </div>
+      </div>
+    ),
+  };
+
+  const now = STEPS[step];
+  const nav = (
+    <>
+      {saveError ? (
+        <p role="alert" className="pt-6 text-accent">
           {saveError}
         </p>
-      )}
+      ) : null}
+      <div className={s.nav}>
+        {!isEdit && step > 0 ? (
+          <button type="button" className={linkClass} onClick={() => goTo(step - 1)}>
+            {tKit("monthBack")}
+          </button>
+        ) : null}
+        <Button
+          size="lg"
+          className="ml-auto lg:min-w-[220px]"
+          pending={saving}
+          data-testid={last ? "onboarding-finish" : "onboarding-next"}
+          onClick={last ? handleFinish : handleNext}
+        >
+          {last ? (isEdit ? t("save") : t("finish")) : tKit("monthNext")}
+        </Button>
+      </div>
+    </>
+  );
 
-      {/* Finish button */}
-      <button
-        type="button"
-        data-testid="onboarding-finish"
-        disabled={!canFinish || saving}
-        onClick={handleFinish}
-        className="press w-full bg-ink text-paper py-2.5 text-sm font-medium disabled:opacity-40 transition-opacity"
-      >
-        {isEdit ? t("save") : t("finish")}
-      </button>
-    </div>
+  if (isEdit) {
+    return (
+      <>
+        <Section space="top">
+          <Title second={t("editSubtitle")}>{t("editTitle")}</Title>
+        </Section>
+        {STEPS.map((part, i) => (
+          <Section key={part} space={i === 0 ? "near" : "gap"}>
+            <Heading className="pb-6">{t(`step.${part}.question`)}</Heading>
+            {parts[part]}
+            {i === STEPS.length - 1 ? nav : null}
+          </Section>
+        ))}
+      </>
+    );
+  }
+
+  return (
+    <Section space="top">
+      <div className={s.head}>
+        <Title ref={headingRef} tabIndex={-1} second={t(`step.${now}.question`)}>
+          {t(`step.${now}.title`, { name })}
+        </Title>
+        <p className="shrink-0 text-mute">
+          {t("stepOf", { step: step + 1, count: STEPS.length })}
+        </p>
+      </div>
+      {parts[now]}
+      {nav}
+    </Section>
   );
 }

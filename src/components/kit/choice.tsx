@@ -12,6 +12,8 @@ export type Choice = {
 };
 
 export const sentenceClass = s.sentence;
+/** A line of `quiet` words below the sentence. */
+export const pickRowClass = s.pickRow;
 export const wordsClass = s.words;
 export const wordClass = s.word;
 
@@ -27,6 +29,7 @@ export function PickWord({
   choices,
   onPick,
   testId,
+  quiet = false,
   children,
 }: {
   /** The word in the sentence. */
@@ -37,6 +40,8 @@ export function PickWord({
   choices: readonly Choice[];
   onPick?: (value: string) => void;
   testId?: string;
+  /** Looks like a text link: for the finer choices beside the sentence. */
+  quiet?: boolean;
   /** Something of its own above the choices, e.g. a place search. */
   children?: (close: () => void) => ReactNode;
 }) {
@@ -77,7 +82,7 @@ export function PickWord({
       <button
         id={`${id}-button`}
         type="button"
-        className={s.pickButton}
+        className={quiet ? s.link : s.pickButton}
         aria-expanded={open}
         aria-controls={`${id}-panel`}
         data-testid={testId}

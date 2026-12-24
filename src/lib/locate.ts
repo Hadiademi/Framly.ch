@@ -1,5 +1,11 @@
 import "server-only";
-import { distanceKm, resolvePlace, type Place, type PlacesFile } from "@/lib/swiss-places";
+import {
+  distanceKm,
+  resolvePlace,
+  searchPlaces,
+  type Place,
+  type PlacesFile,
+} from "@/lib/swiss-places";
 import placesJson from "@/lib/swiss-places/places.json";
 
 const places = placesJson as unknown as PlacesFile;
@@ -24,6 +30,11 @@ export function locate(city: string | null, canton: string | null): Location {
   if (known.size >= MAX_KNOWN) known.clear();
   known.set(key, found);
   return found;
+}
+
+/** The place in a `near=` parameter: a postcode or a name ("7000", "Chur"). */
+export function findPlace(query: string | undefined): Place | null {
+  return query ? (searchPlaces(places, query.slice(0, 60), 1)[0] ?? null) : null;
 }
 
 /**

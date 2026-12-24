@@ -1,93 +1,161 @@
 "use client";
 
-import { useState } from "react";
-import { useTranslations } from "next-intl";
+import { useId, useState, useTransition } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
-import { invitePhotographerAction } from "@/lib/actions/invites";
+import { Row, Rows } from "@/components/kit/rows";
+import { Heading, linkClass } from "@/components/kit/text";
+import { Button, buttonClass } from "@/components/ui/button";
+import { DialogCloseButton, SheetDialog } from "@/components/ui/sheet-dialog";
 import { useToast } from "@/components/ui/toaster";
+import { invitePhotographerAction } from "@/lib/actions/invites";
+import { errorKey } from "@/lib/error-messages";
+import { formatCHF, formatDayMonth, formatLongDate } from "@/lib/format";
+import { atPlace } from "@/lib/swiss-places";
 
-type OpenShoot = { id: string; title: string; shoot_date: string };
+/** One of the viewer's open shoots, and where it stands with a photographer. */
+export type ShootChoice = {
+  id: string;
+  title: string;
+  city: string;
+  date: string;
+  /** What the photographer offered for it, in CHF. */
+  offer: number | null;
+  invited: boolean;
+  /** They are not free on its day. */
+  busy: boolean;
+};
 
+type Photographer = { id: string; name: string };
+
+/** Longer titles would break the button into three lines on a phone. */
+const LONGEST_TITLE = 32;
+
+/**
+ * What a client can do here for one of their shoots: see the offer, ask for
+ * one, or nothing (any more).
+ */
 export function InvitePhotographerButton({
-  photographerId,
-  openShoots,
-  unavailableDates = [],
+  photographer,
+  shoot,
+  short = false,
 }: {
-  photographerId: string;
-  openShoots: OpenShoot[];
-  unavailableDates?: string[];
+  photographer: Photographer;
+  shoot: ShootChoice;
+  /** In a list that already names the shoot. */
+  short?: boolean;
 }) {
-  const t = useTranslations("profile");
+  const t = useTranslations("publicProfile");
+  const tErr = useTranslations("errors");
+  const locale = useLocale();
   const { toast } = useToast();
-  const [open, setOpen] = useState(false);
-  const [pending, setPending] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null); // shootId invited
   const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const size = short ? "sm" : "lg";
 
-  async function invite(shootId: string) {
-    setPending(shootId);
+  function invite() {
     setError(null);
-    const res = await invitePhotographerAction(photographerId, shootId);
-    setPending(null);
-    if (res.ok) {
-      setDone(shootId);
-      // Keep the inline ✓ state on the row AND surface a toast confirmation.
-      toast(t("inviteSuccess"));
-    } else {
-      setError(res.error === "already_invited" ? t("inviteAlready") : t("inviteError"));
-    }
+    startTransition(async () => {
+      const res = await invitePhotographerAction(photographer.id, shoot.id);
+      if (!res.ok) {
+        setError(
+          res.error === "already_invited" ? t("inviteAlready") : tErr(errorKey(res.error))
+        );
+        // The panel covers toasts; there the row itself says "Eingeladen".
+      } else if (!short) {
+        toast(t("inviteSent", { name: photographer.name }), {
+          description: t("inviteSentMore"),
+        });
+      }
+    });
   }
 
+  if (shoot.offer !== null) {
+    return (
+      <Link href={`/shoots/${shoot.id}`} className={buttonClass("primary", size)}>
+        {t("seeOffer", { amount: formatCHF(shoot.offer) })}
+      </Link>
+    );
+  }
+  if (shoot.invited || shoot.busy) {
+    return (
+      <span
+        role="status"
+        className={buttonClass("secondary", size, "pointer-events-none border-line text-mute")}
+      >
+        {shoot.invited
+          ? t("invited")
+          : t("dateBusy", { date: formatDayMonth(shoot.date, locale) })}
+      </span>
+    );
+  }
   return (
-    <div className="flex flex-col gap-2">
+    <div>
+      <Button size={size} pending={isPending} data-testid="invite-photographer" onClick={invite}>
+        {short
+          ? t("inviteShort")
+          : shoot.title.length > LONGEST_TITLE
+            ? t("invitePlace", { at: atPlace(shoot.city, locale) })
+            : t("invite", { title: shoot.title })}
+      </Button>
+      {error ? (
+        <p role="alert" className="max-w-[22em] pt-2 text-[15px] text-accent">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** For clients with more than one open shoot: all of them in a panel. */
+export function OtherShoots({
+  photographer,
+  shoots,
+}: {
+  photographer: Photographer;
+  shoots: ShootChoice[];
+}) {
+  const t = useTranslations("publicProfile");
+  const tCommon = useTranslations("common");
+  const locale = useLocale();
+  const id = useId();
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="press bg-ink px-5 py-3 text-center text-sm font-medium text-paper"
+        data-testid="invite-other"
+        className={linkClass}
+        onClick={() => setOpen(true)}
       >
-        {t("inviteCta")}
+        {t("otherShoot")}
       </button>
-
-      {open && (
-        <div className="space-y-2 rounded-md border border-line bg-surface p-3">
-          <p className="label text-mute">{t("invitePickTitle")}</p>
-          {openShoots.length === 0 ? (
-            <div className="space-y-2">
-              <p className="text-[13px] text-mute">{t("inviteNoOpenShoots")}</p>
-              <Link
-                href="/shoots/new"
-                className="text-[14px] text-accent underline underline-offset-2"
-              >
-                {t("inviteCreateShoot")}
-              </Link>
-            </div>
-          ) : (
-            <ul className="space-y-1.5">
-              {openShoots.map((s) => {
-                const isUnavailable = unavailableDates.includes(s.shoot_date);
-                return (
-                  <li key={s.id}>
-                    <button
-                      type="button"
-                      disabled={pending === s.id || done === s.id || isUnavailable}
-                      onClick={() => invite(s.id)}
-                      className="press w-full truncate rounded border border-line bg-paper px-3 py-2 text-left text-[14px] text-ink disabled:opacity-60"
-                    >
-                      {done === s.id ? `✓ ${t("inviteSuccess")}` : s.title}
-                    </button>
-                    {isUnavailable && !done && (
-                      <p className="mt-1 text-[12px] text-mute">
-                        {t("inviteUnavailableDate")}
-                      </p>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {error ? <p className="text-[13px] text-accent">{error}</p> : null}
-        </div>
-      )}
-    </div>
+      <SheetDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        labelledBy={id}
+        testId="invite-dialog"
+      >
+        {(requestClose) => (
+          <div className="px-6 pb-8 pt-7">
+            <DialogCloseButton label={tCommon("close")} onClick={requestClose} />
+            <Heading id={id} className="pb-5 pr-10">
+              {t("pickShoot")}
+            </Heading>
+            <Rows>
+              {shoots.map((shoot) => (
+                <Row
+                  key={shoot.id}
+                  title={shoot.title}
+                  details={`${shoot.city}, ${formatLongDate(shoot.date, locale)}`}
+                  end={<InvitePhotographerButton photographer={photographer} shoot={shoot} short />}
+                />
+              ))}
+            </Rows>
+          </div>
+        )}
+      </SheetDialog>
+    </>
   );
 }

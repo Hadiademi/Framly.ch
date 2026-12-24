@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import { getLocale, getTranslations } from "next-intl/server";
+import { getLocale } from "next-intl/server";
 import { redirect } from "@/i18n/navigation";
 import { getProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { EditShootForm } from "@/components/edit-shoot-form";
+import { getShootCoverUrls } from "@/lib/shoot-cover";
 import { NOINDEX } from "@/lib/seo-indexing";
 
 export const metadata: Metadata = { robots: NOINDEX };
@@ -35,7 +36,7 @@ export default async function EditShootPage({
     return null;
   }
 
-  const t = await getTranslations("createShoot");
+  const covers = await getShootCoverUrls(supabase, [id]);
 
   const initial = {
     title: shoot.title,
@@ -53,12 +54,5 @@ export default async function EditShootPage({
     budgetMaxChf: shoot.budget_max_chf ?? undefined,
   };
 
-  return (
-    <div className="mx-auto max-w-3xl space-y-8">
-      <h1 className="text-3xl font-semibold tracking-tight text-ink">
-        {t("editTitle")}
-      </h1>
-      <EditShootForm shootId={id} initial={initial} />
-    </div>
-  );
+  return <EditShootForm shootId={id} initial={initial} coverUrl={covers.get(id) ?? null} />;
 }

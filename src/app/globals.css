@@ -222,7 +222,7 @@ body {
 .confetti-piece[data-shape="strip"] { width: 3px; height: 13px; }
 .confetti-piece[data-c="0"] { background: var(--accent); }
 .confetti-piece[data-c="1"] { background: var(--ink); }
-.confetti-piece[data-c="2"] { background: #e9b949; }
+.confetti-piece[data-c="2"] { background: var(--mute); }
 .confetti-piece[data-c="3"] { background: var(--line-strong); }
 .confetti-piece[data-c="4"] { background: rgb(var(--accent-rgb) / 0.55); }
 @keyframes confetti-burst {

@@ -31,7 +31,9 @@ export function PublicNav() {
       Framly<span>.</span>
     </Link>
   );
-  const isOpen = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  // Writing a new shoot is not reading the open ones.
+  const isOpen = (href: string) =>
+    pathname !== "/shoots/new" && (pathname === href || pathname.startsWith(`${href}/`));
 
   return (
     <header className={`app-head ${s.head}`}>

@@ -1,0 +1,64 @@
+/* The shoot that waits for the client: its place large, what to do beside it. */
+.waiting {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+  align-items: end;
+  gap: 24px clamp(24px, 3vw, 56px);
+}
+.picture {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  height: clamp(280px, 29vw, 480px);
+  background: var(--chip);
+}
+.picture b {
+  width: 26px;
+  height: 26px;
+}
+.next {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+.head {
+  padding-bottom: 16px;
+}
+
+/* No shoot yet: what it could be, and who is there for it. */
+.empty {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 40px 24px;
+}
+.empty > :first-child > :last-child {
+  padding-top: 22px;
+}
+.beside {
+  padding-top: 20px;
+}
+.beside > p {
+  max-width: 30em;
+  padding-top: 26px;
+  color: var(--mute);
+}
+
+@media (max-width: 999px) {
+  .waiting,
+  .empty {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .picture {
+    height: 230px;
+  }
+  .next {
+    align-items: stretch;
+  }
+  .head {
+    padding-bottom: 6px;
+  }
+  .empty {
+    gap: 12px;
+  }
+}

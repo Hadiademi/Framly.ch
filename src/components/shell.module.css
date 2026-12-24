@@ -105,13 +105,6 @@
   object-fit: cover;
 }
 
-.notice {
-  padding: 14px var(--gutter);
-  background: var(--accent);
-  color: #fff;
-  text-align: center;
-}
-
 .foot {
   display: flex;
   flex-wrap: wrap;

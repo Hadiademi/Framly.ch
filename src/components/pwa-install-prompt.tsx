@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import { buttonClass } from "@/components/ui/button";
 import {
   DISMISS_COOLDOWN_MS,
   shouldShowPrompt,
@@ -148,22 +149,22 @@ export function PwaInstallPrompt() {
   const dismissLabel = isInstall ? t("install.dismiss") : t("ios.dismiss");
 
   return (
-    // Bottom-anchored like the toaster: clears the fixed MobileTabBar (5rem)
+    // Bottom-anchored like the toaster: clears the fixed phone tab bar (5rem)
     // plus the home-indicator safe area on mobile; bottom-right on desktop.
     <div className="fixed inset-x-0 z-50 flex justify-center px-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] lg:inset-x-auto lg:right-6 lg:bottom-6 lg:justify-end">
       <div
         role="dialog"
         aria-label={title}
-        className="flex w-full max-w-sm items-start gap-3 rounded-lg border border-line bg-paper p-4 shadow-lg motion-safe:animate-[toast-in_160ms_ease-out]"
+        className="flex w-full max-w-sm items-start gap-3 border-[1.5px] border-ink bg-paper p-4 text-ink motion-safe:animate-[toast-in_160ms_ease-out]"
       >
         <div className="flex-1">
-          <p className="text-sm font-semibold text-ink">{title}</p>
-          <p className="mt-1 text-sm leading-snug text-mute">{body}</p>
+          <p className="font-medium">{title}</p>
+          <p className="mt-1 text-[15px] leading-[21px] text-mute">{body}</p>
           {isInstall && (
             <button
               type="button"
               onClick={handleInstall}
-              className="press mt-3 inline-flex min-h-11 items-center rounded-md bg-accent px-4 text-sm font-semibold text-paper"
+              className={buttonClass("primary", "md", "mt-4")}
             >
               {t("install.action")}
             </button>
@@ -173,7 +174,7 @@ export function PwaInstallPrompt() {
           type="button"
           onClick={snooze}
           aria-label={dismissLabel}
-          className="press -my-1 -mr-1 flex h-11 w-11 shrink-0 items-center justify-center rounded text-mute hover:text-ink"
+          className="press -my-1 -mr-1 flex h-11 w-11 shrink-0 items-center justify-center text-mute hover:text-ink"
         >
           <svg
             width="16"

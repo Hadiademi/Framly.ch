@@ -178,11 +178,11 @@ export function NotificationBell({
     };
   }, []);
 
-  // The /notifications page marks everything read; the bell stays mounted
-  // across navigation, so it has to be told.
+  // Reading happens on other pages; the bell stays mounted across navigation,
+  // so it has to be told.
   useEffect(() => {
-    function onRead() {
-      setUnread(0);
+    function onRead(e: Event) {
+      setUnread((e as CustomEvent<number>).detail);
     }
     window.addEventListener(NOTIFICATIONS_READ_EVENT, onRead);
     return () => window.removeEventListener(NOTIFICATIONS_READ_EVENT, onRead);

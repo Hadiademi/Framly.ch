@@ -1,20 +1,22 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { getSessionUser } from "@/lib/auth";
-import {
-  getDirectoryBaseList,
-  applyDirectoryOverlay,
-  compareByDefaultRank,
-} from "@/lib/photographer-directory";
-import { PhotographerFilters } from "@/components/photographer-filters";
-import { PhotographerCard } from "@/components/photographer-card";
+import { MIDDLE } from "@/components/kit/map";
+import { Section, Title } from "@/components/kit/text";
 import { Pagination } from "@/components/pagination";
-import { EmptyState } from "@/components/ui/empty-state";
-import { buildAlternates } from "@/lib/seo";
+import { PhotographerFilters } from "@/components/photographer-filters";
+import { PhotographerFinder } from "@/components/photographer-finder";
 import { PopularSearches } from "@/components/popular-searches";
+import { buttonClass } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { getProfile } from "@/lib/auth";
+import { cantonLocative } from "@/lib/canton-names";
+import type { DirectoryParams, RawParams } from "@/lib/directory-params";
+import { searchDirectory, toDots, toPeople } from "@/lib/directory-search";
+import { locate } from "@/lib/locate";
 import { getActiveCantonTypeCombos } from "@/lib/photographer-landing-combos";
+import { postShootHref } from "@/lib/post-shoot-href";
+import { buildAlternates } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
@@ -35,221 +37,134 @@ export async function generateMetadata({
 }
 
 export default async function PhotographersDirectoryPage({
-  params,
+  params: routeParams,
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{
-    type?: string;
-    canton?: string;
-    minRating?: string;
-    sort?: string;
-    saved?: string;
-    verified?: string;
-    discipline?: string;
-    q?: string;
-    page?: string;
-  }>;
+  searchParams: Promise<RawParams>;
 }) {
-  const { locale } = await params;
-  const {
-    type,
-    canton,
-    minRating,
-    sort,
-    saved,
-    verified,
-    discipline,
-    q,
-    page: pageParam,
-  } = await searchParams;
-  const query = q?.trim().toLowerCase() ?? "";
-  const page = Math.max(1, Number(pageParam) || 1);
-  const supabase = await createClient();
-  const t = await getTranslations("directory");
-  const tShoot = await getTranslations("shoot");
-  const tReview = await getTranslations("review");
+  const [{ locale }, raw] = await Promise.all([routeParams, searchParams]);
+  const [{ params, near, found }, viewer, t] = await Promise.all([
+    searchDirectory(raw),
+    getProfile(),
+    getTranslations("directory"),
+  ]);
 
-  // "Saved only" filter — restrict to the viewer's favorited photographers.
-  let savedIds: Set<string> | null = null;
-  if (saved) {
-    const viewer = await getSessionUser();
-    if (viewer) {
-      const { data: favs } = await supabase
-        .from("favorites")
-        .select("photographer_id")
-        .eq("user_id", viewer.id);
-      savedIds = new Set((favs ?? []).map((f) => f.photographer_id));
-    } else {
-      savedIds = new Set();
-    }
-  }
+  // The list is ranked in memory (it spans several tables) and the directory
+  // is small. If it grows large, promote the ranking into a materialized view
+  // and paginate in SQL.
+  const totalPages = Math.max(1, Math.ceil(found.length / PER_PAGE));
+  const page = Math.min(totalPages, Math.max(1, Math.floor(Number(raw.page)) || 1));
+  const people = await toPeople(found.slice((page - 1) * PER_PAGE, page * PER_PAGE));
 
-  // Base dataset + per-request overlay both live in photographer-directory.ts,
-  // shared verbatim with /api/directory/count (the mobile filter sheet's live
-  // result count) so the promised count always matches what renders here.
-  const baseList = await getDirectoryBaseList({
-    type,
-    canton,
-    verified,
-    discipline,
-  });
+  const home = viewer ? locate(viewer.city, viewer.canton) : null;
+  const unfiltered = Object.keys(params).every((key) => key === "sort" || key === "near");
 
-  let list = applyDirectoryOverlay(baseList, {
-    minRating: minRating ? Number(minRating) : 0,
-    query,
-    savedIds,
-  });
-
-  list = list.sort((a, b) => {
-    if (sort === "price") {
-      return (a.hourly_rate_chf ?? Infinity) - (b.hourly_rate_chf ?? Infinity);
-    }
-    if (sort === "newest") {
-      return (
-        new Date(b.profile.created_at).getTime() -
-        new Date(a.profile.created_at).getTime()
-      );
-    }
-    // Default: the shared directory ranking (tier perk, rating, reviews,
-    // verified, name). price/newest sorts return earlier above and respect
-    // the viewer's explicit sort intent.
-    return compareByDefaultRank(a, b);
-  });
-
-  // Ranking (rating filter + sort + "saved only") spans tables, so it is
-  // computed in memory; pagination then slices the assembled list. The
-  // directory dataset (photographers) is naturally small. If it grows large,
-  // promote ranking into a denormalized/materialized view and paginate in SQL.
-  const total = list.length;
-  const totalPages = Math.max(1, Math.ceil(total / PER_PAGE));
-  const pageItems = list.slice((page - 1) * PER_PAGE, page * PER_PAGE);
-
-  // Card cover = cover_path, else the photographer's first portfolio image
-  // (one batched query for the visible page only — not N+1).
-  const pageIds = pageItems.map((x) => x.profile_id);
-  const { data: coverRows } = pageIds.length
-    ? await supabase
-        .from("portfolio_images")
-        .select("photographer_id, storage_path")
-        .in("photographer_id", pageIds)
-        .order("sort_order", { ascending: true })
-        .order("created_at", { ascending: true })
-    : { data: [] as { photographer_id: string; storage_path: string }[] };
-  const firstPortfolioBy = new Map<string, string>();
-  for (const r of coverRows ?? []) {
-    if (!firstPortfolioBy.has(r.photographer_id))
-      firstPortfolioBy.set(r.photographer_id, r.storage_path);
-  }
-
-  function publicUrl(bucket: "avatars" | "portfolio", path: string | null) {
-    if (!path) return null;
-    if (path.startsWith("http://") || path.startsWith("https://")) return path;
-    return supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl;
-  }
+  const { sort, canton } = params;
+  const second =
+    sort === "price"
+      ? t("cheapestFirst")
+      : sort === "newest"
+        ? t("newestFirst")
+        : near && !sort
+          ? t("nearestFirst", { place: near.name })
+          : canton
+            ? t("worksIn", { inCanton: cantonLocative(canton, locale) })
+            : t("everywhere");
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-2">
-          <p className="label text-mute">{t("eyebrow")}</p>
-          <h1 className="text-4xl font-semibold tracking-tight text-ink sm:text-5xl">
-            {t("title")}
-          </h1>
-          <p className="text-mute">{t("subtitle")}</p>
-        </div>
-        <p className="label shrink-0 text-mute">{t("count", { count: total })}</p>
-      </div>
+    <>
+      <PhotographerFinder
+        people={people}
+        dots={toDots(found)}
+        near={near}
+        focus={near ?? (canton && locate(null, canton).place) ?? MIDDLE}
+      >
+        <Title second={second}>{t("title")}</Title>
+        <PhotographerFilters
+          params={params}
+          count={found.length}
+          home={home?.exact && home.place ? home.place.name : null}
+          canSave={!!viewer}
+        />
+      </PhotographerFinder>
 
-      <div className="lg:grid lg:grid-cols-[260px_1fr] lg:items-start lg:gap-12">
-        <PhotographerFilters />
+      {found.length === 0 ? (
+        <Section space="near">
+          <NobodyFound params={params} unfiltered={unfiltered} role={viewer?.role} />
+        </Section>
+      ) : null}
 
-        <div className="mt-6 space-y-8 lg:mt-0">
-          {total === 0 ? (
-            // Cold start vs filtered-out: with no filters active, an empty
-            // directory means the marketplace is young — say so and route the
-            // visitor to the action that creates liquidity (posting a shoot),
-            // instead of blaming filters they never touched.
-            !type && !canton && !discipline && !minRating && !saved && !verified && !query ? (
-              <EmptyState
-                title={t("emptyColdTitle")}
-                description={t("emptyColdBody")}
-                action={
-                  <Link
-                    href="/shoots/new"
-                    className="press inline-block bg-ink px-4 py-2.5 label text-paper"
-                  >
-                    {t("emptyColdCta")}
-                  </Link>
-                }
-              />
-            ) : (
-              <EmptyState description={t("empty")} />
-            )
-          ) : (
-            <div className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-              {pageItems.map((x) => {
-                const coverPath =
-                  x.cover_path ?? firstPortfolioBy.get(x.profile_id) ?? null;
-                return (
-                  <PhotographerCard
-                    key={x.profile_id}
-                    verifiedLabel={t("verified")}
-                    newLabel={tReview("newBadge")}
-                    topPartnerLabel={t("topPartner")}
-                    data={{
-                      id: x.profile_id,
-                      name: x.profile.display_name,
-                      city: x.profile.city,
-                      canton: x.profile.canton,
-                      avatarUrl: publicUrl("avatars", x.profile.avatar_url),
-                      coverUrl: publicUrl("portfolio", coverPath),
-                      verified: x.verification_status === "verified",
-                      isTopPartner: x.effective_tier === "premium",
-                      disciplineLabels: (x.disciplines ?? []).map((d) =>
-                        tShoot(`disciplines.${d}`)
-                      ),
-                      specialtyLabels: (x.specialties ?? []).map((s) =>
-                        tShoot(`types.${s}`)
-                      ),
-                      rating: x.rating,
-                      hourlyRate: x.hourly_rate_chf,
-                      memberSinceYear: new Date(
-                        x.profile.created_at
-                      ).getFullYear(),
-                    }}
-                  />
-                );
-              })}
-            </div>
-          )}
-
+      {totalPages > 1 ? (
+        <Section space="near">
           <Pagination
             page={page}
             totalPages={totalPages}
-            params={{ type, canton, minRating, sort, saved, verified, discipline, q }}
+            params={params}
             basePath="/photographers"
           />
+        </Section>
+      ) : null}
 
-          {/* Internal links into the canton x shoot-type landing pages, so
-              crawlers (and visitors) can discover them from the directory —
-              only on the unfiltered view, so it reads as a discovery aid
-              rather than clutter once someone's already narrowed their
-              search. */}
-          {!type &&
-          !canton &&
-          !discipline &&
-          !minRating &&
-          !saved &&
-          !verified &&
-          !query ? (
-            <PopularSearches
-              combos={await getActiveCantonTypeCombos()}
-              locale={locale}
-            />
-          ) : null}
+      {/* Links into the canton pages, so crawlers and visitors find them; only
+          here, where nobody has narrowed the search yet. */}
+      {unfiltered ? (
+        <PopularSearches combos={await getActiveCantonTypeCombos()} locale={locale} />
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * Without a filter an empty directory means the marketplace is young: it says
+ * so and leads to what helps (posting a shoot) instead of blaming filters
+ * nobody touched.
+ */
+async function NobodyFound({
+  params,
+  unfiltered,
+  role,
+}: {
+  params: DirectoryParams;
+  unfiltered: boolean;
+  role: string | undefined;
+}) {
+  const t = await getTranslations("directory");
+  const tNav = await getTranslations("nav");
+  const postShoot =
+    role === "photographer" ? null : (
+      <Link href={postShootHref(role)} className={buttonClass("primary", "lg")}>
+        {tNav("createShoot")}
+      </Link>
+    );
+  if (unfiltered) {
+    return (
+      <EmptyState title={t("emptyColdTitle")} description={t("emptyColdBody")} action={postShoot} />
+    );
+  }
+  const all = (
+    <Link
+      href="/photographers"
+      className={buttonClass(params.saved || !postShoot ? "primary" : "secondary", "lg")}
+    >
+      {t("emptyAll")}
+    </Link>
+  );
+  if (params.saved && Object.keys(params).length === 1) {
+    return (
+      <EmptyState title={t("emptySavedTitle")} description={t("emptySaved")} action={all} />
+    );
+  }
+  return (
+    <EmptyState
+      title={t("emptyTitle")}
+      description={t("empty")}
+      action={
+        <div className="flex flex-wrap gap-3">
+          {params.saved ? null : postShoot}
+          {all}
         </div>
-      </div>
-    </div>
+      }
+    />
   );
 }

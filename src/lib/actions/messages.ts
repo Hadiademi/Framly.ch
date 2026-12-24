@@ -6,8 +6,9 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
+import { getUnreadNotificationCount } from "@/lib/actions/notifications";
 import { notifyEmail } from "@/lib/email";
-import { isConversationUnread } from "@/lib/conversation-unread";
+import { isConversationUnread, myLastReadAt } from "@/lib/conversation-unread";
 import { isAllowedImage } from "@/lib/uploads";
 
 type ErrResult = { ok: false; error: string };
@@ -34,8 +35,10 @@ export type ConversationSummary = {
   lastBody: string | null;
   lastMine: boolean;
   unread: boolean;
-  /** The last message was an image-only attachment (empty body, but a message
-   *  exists). Drives a "📷 Photo" preview instead of a blank line. */
+  /** Messages from the other side I have not read. 0 with `unread` set: the
+   *  conversation has just opened and nobody has written yet. */
+  unreadCount: number;
+  /** The last message is a photo without words. */
   lastIsPhoto: boolean;
 };
 
@@ -124,6 +127,9 @@ export type ThreadData = {
   otherLastReadAt: string | null;
 };
 
+/** At most this many unread messages are counted for the whole inbox. */
+const UNREAD_COUNT_LIMIT = 500;
+
 /** All conversations for the current user, newest activity first. */
 export async function getConversations(): Promise<ConversationSummary[]> {
   const user = await getSessionUser();
@@ -146,15 +152,25 @@ export async function getConversations(): Promise<ConversationSummary[]> {
     c.client_id === user.id ? c.photographer_id : c.client_id
   );
   const shootIds = convs.map((c) => c.shoot_id);
+  const unreadIds = convs.filter((c) => isConversationUnread(c, user.id)).map((c) => c.id);
 
   // Previews come from the denormalized last_message_* columns (kept up to date
   // by the touch_conversation trigger), so we no longer read every message body.
-  const [{ data: profiles }, { data: shoots }] = await Promise.all([
+  const [{ data: profiles }, { data: shoots }, { data: incoming }] = await Promise.all([
     supabase
       .from("profiles")
       .select("id, display_name, avatar_url")
       .in("id", otherIds),
     supabase.from("shoots").select("id, title").in("id", shootIds),
+    unreadIds.length > 0
+      ? supabase
+          .from("messages")
+          .select("conversation_id, created_at")
+          .in("conversation_id", unreadIds)
+          .neq("sender_id", user.id)
+          .order("created_at", { ascending: false })
+          .limit(UNREAD_COUNT_LIMIT)
+      : Promise.resolve({ data: null }),
   ]);
 
   const profileBy = new Map((profiles ?? []).map((p) => [p.id, p]));
@@ -169,7 +185,7 @@ export async function getConversations(): Promise<ConversationSummary[]> {
   return convs.map((c) => {
     const isClient = c.client_id === user.id;
     const otherId = isClient ? c.photographer_id : c.client_id;
-    const unread = isConversationUnread(c, user.id);
+    const readAt = myLastReadAt(c, user.id);
     const other = profileBy.get(otherId);
     return {
       id: c.id,
@@ -181,7 +197,10 @@ export async function getConversations(): Promise<ConversationSummary[]> {
       lastMessageAt: c.last_message_at,
       lastBody: c.last_message_body ?? null,
       lastMine: c.last_sender_id ? c.last_sender_id === user.id : false,
-      unread,
+      unread: isConversationUnread(c, user.id),
+      unreadCount: (incoming ?? []).filter(
+        (m) => m.conversation_id === c.id && (!readAt || m.created_at > readAt)
+      ).length,
       // Text messages always have a non-empty body (trimmed server-side), so an
       // empty body alongside an actual sender means the last message was an
       // image-only attachment.
@@ -210,7 +229,7 @@ export async function getUnreadConversationCount(): Promise<number> {
   const { data } = await supabase
     .from("conversations")
     .select(
-      "client_id, photographer_id, last_message_at, client_last_read_at, photographer_last_read_at"
+      "client_id, photographer_id, last_message_at, last_sender_id, client_last_read_at, photographer_last_read_at"
     );
   if (!data) return 0;
 
@@ -636,7 +655,7 @@ export async function unblockUser(
 /** Mark the conversation read for whichever side the caller is on. */
 export async function markConversationRead(
   conversationId: string
-): Promise<{ ok: true } | ErrResult> {
+): Promise<{ ok: true; notificationsLeft: number } | ErrResult> {
   const user = await getSessionUser();
   if (!user) return { ok: false, error: "unauthorized" };
 
@@ -648,7 +667,22 @@ export async function markConversationRead(
   });
   if (error) return { ok: false, error: dbError(error, "messages") };
 
+  // The news that somebody wrote is no news once the message is read.
+  const { data: conversation } = await supabase
+    .from("conversations")
+    .select("shoot_id")
+    .eq("id", conversationId)
+    .maybeSingle();
+  if (conversation) {
+    await supabase
+      .from("notifications")
+      .update({ read_at: new Date().toISOString() })
+      .eq("shoot_id", conversation.shoot_id)
+      .eq("type", "message_received")
+      .is("read_at", null);
+  }
+
   // Refresh the inbox so the unread dot clears without a full reload.
   revalidatePath("/[locale]/(app)/messages", "page");
-  return { ok: true };
+  return { ok: true, notificationsLeft: await getUnreadNotificationCount() };
 }

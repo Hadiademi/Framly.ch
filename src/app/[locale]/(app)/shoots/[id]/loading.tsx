@@ -1,31 +1,55 @@
+import { Section } from "@/components/kit/text";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ByRole } from "@/components/viewer-role";
+import offers from "./offers.module.css";
+import s from "./shoot.module.css";
 
-/** Mirrors the shoot detail layout (cover + heading + meta rows + brief) so the
- *  page settles without the generic three-gray-bars jump. */
-export default function ShootDetailLoading() {
+/** A client opens their own shoot by day, everybody else reads one by night. */
+export default function ShootLoading() {
+  return <ByRole client={<OwnShoot />} others={<Brief />} />;
+}
+
+function TitleLines() {
   return (
-    <div className="mx-auto max-w-3xl space-y-10">
-      <Skeleton className="aspect-[16/9] w-full" />
-      <div className="space-y-4">
-        <Skeleton className="h-5 w-24" />
-        <Skeleton className="h-10 w-3/4" />
-      </div>
-      <div className="space-y-3 border-t border-line pt-3">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <div
-            key={i}
-            className="flex items-center justify-between border-b border-line py-3"
-          >
-            <Skeleton className="h-3 w-24" />
-            <Skeleton className="h-3 w-32" />
+    <>
+      <Skeleton className="h-[1em] w-[min(8em,90%)] text-[clamp(42px,4.5vw,76px)]" />
+      <Skeleton className="mt-2 h-[1em] w-[min(6em,70%)] text-[clamp(42px,4.5vw,76px)]" />
+    </>
+  );
+}
+
+function OwnShoot() {
+  return (
+    <Section space="top" aria-hidden="true">
+      <TitleLines />
+      <div className={`${offers.offers} pt-12`}>
+        {[0, 1, 2].map((i) => (
+          <div key={i} className={offers.offer}>
+            <Skeleton className={offers.photo} />
+            <Skeleton className="mt-3 h-5 w-2/5" />
+            <Skeleton className="mt-6 h-10 w-3/5" />
           </div>
         ))}
       </div>
-      <div className="space-y-2">
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-5/6" />
-        <Skeleton className="h-4 w-2/3" />
-      </div>
+    </Section>
+  );
+}
+
+function Brief() {
+  return (
+    <div data-night="top" aria-hidden="true">
+      <Section space="top">
+        <div className={s.brief}>
+          <div className={s.briefWords}>
+            <TitleLines />
+            <Skeleton className="mt-8 h-24 w-4/5" />
+            {[0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} className="mt-9 h-5 w-3/5" />
+            ))}
+          </div>
+          <div className={s.briefRelief} />
+        </div>
+      </Section>
     </div>
   );
 }

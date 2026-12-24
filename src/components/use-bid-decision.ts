@@ -12,8 +12,7 @@ import { useMoment } from "@/components/ui/moment";
 import { useToast } from "@/components/ui/toaster";
 
 /**
- * The owner's accept / decline flow for one offer, shared by the single
- * BidCard and the side-by-side BidCompare so both behave identically:
+ * The owner's accept / decline flow for one offer:
  * branded confirmation → server action → the booking moment (accept) or a
  * toast (decline) → refresh.
  */
@@ -42,7 +41,7 @@ export function useBidDecision({
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const name = photographerName ?? tDetail("byPhotographer");
+  const name = photographerName ?? tDetail("offers.someone");
 
   async function accept() {
     const ok = await confirm({

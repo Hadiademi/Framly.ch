@@ -3,10 +3,14 @@
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
+import { TextField } from "@/components/kit/field";
+import { actionsClass, linkClass } from "@/components/kit/text";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toaster";
 import { cancelShootAction } from "@/lib/actions/shoots";
 import { errorKey } from "@/lib/error-messages";
-import { useToast } from "@/components/ui/toaster";
 
+/** Calls a shoot off, with a word of explanation if the client has one. */
 export function CancelShootButton({
   shootId,
   booked = false,
@@ -15,9 +19,8 @@ export function CancelShootButton({
   /** A booking: the photographer is notified (in-app + email). */
   booked?: boolean;
 }) {
-  const t = useTranslations("shootDetail");
+  const t = useTranslations("shootDetail.cancel");
   const tErr = useTranslations("errors");
-  const tCommon = useTranslations("common");
   const tToast = useTranslations("toast");
   const { toast } = useToast();
   const router = useRouter();
@@ -44,52 +47,47 @@ export function CancelShootButton({
       <button
         type="button"
         data-testid="cancel-shoot"
+        className={linkClass}
         onClick={() => setOpen(true)}
-        className="press label border border-line px-4 py-2 text-mute"
       >
-        {t("cancelShoot")}
+        {t("open")}
       </button>
     );
   }
 
   return (
-    <div className="flex flex-col items-start gap-3 border border-line p-4">
-      <p className="text-[14px] text-mute">{t("cancelPolicy")}</p>
-      <div className="flex w-full flex-col gap-1.5">
-        <label htmlFor="cancel-reason" className="label text-mute">
-          {t("cancelReasonLabel")}
-        </label>
-        <textarea
-          id="cancel-reason"
-          data-testid="cancel-reason"
-          rows={2}
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          placeholder={t("cancelReasonPlaceholder")}
-          className="w-full resize-y border border-line bg-surface px-3.5 py-2.5 text-[14px] text-ink placeholder:text-mute-2 focus:border-ink focus:outline-none"
-        />
-      </div>
-      <div className="flex items-center gap-4">
-        <button
+    <div className="flex w-full max-w-[34em] flex-col gap-5 pt-4">
+      <TextField
+        label={t("reason")}
+        hint={t(booked ? "noteBooked" : "note")}
+        error={error}
+        rows={2}
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        // Opened by the client's own click; the field is what comes next.
+        // eslint-disable-next-line jsx-a11y/no-autofocus
+        autoFocus
+        data-testid="cancel-reason"
+      />
+      <div className={actionsClass}>
+        <Button
           type="button"
-          data-testid="cancel-shoot-confirm"
+          variant="danger"
+          pending={isPending}
           onClick={onConfirm}
-          disabled={isPending}
-          className="press bg-accent px-5 py-2.5 text-sm font-medium text-paper disabled:opacity-50"
+          data-testid="cancel-shoot-confirm"
         >
-          {t("cancelShoot")}
-        </button>
+          {t("confirm")}
+        </Button>
         <button
           type="button"
-          onClick={() => setOpen(false)}
+          className={linkClass}
           disabled={isPending}
-          aria-label={tCommon("close")}
-          className="press label text-mute hover:text-ink"
+          onClick={() => setOpen(false)}
         >
-          ✕
+          {t("keep")}
         </button>
       </div>
-      {error ? <p className="text-sm text-accent">{error}</p> : null}
     </div>
   );
 }

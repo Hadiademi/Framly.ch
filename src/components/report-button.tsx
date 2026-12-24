@@ -1,10 +1,15 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
+import { SelectField, TextField } from "@/components/kit/field";
+import { Heading, linkClass } from "@/components/kit/text";
+import { Button } from "@/components/ui/button";
+import { DialogCloseButton, SheetDialog } from "@/components/ui/sheet-dialog";
+import { useToast } from "@/components/ui/toaster";
 import { submitReport } from "@/lib/actions/reports";
-import { REPORT_CATEGORIES, type ReportCategory } from "@/lib/validation/report";
 import { errorKey } from "@/lib/error-messages";
+import { REPORT_CATEGORIES, type ReportCategory } from "@/lib/validation/report";
 
 export function ReportButton({
   targetType,
@@ -13,11 +18,14 @@ export function ReportButton({
 }: {
   targetType: "profile" | "shoot" | "review" | "message";
   targetId: string;
-  /** Smaller, unobtrusive trigger for dense lists (reviews, message bubbles). */
+  /** Only "Melden", for places where it is clear what is meant (reviews, messages). */
   compact?: boolean;
 }) {
   const t = useTranslations("report");
   const tErr = useTranslations("errors");
+  const tCommon = useTranslations("common");
+  const { toast } = useToast();
+  const titleId = useId();
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState(false);
   const [reason, setReason] = useState("");
@@ -25,92 +33,83 @@ export function ReportButton({
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  function onSubmit() {
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
     if (!reason.trim()) return;
     setError(null);
     startTransition(async () => {
       const res = await submitReport({ targetType, targetId, reason, category });
-      if (res.ok) setDone(true);
-      else setError(tErr(errorKey(res.error)));
+      if (!res.ok) {
+        setError(tErr(errorKey(res.error)));
+        return;
+      }
+      setOpen(false);
+      setDone(true);
+      toast(t("reportThanks"));
     });
   }
 
-  if (done) {
-    return <p className="text-[13px] text-mute">{t("reportThanks")}</p>;
-  }
+  if (done) return <span className="leading-[44px] text-mute">{t("reported")}</span>;
 
-  if (!open) {
-    return (
+  return (
+    <>
       <button
         type="button"
         data-testid="report-open"
+        aria-label={compact ? t(`open.${targetType}`) : undefined}
+        className={`${linkClass} text-mute`}
         onClick={() => setOpen(true)}
-        className={
-          compact
-            ? "press text-[11px] text-mute-2 underline underline-offset-2 hover:text-mute"
-            : "press text-[13px] text-mute underline underline-offset-2 hover:text-ink"
-        }
       >
-        {t("report")}
+        {compact ? t("report") : t(`open.${targetType}`)}
       </button>
-    );
-  }
-
-  return (
-    <div className="flex max-w-md flex-col gap-3 border border-line p-4">
-      <p className="label text-mute">{t("reportTitle")}</p>
-      <label htmlFor="report-category" className="text-[13px] text-mute">
-        {t("reportCategory")}
-      </label>
-      <select
-        id="report-category"
-        data-testid="report-category"
-        value={category}
-        onChange={(e) => setCategory(e.target.value as ReportCategory)}
-        className="w-full border border-line bg-surface px-3.5 py-2.5 text-[14px] text-ink focus:border-ink focus:outline-none"
+      <SheetDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        labelledBy={titleId}
+        testId="report-dialog"
       >
-        {REPORT_CATEGORIES.map((c) => (
-          <option key={c} value={c}>
-            {t(`categories.${c}`)}
-          </option>
-        ))}
-      </select>
-      <label htmlFor="report-reason" className="text-[13px] text-mute">
-        {t("reportReason")}
-      </label>
-      <textarea
-        id="report-reason"
-        data-testid="report-reason"
-        // Panel is revealed by the user's own click (not on page load); moving
-        // focus to the primary field is the standard disclosure-pattern UX,
-        // not a disorienting page-load autofocus.
-        // eslint-disable-next-line jsx-a11y/no-autofocus
-        autoFocus
-        rows={3}
-        value={reason}
-        onChange={(e) => setReason(e.target.value)}
-        placeholder={t("reportPlaceholder")}
-        className="w-full resize-y border border-line bg-surface px-3.5 py-2.5 text-[14px] text-ink placeholder:text-mute-2 focus:border-ink focus:outline-none"
-      />
-      <div className="flex items-center gap-4">
-        <button
-          type="button"
-          data-testid="report-submit"
-          onClick={onSubmit}
-          disabled={isPending || !reason.trim()}
-          className="press bg-ink px-5 py-2.5 text-sm font-medium text-paper disabled:opacity-40"
-        >
-          {t("reportSubmit")}
-        </button>
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className="press label text-mute hover:text-ink"
-        >
-          {t("cancel")}
-        </button>
-      </div>
-      {error ? <p className="text-sm text-accent">{error}</p> : null}
-    </div>
+        {(requestClose) => (
+          <form className="flex flex-col gap-6 px-6 pb-7 pt-7" onSubmit={submit}>
+            <DialogCloseButton label={tCommon("close")} onClick={requestClose} />
+            <Heading id={titleId} second={t("hint")} className="pr-10">
+              {t(`open.${targetType}`)}
+            </Heading>
+            <SelectField
+              label={t("reportCategory")}
+              small
+              data-testid="report-category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value as ReportCategory)}
+            >
+              {REPORT_CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {t(`categories.${c}`)}
+                </option>
+              ))}
+            </SelectField>
+            <TextField
+              label={t("reportReason")}
+              rows={4}
+              maxLength={1000}
+              data-testid="report-reason"
+              data-autofocus
+              value={reason}
+              error={error}
+              onChange={(e) => setReason(e.target.value)}
+            />
+            <Button
+              type="submit"
+              size="lg"
+              data-testid="report-submit"
+              pending={isPending}
+              disabled={!reason.trim()}
+              className="self-start"
+            >
+              {t("reportSubmit")}
+            </Button>
+          </form>
+        )}
+      </SheetDialog>
+    </>
   );
 }

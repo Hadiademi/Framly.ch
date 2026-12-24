@@ -23,6 +23,7 @@ const HREF = {
 
 /** A shoot's own page belongs to "my shoots" for the client who posted it. */
 function isActive(pathname: string, href: string, role: Role): boolean {
+  if (pathname === "/shoots/new") return false;
   if (role === "client" && href === "/my-shoots" && pathname.startsWith("/shoots/")) return true;
   return pathname === href || pathname.startsWith(`${href}/`);
 }

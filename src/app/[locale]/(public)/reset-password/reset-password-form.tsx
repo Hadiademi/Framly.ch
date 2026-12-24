@@ -5,7 +5,11 @@ import { useForm } from "react-hook-form";
 import { localizedZodResolver } from "@/lib/validation/resolver";
 import { useValidationMessage } from "@/lib/validation/use-validation-message";
 import { useTranslations } from "next-intl";
-import { useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
+import { AuthNotice } from "@/components/auth-shell";
+import { linkClass } from "@/components/kit/text";
+import { Button } from "@/components/ui/button";
+import { PasswordField } from "@/components/ui/password-field";
 import { createClient } from "@/lib/supabase/client";
 import { updatePasswordAction } from "@/lib/actions/auth";
 import {
@@ -54,45 +58,39 @@ export default function ResetPasswordForm() {
 
   if (hasSession === false) {
     return (
-      <p className="border-l-2 border-accent bg-surface px-4 py-3 text-[14px] text-accent">
-        {t("resetLinkInvalid")}
-      </p>
+      <AuthNotice tone="error">
+        {t("resetLinkInvalid")}{" "}
+        <Link href="/forgot-password" className={linkClass}>
+          {t("newLink")}
+        </Link>
+      </AuthNotice>
     );
   }
 
   return (
-    <form
-      onSubmit={handleSubmit(onSubmit)}
-      noValidate
-      className="flex w-full flex-col gap-5"
-    >
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="reset-password" className="label text-mute">
-          {t("newPassword")}
-        </label>
-        <input
-          id="reset-password"
-          data-testid="reset-password"
-          type="password"
-          autoComplete="new-password"
-          {...register("password")}
-          className="w-full border border-line bg-surface px-4 py-3 text-ink placeholder:text-mute-2 focus:border-ink focus:outline-none"
-        />
-        {errors.password && (
-          <p className="text-[12px] text-accent break-words">{validationMessage(errors.password)}</p>
-        )}
-      </div>
-
-      {serverError && <p className="text-[13px] text-accent">{serverError}</p>}
-
-      <button
+    <form onSubmit={handleSubmit(onSubmit)} noValidate>
+      <PasswordField
+        id="reset-password"
+        data-testid="reset-password"
+        autoComplete="new-password"
+        label={t("passwordRule")}
+        error={validationMessage(errors.password)}
+        {...register("password")}
+      />
+      {serverError && (
+        <p role="alert" className="text-accent">
+          {serverError}
+        </p>
+      )}
+      <Button
         type="submit"
+        size="lg"
         data-testid="reset-submit"
-        disabled={isSubmitting || hasSession === null}
-        className="press w-full bg-ink py-3.5 text-[14px] font-medium text-paper disabled:opacity-50"
+        disabled={hasSession === null}
+        pending={isSubmitting}
       >
         {t("updatePassword")}
-      </button>
+      </Button>
     </form>
   );
 }

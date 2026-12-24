@@ -9,6 +9,7 @@ function conv(overrides: Partial<UnreadCheckRow> = {}): UnreadCheckRow {
     client_id: CLIENT,
     photographer_id: PHOTOGRAPHER,
     last_message_at: "2026-07-08T12:00:00.000Z",
+    last_sender_id: "somebody-else",
     client_last_read_at: null,
     photographer_last_read_at: null,
     ...overrides,
@@ -71,20 +72,18 @@ describe("isConversationUnread", () => {
     expect(isConversationUnread(c, PHOTOGRAPHER)).toBe(true);
   });
 
-  it(
-    "does NOT special-case 'I sent the last message' — mirrors the exact " +
-      "existing getConversations behavior, where a stale read marker still " +
-      "counts as unread even for the conversation's own last sender",
-    () => {
-      // Regression guard for the rewrite: the lean query must reproduce
-      // getConversations' predicate exactly, including this non-obvious
-      // case, not the "last sender is me -> never unread" behavior a naive
-      // rewrite might assume.
-      const c = conv({
-        last_message_at: "2026-07-08T12:00:00.000Z",
-        client_last_read_at: "2026-07-08T11:00:00.000Z", // stale: before the message
-      });
-      expect(isConversationUnread(c, CLIENT)).toBe(true);
-    }
-  );
+  it("what I wrote last myself is never unread, even with an older read marker", () => {
+    // Sending does not move the read marker; only opening the thread does.
+    const c = conv({
+      last_message_at: "2026-07-08T12:00:00.000Z",
+      last_sender_id: CLIENT,
+      client_last_read_at: "2026-07-08T11:00:00.000Z",
+    });
+    expect(isConversationUnread(c, CLIENT)).toBe(false);
+    expect(isConversationUnread(c, PHOTOGRAPHER)).toBe(true);
+  });
+
+  it("a conversation that just opened, without a message, is unread", () => {
+    expect(isConversationUnread(conv({ last_sender_id: null }), CLIENT)).toBe(true);
+  });
 });

@@ -56,6 +56,12 @@ export function clockAt(hour: number): string {
   return `${String(whole).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
 }
 
+/** The hour of a clock time: "17:30" -> 17.5. */
+export function hourOf(clock: string): number {
+  const [hours, minutes] = clock.split(":").map(Number);
+  return hours + minutes / 60;
+}
+
 /** The shadow the photo print casts in the same light as the relief. */
 export function printShadow(hour: number): string {
   const sun = sunVector(hour);

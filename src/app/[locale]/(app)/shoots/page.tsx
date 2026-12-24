@@ -1,24 +1,33 @@
-import { budgetMaxFilter } from "@/lib/budget-filter";
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
-import { getProfile } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
-import { CANTONS, SHOOT_TYPES } from "@/lib/validation/photographer";
-import { ShootCard } from "@/components/shoot-card";
-import { isNewShoot } from "@/lib/live-updates";
-import { getPublicShootCoverUrlsCached } from "@/lib/shoot-cover-cached";
-import { ShootFilters } from "@/components/shoot-filters";
-import { PageHeading } from "@/components/section-label";
+import { nearestFirst } from "@/components/landing/near";
+import { actionsClass, Heading, Section, TextLink, Title } from "@/components/kit/text";
+import { budgetText, whenText, whereText } from "@/components/kit/words";
 import { Pagination } from "@/components/pagination";
+import { ShootFilters, type ShootSearch } from "@/components/shoot-filters";
+import { buttonClass } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { buildAlternates } from "@/lib/seo";
+import { getProfile } from "@/lib/auth";
+import { zurichDateString } from "@/lib/billing/zurich";
+import { budgetMaxFilter } from "@/lib/budget-filter";
+import { cantonLocative } from "@/lib/canton-names";
+import { isNewShoot } from "@/lib/live-updates";
+import { findPlace, locate } from "@/lib/locate";
 import { hasPublicOpenShoots } from "@/lib/open-shoots";
+import { postShootHref } from "@/lib/post-shoot-href";
+import { buildAlternates } from "@/lib/seo";
 import { NOINDEX } from "@/lib/seo-indexing";
+import { createClient } from "@/lib/supabase/server";
+import { distanceKm } from "@/lib/swiss-places";
+import { CANTONS, SHOOT_TYPES } from "@/lib/validation/photographer";
+import { OpenShoots } from "./open-shoots";
 
 export const dynamic = "force-dynamic";
 
-const PER_PAGE = 12;
+const PER_PAGE = 20;
+/** Sorting by distance and the map need all of them, not one page. */
+const MAX_SHOOTS = 500;
 
 export async function generateMetadata({
   params,
@@ -36,167 +45,197 @@ export async function generateMetadata({
   };
 }
 
+const oneOf = <T extends string>(list: readonly T[], value?: string): T | undefined =>
+  list.find((x) => x === value);
+
+/** A whole number above 0, or nothing. */
+const positive = (value?: string): number | undefined => {
+  const n = Math.floor(Number(value));
+  return n > 0 && Number.isFinite(n) ? n : undefined;
+};
+
 export default async function BrowseShootsPage({
   searchParams,
 }: {
-  searchParams: Promise<{
-    canton?: string;
-    type?: string;
-    discipline?: string;
-    budgetMax?: string;
-    q?: string;
-    page?: string;
-  }>;
+  searchParams: Promise<Partial<Record<keyof ShootSearch | "page", string>>>;
 }) {
-  // Public browse: anon visitors see open shoots; the "post" CTA is client-only.
-  const profile = await getProfile();
-
-  const sp = await searchParams;
-  const canton = sp.canton;
-  const type = sp.type;
-  const discipline = sp.discipline;
-  const budgetMax = sp.budgetMax;
+  const [profile, sp, locale, t, tKit, tNav, supabase] = await Promise.all([
+    getProfile(),
+    searchParams,
+    getLocale(),
+    getTranslations("browse"),
+    getTranslations("kit"),
+    getTranslations("nav"),
+    createClient(),
+  ]);
+  const photographer = profile?.role === "photographer";
+  const canton = oneOf(CANTONS, sp.canton);
+  const type = oneOf(SHOOT_TYPES, sp.type);
+  const discipline = oneOf(["photo", "video"] as const, sp.discipline);
+  const budgetMax = positive(sp.budgetMax);
   const q = sp.q?.trim();
-  const page = Math.max(1, Number(sp.page) || 1);
 
-  const t = await getTranslations("browse");
-  const tNav = await getTranslations("nav");
-  const supabase = await createClient();
+  // Distances count from the picked place, and without one from the own town.
+  const own = profile?.city ? locate(profile.city, profile.canton) : null;
+  const home = own?.exact ? own.place : null;
+  const picked = findPlace(sp.near);
+  const from = picked ?? home;
+  const km = from ? positive(sp.km) : undefined;
+  const search: ShootSearch = {
+    type,
+    canton,
+    discipline,
+    budgetMax: budgetMax?.toString(),
+    q,
+    near: picked?.name,
+    km: km?.toString(),
+  };
 
-  // Only open shoots whose date hasn't passed — stale past-date shoots are inert
-  // (they can no longer receive bids, enforced in RLS) so they leave the browse.
-  const today = new Date().toISOString().slice(0, 10);
+  // Shoots whose date has passed take no more offers (RLS), so nobody sees them.
   let query = supabase
     .from("shoots")
     .select(
-      "id,title,type,discipline,location_city,canton,shoot_date,duration_hours,budget_min_chf,budget_max_chf,created_at",
-      { count: "exact" }
+      "id,title,discipline,location_city,canton,shoot_date,start_time,duration_hours,budget_min_chf,budget_max_chf,created_at"
     )
     .eq("status", "open")
-    .gte("shoot_date", today);
+    .gte("shoot_date", zurichDateString(new Date()));
+  if (canton) query = query.eq("canton", canton);
+  if (type) query = query.eq("type", type);
+  if (discipline) query = query.eq("discipline", discipline);
+  // The whole range has to fit; shoots with an open budget stay, they may well fit.
+  if (budgetMax) query = query.or(budgetMaxFilter(budgetMax));
+  if (q) query = query.ilike("title", `%${q}%`);
 
-  if (canton && (CANTONS as readonly string[]).includes(canton)) {
-    query = query.eq("canton", canton as (typeof CANTONS)[number]);
-  }
-
-  if (type && (SHOOT_TYPES as readonly string[]).includes(type)) {
-    query = query.eq("type", type as (typeof SHOOT_TYPES)[number]);
-  }
-
-  if (discipline === "photo" || discipline === "video") {
-    query = query.eq("discipline", discipline);
-  }
-
-  const budgetMaxNum = budgetMax ? Number(budgetMax) : NaN;
-  if (!isNaN(budgetMaxNum) && budgetMaxNum > 0) {
-    // "Budget up to X" means the shoot's whole range fits within X — match on
-    // the ceiling, not the floor (otherwise a 500–3000 shoot shows for a 1000
-    // cap because its minimum happens to be low).
-    // Open-budget shoots ("Noch unklar") stay visible: they may well fit.
-    query = query.or(budgetMaxFilter(budgetMaxNum));
-  }
-
-  if (q) {
-    query = query.ilike("title", `%${q}%`);
-  }
-
-  query = query
-    .order("created_at", { ascending: false })
-    .range((page - 1) * PER_PAGE, page * PER_PAGE - 1);
-
-  const { data: shoots, count } = await query;
-  const list = shoots ?? [];
-  const total = count ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / PER_PAGE));
-
-  // Each card prefers the shoot's own uploaded photo over the stock art. A
-  // photographer also sees at a glance which shoots already have their offer
-  // (withdrawn ones don't count — they can bid again) and which are new.
-  const [covers, { data: myBids }] = await Promise.all([
-    getPublicShootCoverUrlsCached(list.map((s) => s.id)),
-    profile?.role === "photographer" && list.length
+  const [{ data }, { data: myBids }] = await Promise.all([
+    query.order("created_at", { ascending: false }).limit(MAX_SHOOTS),
+    // Withdrawn ones do not count: there a new offer is possible.
+    photographer
       ? supabase
           .from("bids")
           .select("shoot_id")
           .eq("photographer_id", profile.id)
           .neq("status", "withdrawn")
-          .in("shoot_id", list.map((s) => s.id))
       : Promise.resolve({ data: [] as { shoot_id: string }[] }),
   ]);
-  const bidOn = new Set((myBids ?? []).map((b) => b.shoot_id));
+  const sent = new Set((myBids ?? []).map((b) => b.shoot_id));
   const now = new Date();
 
+  const located = (data ?? []).map((s) => ({ ...s, ...locate(s.location_city, s.canton) }));
+  const found = (
+    from ? nearestFirst(located, from) : located.map((s) => ({ ...s, km: null }))
+  ).filter((s) => !km || !from || (s.place && distanceKm(s.place, from) <= km));
+  const isNew = (s: (typeof found)[number]) => isNewShoot(s.created_at, now) && !sent.has(s.id);
+  const fresh = found.filter(isNew).length;
+
+  const totalPages = Math.max(1, Math.ceil(found.length / PER_PAGE));
+  const page = Math.min(totalPages, positive(sp.page) ?? 1);
+  const lines = found.slice((page - 1) * PER_PAGE, page * PER_PAGE).map((s) => ({
+    id: s.id,
+    title: s.title,
+    where: whereText(tKit, s.location_city, s.km) ?? "",
+    when: [
+      whenText(tKit, locale, s),
+      tKit("hours", { hours: s.duration_hours }),
+      s.discipline === "video" ? t("video") : null,
+    ]
+      .filter(Boolean)
+      .join(", "),
+    budget: budgetText(tKit, s.budget_min_chf, s.budget_max_chf),
+    isNew: isNew(s),
+    sent: sent.has(s.id),
+  }));
+
+  const filtered = !!(type || canton || discipline || budgetMax || q || km);
+  const scope =
+    km && from
+      ? t("scopeKm", { place: from.name, km })
+      : canton
+        ? cantonLocative(canton, locale)
+        : t("scopeCountry");
+
   return (
-    <div className="space-y-10">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-4">
-        <PageHeading title={t("title")} count={total} />
-        {profile?.role === "client" && (
-          <Link
-            href="/shoots/new"
-            className="press mt-2 hidden shrink-0 items-center gap-1.5 bg-ink px-5 py-3 text-sm font-medium text-paper sm:inline-flex"
-          >
-            <span className="text-base leading-none">+</span>
-            {tNav("create")}
-          </Link>
-        )}
-      </div>
-
-      {/* Sidebar + grid */}
-      <div className="lg:grid lg:grid-cols-[200px_1fr] lg:gap-14">
-        <aside className="mb-8 lg:mb-0">
-          <ShootFilters />
-        </aside>
-
-        <div>
-          {list.length === 0 ? (
-            // Cold start (no filters, table simply empty) must not blame the
-            // user's filters — say honestly that the marketplace is young and
-            // point photographers at the one thing that pays off meanwhile.
-            !canton && !type && !discipline && !budgetMax && !q ? (
+    <div data-night="page">
+      <OpenShoots
+        lights={found.map(({ id, title, place }) => ({ id, title, place }))}
+        lines={lines}
+        from={from}
+        below={
+          <>
+            {lines.length > 0 ? (
+              <Pagination
+                page={page}
+                totalPages={totalPages}
+                params={search}
+                basePath="/shoots"
+              />
+            ) : filtered ? (
               <EmptyState
-                title={t("emptyColdTitle")}
-                description={t("emptyColdBody")}
+                title={t("empty")}
                 action={
-                  profile?.role === "photographer" ? (
-                    <Link
-                      href="/profile"
-                      className="press inline-block bg-ink px-4 py-2.5 label text-paper"
-                    >
+                  <Link
+                    href={picked ? { pathname: "/shoots", query: { near: picked.name } } : "/shoots"}
+                    className={buttonClass("secondary")}
+                  >
+                    {t("showAll")}
+                  </Link>
+                }
+              />
+            ) : (
+              // Nothing at all is open: that is not the reader's filter's fault.
+              <EmptyState
+                description={t(photographer ? "emptyColdPhotographer" : "emptyCold")}
+                action={
+                  photographer ? (
+                    <Link href="/profile" className={buttonClass("secondary")}>
                       {t("emptyColdCta")}
                     </Link>
                   ) : undefined
                 }
               />
-            ) : (
-              <EmptyState description={t("empty")} />
-            )
-          ) : (
-            <div
-              data-testid="browse-list"
-              className="grid gap-x-6 gap-y-10 sm:grid-cols-2"
-            >
-              {list.map((s) => (
-                <Link key={s.id} href={`/shoots/${s.id}`} className="press block">
-                  <ShootCard
-                    shoot={s}
-                    coverUrl={covers.get(s.id)}
-                    isNew={isNewShoot(s.created_at, now)}
-                    bidSent={bidOn.has(s.id)}
-                  />
-                </Link>
-              ))}
-            </div>
-          )}
-
-          <Pagination
-            page={page}
-            totalPages={totalPages}
-            params={{ canton, type, discipline, budgetMax, q }}
-            basePath="/shoots"
-          />
+            )}
+          </>
+        }
+      >
+        <div className="flex flex-col gap-[clamp(14px,1.8vw,26px)]">
+          <Title
+            second={t("found", {
+              count: found.length,
+              // "Basel-Stadt" stays in one piece.
+              scope: scope.replaceAll("-", "\u2011"),
+              fresh,
+              news: fresh === 0 ? "none" : fresh === found.length ? "all" : "some",
+            })}
+          >
+            {t("title")}
+          </Title>
+          <ShootFilters search={search} place={from?.name ?? null} home={home?.name ?? null} />
         </div>
-      </div>
+      </OpenShoots>
+
+      {photographer ? null : (
+        <Section>
+          <Heading second={t(profile ? "clientSecond" : "visitorSecond")}>
+            {t(profile ? "clientTitle" : "visitorTitle")}
+          </Heading>
+          <div className={`${actionsClass} pt-7`}>
+            {profile ? (
+              <Link href="/shoots/new" className={buttonClass("primary", "lg")}>
+                {tNav("createShoot")}
+              </Link>
+            ) : (
+              <>
+                <Link
+                  href={{ pathname: "/register", query: { role: "photographer" } }}
+                  className={buttonClass("primary", "lg")}
+                >
+                  {t("visitorCta")}
+                </Link>
+                <TextLink href={postShootHref(null)}>{t("visitorPost")}</TextLink>
+              </>
+            )}
+          </div>
+        </Section>
+      )}
     </div>
   );
 }

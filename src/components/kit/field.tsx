@@ -14,17 +14,24 @@ type Shared = {
   className?: string;
 };
 
-function Frame({
+/** Label, hint and error around a control of its own (a calendar, a search). */
+export function FieldFrame({
   id,
+  labelId,
   label,
   hint,
   error,
   className = "",
   children,
-}: Shared & { id: string; children: ReactNode }) {
+}: Shared & {
+  /** Of the control; the hint gets `${id}-hint`, the error `${id}-error`. */
+  id: string;
+  labelId?: string;
+  children: ReactNode;
+}) {
   return (
     <div className={`${s.field} ${className}`}>
-      <label htmlFor={id} className={s.fieldLabel}>
+      <label htmlFor={id} id={labelId} className={s.fieldLabel}>
         {label}
       </label>
       {children}
@@ -51,22 +58,37 @@ export function Field({
   error,
   className,
   small,
+  end,
   id,
   ...input
-}: Shared & { small?: boolean } & React.ComponentProps<"input">) {
+}: Shared & {
+  small?: boolean;
+  /** Stands at the end of the line, on top of it ("Anzeigen" for a password). */
+  end?: ReactNode;
+} & React.ComponentProps<"input">) {
   const ownId = useId();
   const inputId = id ?? ownId;
+  const line = (
+    <input
+      id={inputId}
+      className={s.input}
+      data-size={small ? "small" : undefined}
+      aria-invalid={error ? true : undefined}
+      aria-describedby={described(inputId, { label, hint, error })}
+      {...input}
+    />
+  );
   return (
-    <Frame id={inputId} label={label} hint={hint} error={error} className={className}>
-      <input
-        id={inputId}
-        className={s.input}
-        data-size={small ? "small" : undefined}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={described(inputId, { label, hint, error })}
-        {...input}
-      />
-    </Frame>
+    <FieldFrame id={inputId} label={label} hint={hint} error={error} className={className}>
+      {end ? (
+        <span className={s.inputWithEnd}>
+          {line}
+          <span className={s.inputEnd}>{end}</span>
+        </span>
+      ) : (
+        line
+      )}
+    </FieldFrame>
   );
 }
 
@@ -82,7 +104,7 @@ export function TextField({
   const ownId = useId();
   const inputId = id ?? ownId;
   return (
-    <Frame id={inputId} label={label} hint={hint} error={error} className={className}>
+    <FieldFrame id={inputId} label={label} hint={hint} error={error} className={className}>
       <textarea
         id={inputId}
         rows={rows}
@@ -91,7 +113,7 @@ export function TextField({
         aria-describedby={described(inputId, { label, hint, error })}
         {...textarea}
       />
-    </Frame>
+    </FieldFrame>
   );
 }
 
@@ -109,7 +131,7 @@ export function SelectField({
   const ownId = useId();
   const inputId = id ?? ownId;
   return (
-    <Frame id={inputId} label={label} hint={hint} error={error} className={className}>
+    <FieldFrame id={inputId} label={label} hint={hint} error={error} className={className}>
       <select
         id={inputId}
         className={s.input}
@@ -120,6 +142,37 @@ export function SelectField({
       >
         {children}
       </select>
-    </Frame>
+    </FieldFrame>
+  );
+}
+
+/** A box to tick, with its sentence beside it. Works with react-hook-form's `register`. */
+export function Check({
+  children,
+  error,
+  className = "",
+  id,
+  ...input
+}: Pick<Shared, "error" | "className"> & React.ComponentProps<"input">) {
+  const ownId = useId();
+  const inputId = id ?? ownId;
+  return (
+    <div className={className}>
+      <label className={s.check}>
+        <input
+          type="checkbox"
+          id={inputId}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${inputId}-error` : undefined}
+          {...input}
+        />
+        <span>{children}</span>
+      </label>
+      {error ? (
+        <p id={`${inputId}-error`} role="alert" className={s.fieldError}>
+          {error}
+        </p>
+      ) : null}
+    </div>
   );
 }

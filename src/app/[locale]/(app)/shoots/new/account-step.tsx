@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "rea
 import { useForm, useWatch } from "react-hook-form";
 import { useLocale, useTranslations } from "next-intl";
 import type { z } from "zod";
-import { Link, useRouter } from "@/i18n/navigation";
+import { useRouter } from "@/i18n/navigation";
 import { sendShootCode, verifyShootCode } from "@/lib/actions/shoot-account";
 import { CONTACT_EMAIL } from "@/lib/contact";
 import { pendingCodeSentAt, type DraftAccount } from "@/lib/shoot-draft";
@@ -13,8 +13,11 @@ import { useShootFormTracking } from "@/lib/use-shoot-form-tracking";
 import { localizedZodResolver } from "@/lib/validation/resolver";
 import { sendShootCodeSchema } from "@/lib/validation/shoot-account";
 import { useValidationMessage } from "@/lib/validation/use-validation-message";
-import { Spinner } from "@/components/ui/spinner";
 import { GoogleButton } from "@/components/google-button";
+import { TermsCheck } from "@/components/terms-check";
+import { Field } from "@/components/kit/field";
+import { actionsClass, linkClass } from "@/components/kit/text";
+import { Button } from "@/components/ui/button";
 
 /** "Code erneut senden" stays off this long after every send. */
 export const RESEND_COOLDOWN_MS = 60_000;
@@ -39,14 +42,6 @@ export type VerifiedAccount = {
 };
 
 type Message = { tone: "error" | "info"; content: ReactNode };
-
-// Same look as the order form fields; 16px so iOS never zooms on focus.
-const inputClass =
-  "w-full border border-line bg-surface px-4 py-3 text-base text-ink placeholder:text-mute-2 transition-colors focus:border-ink focus:outline-none";
-const primaryButton =
-  "press inline-flex w-full items-center justify-center gap-2 bg-ink px-7 py-3.5 text-sm font-medium text-paper disabled:opacity-50 sm:w-auto";
-const secondaryButton =
-  "press inline-flex min-h-[44px] items-center text-sm font-medium text-ink underline underline-offset-4 hover:text-accent disabled:text-mute disabled:no-underline";
 
 /**
  * Last step of the order form for visitors: name, email and terms, then a
@@ -231,7 +226,7 @@ export default function AccountStep({
               mail: (chunks) => (
                 <a
                   href={`mailto:${CONTACT_EMAIL}`}
-                  className="font-medium text-ink underline underline-offset-2"
+                  className="text-ink underline underline-offset-4"
                 >
                   {chunks}
                 </a>
@@ -301,9 +296,9 @@ export default function AccountStep({
       id="account-message"
       data-testid="account-message"
       aria-live="polite"
-      className={`text-[14px] leading-relaxed break-words ${
-        message?.tone === "error" ? "text-accent" : "text-mute"
-      } ${message ? "" : "sr-only"}`}
+      className={`break-words ${message?.tone === "error" ? "text-accent" : "text-mute"} ${
+        message ? "" : "sr-only"
+      }`}
     >
       {message?.content}
     </p>
@@ -314,51 +309,30 @@ export default function AccountStep({
       <form
         onSubmit={(e) => handleSubmit((details) => send(details, "send"))(e)}
         noValidate
-        className="relative flex flex-col gap-5"
+        className="relative flex flex-col gap-6"
       >
-        <p className="text-[15px] leading-relaxed text-mute">{t("intro")}</p>
-
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="account-name" className="label text-mute">
-            {t("name")}
-          </label>
-          <input
-            id="account-name"
-            data-testid="account-name"
-            type="text"
-            autoComplete="name"
-            {...register("displayName")}
-            className={inputClass}
-          />
-          {errors.displayName && (
-            <p className="text-[13px] text-accent break-words">
-              {validationMessage(errors.displayName)}
-            </p>
-          )}
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="account-email" className="label text-mute">
-            {tAuth("email")}
-          </label>
-          <input
-            id="account-email"
-            data-testid="account-email"
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            autoCapitalize="none"
-            spellCheck={false}
-            placeholder={tAuth("emailPlaceholder")}
-            {...register("email")}
-            className={inputClass}
-          />
-          {errors.email && (
-            <p className="text-[13px] text-accent break-words">
-              {validationMessage(errors.email)}
-            </p>
-          )}
-        </div>
+        <p className="max-w-[36em] text-mute">{t("intro")}</p>
+        <Field
+          id="account-name"
+          data-testid="account-name"
+          autoComplete="name"
+          label={t("name")}
+          error={validationMessage(errors.displayName)}
+          {...register("displayName")}
+        />
+        <Field
+          id="account-email"
+          data-testid="account-email"
+          type="email"
+          inputMode="email"
+          autoComplete="email"
+          autoCapitalize="none"
+          spellCheck={false}
+          label={tAuth("email")}
+          placeholder={tAuth("emailPlaceholder")}
+          error={validationMessage(errors.email)}
+          {...register("email")}
+        />
 
         {/* Honeypot: people never see or reach it; bots fill it in. A filled
             one looks like a normal send (code step) but nothing is sent. */}
@@ -372,62 +346,26 @@ export default function AccountStep({
           />
         </div>
 
-        <div className="flex flex-col gap-1">
-          <label className="flex items-start gap-2.5 text-[14px] text-mute">
-            <input
-              type="checkbox"
-              data-testid="account-accept-terms"
-              {...register("acceptTerms")}
-              className="mt-0.5 h-5 w-5 shrink-0 accent-ink"
-            />
-            <span>
-              {tAuth.rich("termsAgree", {
-                agb: (chunks) => (
-                  <Link
-                    href="/agb"
-                    target="_blank"
-                    className="text-ink underline underline-offset-2"
-                  >
-                    {chunks}
-                  </Link>
-                ),
-                privacy: (chunks) => (
-                  <Link
-                    href="/datenschutz"
-                    target="_blank"
-                    className="text-ink underline underline-offset-2"
-                  >
-                    {chunks}
-                  </Link>
-                ),
-              })}
-            </span>
-          </label>
-          {errors.acceptTerms && (
-            <p className="text-[13px] text-accent">{tAuth("errorAcceptTerms")}</p>
-          )}
-        </div>
+        <TermsCheck
+          data-testid="account-accept-terms"
+          error={errors.acceptTerms ? tAuth("errorAcceptTerms") : null}
+          {...register("acceptTerms")}
+        />
 
         {messageBox}
 
-        <button
+        <Button
           type="submit"
+          size="lg"
           data-testid="account-send-code"
           disabled={busy !== null}
-          aria-busy={busy === "send" || undefined}
-          className={primaryButton}
+          pending={busy === "send"}
         >
           {t("sendCode")}
-          {busy === "send" && <Spinner className="h-[18px] w-[18px]" />}
-        </button>
+        </Button>
 
         {googleEnabled && (
-          <>
-            <div className="flex items-center gap-3">
-              <span className="h-px flex-1 bg-line" />
-              <span className="label text-mute-2">{tAuth("orDivider")}</span>
-              <span className="h-px flex-1 bg-line" />
-            </div>
+          <div className="flex flex-col gap-3">
             <GoogleButton
               // The account's role (GoogleButton prop), not an ARIA role.
               // eslint-disable-next-line jsx-a11y/aria-role
@@ -435,8 +373,8 @@ export default function AccountStep({
               next={`/${locale}/shoots/new`}
               onBeforeRedirect={onBeforeGoogle}
             />
-            <p className="text-center text-[12px] text-mute-2">{tAuth("googleConsent")}</p>
-          </>
+            <p className="text-[15px] leading-[22px] text-mute">{tAuth("googleConsent")}</p>
+          </div>
         )}
       </form>
     );
@@ -444,17 +382,15 @@ export default function AccountStep({
 
   const email = sent?.details.email ?? "";
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-1">
-        <p className="text-[15px] leading-relaxed text-ink">
+    <div className="flex flex-col gap-6">
+      <div className="flex max-w-[36em] flex-col gap-1">
+        <p>
           {t.rich("codeSentTo", {
             email,
-            strong: (chunks) => (
-              <strong className="font-semibold break-all">{chunks}</strong>
-            ),
+            strong: (chunks) => <strong className="font-medium break-all">{chunks}</strong>,
           })}
         </p>
-        <p className="text-[14px] text-mute">{t("spamHint")}</p>
+        <p className="text-mute">{t("spamHint")}</p>
       </div>
 
       <form
@@ -463,49 +399,43 @@ export default function AccountStep({
           void verify();
         }}
         noValidate
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-6"
       >
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="account-code" className="label text-mute">
-            {t("codeLabel")}
-          </label>
-          <input
-            ref={codeInput}
-            id="account-code"
-            data-testid="account-code"
-            type="text"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            pattern="[0-9]*"
-            aria-describedby="account-message"
-            aria-invalid={message?.tone === "error" || undefined}
-            value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-            className={`${inputClass} tabular max-w-[16rem] text-2xl tracking-[0.4em]`}
-          />
-        </div>
+        <Field
+          ref={codeInput}
+          id="account-code"
+          data-testid="account-code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          pattern="[0-9]*"
+          label={t("codeLabel")}
+          className="tabular max-w-[16rem] [&_input]:text-[32px] [&_input]:tracking-[0.2em]"
+          aria-describedby="account-message"
+          aria-invalid={message?.tone === "error" || undefined}
+          value={code}
+          onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+        />
 
         {messageBox}
 
-        <button
+        <Button
           type="submit"
+          size="lg"
           data-testid="account-verify"
           disabled={busy !== null}
-          aria-busy={busy === "verify" || undefined}
-          className={primaryButton}
+          pending={busy === "verify"}
         >
           {t("verify")}
-          {busy === "verify" && <Spinner className="h-[18px] w-[18px]" />}
-        </button>
+        </Button>
       </form>
 
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+      <div className={actionsClass}>
         <button
           type="button"
           data-testid="account-resend"
           disabled={busy !== null || coolingDown}
           onClick={() => sent && send(sent.details, "resend")}
-          className={secondaryButton}
+          className={`${linkClass} tabular`}
         >
           {coolingDown ? t("resendIn", { seconds: remaining }) : t("resend")}
         </button>
@@ -518,7 +448,7 @@ export default function AccountStep({
             setCode("");
             showPhase("details");
           }}
-          className={secondaryButton}
+          className={linkClass}
         >
           {t("changeEmail")}
         </button>

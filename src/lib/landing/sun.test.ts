@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clockAt, framesAt, FRAME_COUNT, lightAt, printShadow, sunVector } from "@/lib/landing/sun";
+import { clockAt, framesAt, FRAME_COUNT, hourOf, lightAt, printShadow, sunVector } from "@/lib/landing/sun";
 
 describe("landing sun", () => {
   it("stands in the east in the morning and in the west in the evening", () => {
@@ -16,6 +16,12 @@ describe("landing sun", () => {
 
   it("shows quarters of an hour", () => {
     expect([6, 9.25, 19.5, 20.99].map(clockAt)).toEqual(["06:00", "09:15", "19:30", "20:45"]);
+  });
+
+  it("reads a clock time back", () => {
+    expect(["06:00", "09:15", "20:45"].map((time) => clockAt(hourOf(time)))).toEqual([
+      "06:00", "09:15", "20:45",
+    ]);
   });
 
   it("casts the shadow away from the sun, longer when it is low", () => {

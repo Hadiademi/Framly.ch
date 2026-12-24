@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   atPlace,
+  cantonBeside,
   distanceKm,
+  placeAsTyped,
   resolvePlace,
   searchPlaces,
   type PlacesFile,
@@ -76,6 +78,31 @@ describe("resolvePlace", () => {
   });
 });
 
+describe("placeAsTyped", () => {
+  const typed = (query: string) => placeAsTyped(file, query);
+
+  it("takes a full name or postcode, also in another language", () => {
+    expect(typed("chur")?.canton).toBe("GR");
+    expect(typed(" Genf ")?.name).toBe("Genève");
+    expect(typed("3920")?.name).toBe("Zermatt");
+    expect(typed("8005")).toMatchObject({ name: "Zürich", postcode: "8005" });
+  });
+
+  it("takes the only place that fits, and nothing when several do", () => {
+    expect(typed("Zermat")?.name).toBe("Zermatt");
+    expect(typed("Buchs")).toBeNull();
+    expect(typed("La Cibourg")).toBeNull();
+    expect(typed("Paris")).toBeNull();
+    expect(typed("")).toBeNull();
+  });
+
+  it("says when a name leaves the postcode open", () => {
+    expect(typed("Zürich")?.severalPostcodes).toBe(true);
+    expect(typed("8005")?.severalPostcodes).toBeUndefined();
+    expect(typed("Chur")?.severalPostcodes).toBeUndefined();
+  });
+});
+
 describe("places.json", () => {
   it("keeps every place on the picture", () => {
     for (const [, name, , x, y] of file.places) {
@@ -96,5 +123,12 @@ describe("atPlace", () => {
     expect(atPlace("Le Locle", "fr")).toBe("au Locle");
     expect(atPlace("Les Breuleux", "fr")).toBe("aux Breuleux");
     expect(atPlace("Le Locle", "de")).toBe("in Le Locle");
+  });
+});
+
+describe("cantonBeside", () => {
+  it("does not say the canton twice", () => {
+    expect(cantonBeside("Rapperswil BE", "BE")).toBe("");
+    expect(cantonBeside("Chur", "GR")).toBe("GR");
   });
 });

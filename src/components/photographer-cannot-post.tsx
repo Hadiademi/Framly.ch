@@ -1,4 +1,6 @@
 import { useTranslations } from "next-intl";
+import { Heading, leadClass, Section, Title } from "@/components/kit/text";
+import { buttonClass } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 
 /**
@@ -14,30 +16,23 @@ export function PhotographerCannotPost({
   headingLevel?: "h1" | "h2";
 }) {
   const t = useTranslations("shootAccount");
-  const Heading = headingLevel;
-  return (
-    <section
-      data-testid="photographer-cannot-post"
-      className="mx-auto flex max-w-xl flex-col items-start gap-4"
-    >
-      <Heading
-        className={
-          headingLevel === "h1"
-            ? "text-3xl font-semibold leading-tight tracking-tight text-ink sm:text-4xl"
-            : "text-xl font-semibold tracking-tight text-ink"
-        }
-      >
-        {t("photographerTitle")}
-      </Heading>
-      <p className="text-[15px] leading-relaxed text-mute">
-        {t("photographerText")}
-      </p>
-      <Link
-        href="/shoots"
-        className="press mt-2 inline-flex min-h-[44px] items-center bg-ink px-6 py-3 text-sm font-medium text-paper"
-      >
+  const content = (
+    <>
+      <p className={`${leadClass} pb-8 pt-5 text-mute`}>{t("photographerText")}</p>
+      <Link href="/shoots" className={buttonClass("primary", "lg")}>
         {t("photographerLink")}
       </Link>
-    </section>
+    </>
+  );
+  return headingLevel === "h1" ? (
+    <Section space="top" data-testid="photographer-cannot-post">
+      <Title>{t("photographerTitle")}</Title>
+      {content}
+    </Section>
+  ) : (
+    <div data-testid="photographer-cannot-post">
+      <Heading>{t("photographerTitle")}</Heading>
+      {content}
+    </div>
   );
 }

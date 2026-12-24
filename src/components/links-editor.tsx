@@ -1,12 +1,9 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { inputClass } from "@/components/kit/field";
+import { linkClass } from "@/components/kit/text";
 import { LINK_LABEL_MAX, MAX_LINKS, type LinkRow } from "@/lib/links";
-
-// No `focus:outline-none`: the global focus ring stays visible for keyboard
-// users, and the border darkening is an extra cue on top of it.
-const fieldClass =
-  "w-full min-w-0 border bg-surface px-3.5 py-2.5 text-base text-ink placeholder:text-mute-2 transition-colors focus:border-ink";
 
 const EMPTY_ROW: LinkRow = { label: "", url: "" };
 
@@ -60,20 +57,20 @@ export function LinksEditor({
   const canAdd = visible.length < MAX_LINKS;
 
   return (
-    <div className="flex flex-col gap-3">
-      <p id={`${idPrefix}-links-hint`} className="max-w-prose text-[14px] text-mute">
+    <div>
+      <p id={`${idPrefix}-links-hint`} className="max-w-prose text-[15px] leading-[22px] text-mute">
         {t("linksHint")}
       </p>
 
-      <ul className="flex flex-col gap-4" data-testid={`${idPrefix}-links`}>
+      <ul className="flex flex-col gap-6 pt-3 lg:gap-4" data-testid={`${idPrefix}-links`}>
         {visible.map((row, index) => {
           const error = errors[index];
           const errorId = `${idPrefix}-link-error-${index}`;
           const isEmpty = !row.label && !row.url;
           const showRemove = visible.length > 1 || !isEmpty;
           return (
-            <li key={index} className="flex flex-col gap-1.5">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+            <li key={index}>
+              <div className="flex flex-col gap-x-6 lg:flex-row">
                 <input
                   id={`${idPrefix}-link-label-${index}`}
                   data-testid={`${idPrefix}-link-label-${index}`}
@@ -83,9 +80,10 @@ export function LinksEditor({
                   onChange={(e) => update(index, { label: e.target.value })}
                   aria-label={`${t("linkLabel")} ${index + 1}`}
                   placeholder={t("linkLabelPlaceholder")}
-                  className={`${fieldClass} border-line sm:w-44 sm:shrink-0`}
+                  className={`${inputClass} lg:max-w-[30%]`}
+                  data-size="small"
                 />
-                <div className="flex min-w-0 flex-1 gap-2">
+                <div className="flex min-w-0 flex-1 items-center">
                   <input
                     id={linkUrlInputId(idPrefix, index)}
                     data-testid={`${idPrefix}-link-url-${index}`}
@@ -100,14 +98,15 @@ export function LinksEditor({
                     aria-invalid={error ? true : undefined}
                     aria-describedby={error ? errorId : `${idPrefix}-links-hint`}
                     placeholder={t("linkUrlPlaceholder")}
-                    className={`${fieldClass} ${error ? "border-accent" : "border-line"}`}
+                    className={`${inputClass} min-w-0 flex-1`}
+                    data-size="small"
                   />
                   {showRemove ? (
                     <button
                       type="button"
                       onClick={() => remove(index)}
                       aria-label={`${t("removeLink")} ${index + 1}`}
-                      className="press flex h-11 w-11 shrink-0 items-center justify-center border border-line text-mute hover:text-ink"
+                      className="grid h-11 w-11 shrink-0 place-items-center text-mute hover:text-accent"
                     >
                       <span aria-hidden="true">✕</span>
                     </button>
@@ -115,7 +114,7 @@ export function LinksEditor({
                 </div>
               </div>
               {error ? (
-                <p id={errorId} className="text-[13px] text-accent">
+                <p id={errorId} role="alert" className="pt-2 text-[15px] leading-[22px] text-accent">
                   {error}
                 </p>
               ) : null}
@@ -129,12 +128,12 @@ export function LinksEditor({
           type="button"
           data-testid={`${idPrefix}-add-link`}
           onClick={() => onChange([...visible, EMPTY_ROW], visible.length)}
-          className="press w-fit border border-line px-4 py-2 text-sm text-mute hover:text-ink"
+          className={`${linkClass} mt-2`}
         >
-          + {t("addLink")}
+          {t("addLink")}
         </button>
       ) : (
-        <p className="text-[13px] text-mute">{t("linksFull", { max: MAX_LINKS })}</p>
+        <p className="pt-3 text-[15px] text-mute">{t("linksFull", { max: MAX_LINKS })}</p>
       )}
     </div>
   );

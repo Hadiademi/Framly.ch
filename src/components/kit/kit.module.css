@@ -10,7 +10,8 @@
   width: 100%;
   max-width: 1680px;
   margin: 0 auto;
-  padding: 0 var(--gutter);
+  /* Only the sides: the air above stays open to `space` and utility classes. */
+  padding-inline: var(--gutter);
 }
 .top {
   padding-top: clamp(36px, 4.4vw, 72px);
@@ -28,6 +29,10 @@
   line-height: 1.03;
   overflow-wrap: break-word;
   text-wrap: balance;
+}
+/* Only a script puts the focus here, to announce a new step. */
+.title:focus-visible {
+  outline: none;
 }
 .heading {
   font-size: clamp(30px, 2.8vw, 46px);
@@ -420,6 +425,13 @@ button.figure {
   letter-spacing: -0.02em;
   line-height: 1.5;
 }
+/* Smaller words of the same kind, in a line of their own. */
+.pickRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 24px;
+}
 .pick {
   position: relative;
   display: inline-block;
@@ -452,6 +464,11 @@ button.figure {
   padding: 12px 22px 16px;
   border: 1.5px solid var(--ink);
   background: var(--paper);
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.45;
 }
 .option {
   width: 100%;
@@ -473,6 +490,58 @@ button.figure {
 }
 .option:is([aria-current="true"], [aria-pressed="true"]) > span {
   color: var(--accent);
+}
+
+/* Postcode or place inside a panel, the matches as further choices below. */
+.placeField {
+  display: block;
+  width: 340px;
+  max-width: 100%;
+  padding-bottom: 8px;
+}
+.placeList {
+  padding-top: 6px;
+}
+.placeList > li {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  cursor: pointer;
+}
+.placeList > li[aria-selected="true"] {
+  color: var(--ink);
+}
+.placeList small {
+  color: var(--mute);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+.placeLine {
+  display: block;
+}
+/* A field of a form: the matches lie on top of what follows. */
+.placeField[data-form] {
+  width: auto;
+  padding-bottom: 0;
+}
+.placeField[data-form] .placeLine {
+  position: relative;
+}
+.placeField[data-form] .placeList {
+  position: absolute;
+  z-index: 6;
+  top: 100%;
+  right: 0;
+  left: 0;
+  padding: 6px 14px;
+  border: 1.5px solid var(--ink);
+  border-top: 0;
+  background: var(--paper);
+}
+.placeField[data-form] .placeList > li {
+  font-size: 19px;
+  letter-spacing: -0.01em;
 }
 
 .segments {
@@ -586,6 +655,59 @@ textarea.input:focus {
   padding-bottom: 12.5px;
 }
 .input[aria-invalid="true"] {
+  border-color: var(--accent);
+}
+/* The arrows of a number field are in the way of its line. */
+.input[type="number"] {
+  appearance: textfield;
+}
+.input[type="number"]::-webkit-inner-spin-button {
+  display: none;
+}
+.inputWithEnd {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.inputWithEnd > .input {
+  padding-right: 6.5em;
+}
+.inputEnd {
+  position: absolute;
+  right: 0;
+}
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 9px 0;
+  line-height: 26px;
+  cursor: pointer;
+}
+.check > input {
+  flex: none;
+  display: grid;
+  place-items: center;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  margin: 1px 0;
+  border: 1.5px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.check > input:checked {
+  background: var(--ink);
+}
+.check > input:checked::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  background: var(--paper);
+  clip-path: polygon(14% 47%, 3% 58%, 39% 92%, 97% 24%, 85% 13%, 39% 69%);
+}
+.check > input[aria-invalid="true"] {
   border-color: var(--accent);
 }
 .fieldError {
@@ -761,6 +883,11 @@ button.day[data-state="picked"]:hover {
 }
 
 @media (max-width: 999px) {
+  /* "Geschäftsbedingungen" is wider than a phone. */
+  .title {
+    hyphens: auto;
+    hyphenate-limit-chars: 14 6 6;
+  }
   .headRow {
     padding-bottom: 20px;
   }
@@ -864,6 +991,11 @@ button.day[data-state="picked"]:hover {
     );
   }
 
+  /* The place is in the middle: half the screen is left for its name. */
+  .tag > span {
+    max-width: min(15em, 50vw - 46px);
+  }
+
   .segments {
     display: flex;
   }
@@ -885,8 +1017,20 @@ button.day[data-state="picked"]:hover {
   .steps li[data-state="now"]::before {
     left: 0;
   }
+  /* Below the sentence, or a word at its end would open past the screen. */
+  .sentence,
+  .pickRow {
+    position: relative;
+  }
+  :is(.sentence, .pickRow) > .pick {
+    position: static;
+  }
   .pickPanel {
     left: 0;
+  }
+  :is(.sentence, .pickRow) > .pick > .pickPanel {
+    right: 0;
+    width: auto;
   }
 }
 

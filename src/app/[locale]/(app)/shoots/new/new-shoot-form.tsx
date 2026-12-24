@@ -3,19 +3,29 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useForm, useWatch, type FieldErrors } from "react-hook-form";
 import { localizedZodResolver } from "@/lib/validation/resolver";
-import { useValidationMessage } from "@/lib/validation/use-validation-message";
 import { useLocale, useTranslations } from "next-intl";
-import { useRouter, Link } from "@/i18n/navigation";
+import { useRouter } from "@/i18n/navigation";
+import { leadClass, linkClass, Section, TextLink, Title } from "@/components/kit/text";
+import { Button } from "@/components/ui/button";
+import { DetailsFields } from "@/components/shoot-form/details-fields";
+import { focusFirstError, type ShootForm } from "@/components/shoot-form/form";
+import { ReferencePhotos } from "@/components/shoot-form/reference-photos";
+import { ShootPreview } from "@/components/shoot-form/shoot-preview";
+import { useAutoTitle } from "@/components/shoot-form/use-auto-title";
+import { useLocated } from "@/components/shoot-form/use-located";
+import { WhereWhen } from "@/components/shoot-form/where-when";
+import { regionTag } from "@/lib/format";
+import type { LandingTypePhotos } from "@/lib/landing-photographers";
+import type { ShootFormStart } from "@/lib/shoot-form-start";
 import { createShootSchema, type CreateShootInput } from "@/lib/validation/shoot";
-import { SHOOT_TYPES, DISCIPLINES } from "@/lib/validation/photographer";
 import { createShootAction, addShootImage } from "@/lib/actions/shoots";
 import { useShootFormTracking } from "@/lib/use-shoot-form-tracking";
 import { errorKey } from "@/lib/error-messages";
 import { track } from "@/lib/track";
 import { downscaleImage } from "@/lib/image-downscale";
-import { Spinner } from "@/components/ui/spinner";
 import {
   ANON_DRAFT_KEY,
+  MAX_DRAFT_PHOTOS,
   browserDraftStorage,
   draftKey,
   openDraft,
@@ -32,16 +42,19 @@ import {
   openDraftPhotos,
   saveDraftNow,
 } from "@/lib/shoot-draft-photos";
-import { cantonOptions } from "@/lib/canton-names";
 import { PhotographerCannotPost } from "@/components/photographer-cannot-post";
 import AccountStep, { type RestoredAccount, type VerifiedAccount } from "./account-step";
 import PasswordStep from "./password-step";
+import { TypeStep } from "./type-step";
+import s from "@/components/shoot-form/shoot-form.module.css";
 
 // Type, where and when, details. Visitors (and an account that still owes its
-// first password) get a 4th step, "Konto", after them.
+// first password) get a 4th step, the account, after them.
+const TYPE_STEP = 0;
+const WHERE_STEP = 1;
+const DETAILS_STEP = 2;
 const FORM_STEP_COUNT = 3;
 const ACCOUNT_STEP = FORM_STEP_COUNT;
-const MAX_REF_IMAGES = 6;
 const DRAFT_SAVE_DELAY = 500;
 
 // Mirrors the useForm defaultValues so restore/discard can reset cleanly.
@@ -54,16 +67,18 @@ const DEFAULT_VALUES: Partial<CreateShootInput> = {
 
 // Fields per step — used for per-step validation gating
 const STEP_FIELDS: Array<Array<keyof CreateShootInput>> = [
-  ["discipline", "type"],
-  ["locationCity", "locationPostcode", "canton", "shootDate", "durationHours"],
-  ["title", "brief", "budgetUnclear", "budgetMinChf", "budgetMaxChf"],
+  ["type"],
+  ["locationCity", "locationPostcode", "canton", "shootDate", "startTime"],
+  [
+    "title",
+    "brief",
+    "durationHours",
+    "discipline",
+    "budgetUnclear",
+    "budgetMinChf",
+    "budgetMaxChf",
+  ],
 ];
-
-// `text-base` (16px) is explicit here so touch keyboards never trigger iOS's
-// auto-zoom on focus. The inherited base is already 16px (no html/body
-// override), but pinning it guards against a future base change.
-const inputClass =
-  "w-full border border-line bg-surface px-4 py-3 text-base text-ink placeholder:text-mute-2 transition-colors focus:border-ink focus:outline-none";
 
 /**
  * Where the visitor stands on the account step: still has to confirm the
@@ -73,8 +88,10 @@ const inputClass =
 type AccountState = "visitor" | "photographer" | "needsPassword" | "ready";
 
 type NewShootFormProps = {
-  /** The place chosen on the landing page; a saved draft's own place wins. */
-  place: Pick<CreateShootInput, "locationCity" | "canton"> | null;
+  /** What the link here already knew; a saved draft's own answers win. */
+  start: ShootFormStart;
+  /** A photographer's photos for each type that has some. */
+  types: LandingTypePhotos[];
   userId: string | null;
   needsPassword: boolean;
   googleEnabled: boolean;
@@ -82,19 +99,27 @@ type NewShootFormProps = {
 
 type RefImage = { file: File; url: string };
 
+/** The start for a restored draft: its place and postcode only go together. */
+function startWithout(draft: Partial<CreateShootInput>, start: ShootFormStart): ShootFormStart {
+  if (!draft.locationCity) return start;
+  const { type, startTime } = start;
+  return { type, startTime };
+}
+
 export default function NewShootForm({
-  place,
+  start,
+  types,
   userId,
   needsPassword,
   googleEnabled,
 }: NewShootFormProps) {
   const t = useTranslations("createShoot");
   const tAccount = useTranslations("shootAccount");
-  const validationMessage = useValidationMessage();
   const tShoot = useTranslations("shoot");
+  const tLanding = useTranslations("landing");
   const tHelp = useTranslations("clientHelp");
   const tErr = useTranslations("errors");
-  const tCommon = useTranslations("common");
+  const tKit = useTranslations("kit");
   const locale = useLocale();
   const router = useRouter();
   // The props describe who opened the form. A correct email code signs the
@@ -151,7 +176,7 @@ export default function NewShootForm({
     if (!focusHeadingOnStep.current) return;
     focusHeadingOnStep.current = false;
     headingRef.current?.focus();
-  }, [step]);
+  }, [step, account]);
 
   // Count how far people get: once per visit per step (the hook dedupes).
   // The account step reports its own events.
@@ -174,7 +199,7 @@ export default function NewShootForm({
     const incoming = Array.from(files).filter((f) =>
       f.type.startsWith("image/")
     );
-    const room = MAX_REF_IMAGES - refImages.length;
+    const room = MAX_DRAFT_PHOTOS - refImages.length;
     if (room <= 0 || incoming.length === 0) return;
     setPhotosLost(false);
     changeRefImages([
@@ -189,8 +214,6 @@ export default function NewShootForm({
     changeRefImages(refImages.filter((r) => r.url !== url));
   }
 
-  const today = new Date().toISOString().split("T")[0];
-
   const {
     register,
     handleSubmit,
@@ -204,7 +227,7 @@ export default function NewShootForm({
   } = useForm<CreateShootInput>({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     resolver: localizedZodResolver(createShootSchema) as any,
-    defaultValues: { ...DEFAULT_VALUES, ...place },
+    defaultValues: { ...DEFAULT_VALUES, ...start },
     mode: "onTouched",
   });
 
@@ -213,9 +236,14 @@ export default function NewShootForm({
   const publishing = useRef(false);
   const published = useRef(false);
 
-  const budgetUnclear = useWatch({ control, name: "budgetUnclear" });
-  const selectedType = useWatch({ control, name: "type" });
-  const selectedDiscipline = useWatch({ control, name: "discipline" });
+  const form: ShootForm = { register, control, setValue, clearErrors, errors };
+  const [type, city, canton, shootDate] = useWatch({
+    control,
+    name: ["type", "locationCity", "canton", "shootDate"],
+  });
+  const autoTitle = useAutoTitle(control);
+  // The map is on the second step; until then nobody needs the list of places.
+  const located = useLocated(step >= WHERE_STEP ? city : undefined, canton);
   // All form values, reactive — drives the debounced autosave below.
   const watchedValues = useWatch({ control });
 
@@ -239,7 +267,7 @@ export default function NewShootForm({
     /* eslint-disable react-hooks/set-state-in-effect -- one-time sync from
        localStorage (an external store), like the repo's theme toggle. */
     if (draft) {
-      reset({ ...DEFAULT_VALUES, ...(draft.values.locationCity ? null : place), ...draft.values });
+      reset({ ...DEFAULT_VALUES, ...startWithout(draft.values, start), ...draft.values });
       const opening = openingStep(draft.step, {
         hasAccountStep,
         needsPassword: account === "needsPassword",
@@ -347,14 +375,17 @@ export default function NewShootForm({
     setAccountOpened(false);
     setAccountDraft(undefined);
     setRestoredAccount(null);
-    reset({ ...DEFAULT_VALUES, ...place });
+    reset({ ...DEFAULT_VALUES, ...start });
     setStep(0);
     setDraftRestored(false);
   }
 
+  const formRef = useRef<HTMLFormElement>(null);
+
   async function handleNext() {
     const valid = await trigger(STEP_FIELDS[step]);
     if (valid) goToStep(step + 1);
+    else focusFirstError(formRef.current);
   }
 
   // Publishing validates every step. A restored draft can hide an invalid
@@ -363,6 +394,7 @@ export default function NewShootForm({
   function onInvalid(fieldErrors: FieldErrors<CreateShootInput>) {
     const first = STEP_FIELDS.findIndex((fields) => fields.some((f) => fieldErrors[f]));
     if (first !== -1 && first !== step) goToStep(first);
+    else focusFirstError(formRef.current);
   }
 
   async function onSubmit(values: CreateShootInput) {
@@ -432,6 +464,8 @@ export default function NewShootForm({
     setVerifiedEmail(email);
     setVerifiedName(name);
     if (needsPassword) {
+      // The code field is gone with the focus in it.
+      focusHeadingOnStep.current = true;
       setAccount("needsPassword");
       return;
     }
@@ -466,69 +500,81 @@ export default function NewShootForm({
     await publish();
   }
 
-  const stepHeadings = [
-    t("stepType"),
-    t("stepWhere"),
-    t("stepDetails"),
-    t("stepAccount"),
-  ];
+  const heading = ((): { title: string; second?: string } => {
+    switch (step) {
+      case TYPE_STEP:
+        return { title: t("newTitle"), second: tLanding("typesTitle") };
+      case WHERE_STEP:
+        return {
+          title: !type ? t("newTitle") : type === "other" ? t("otherType") : tShoot(`types.${type}`),
+          second: t("askWhere"),
+        };
+      case DETAILS_STEP:
+        return {
+          title:
+            autoTitle && shootDate
+              ? t("detailsTitle", {
+                  title: autoTitle,
+                  date: new Intl.DateTimeFormat(regionTag(locale), {
+                    day: "numeric",
+                    month: "long",
+                    timeZone: "UTC",
+                  }).format(new Date(`${shootDate}T00:00:00Z`)),
+                })
+              : t("newTitle"),
+          second: t("askDetails"),
+        };
+      default:
+        // A photographer cannot go on; the message below says why.
+        if (account === "photographer") return { title: t("newTitle") };
+        return {
+          title: t("accountTitle"),
+          second: t(
+            account === "visitor"
+              ? "askAccount"
+              : account === "needsPassword"
+                ? "askPassword"
+                : "askPublish"
+          ),
+        };
+    }
+  })();
+
+  const preview = (
+    <ShootPreview
+      control={control}
+      autoTitle={autoTitle}
+      located={located}
+      photoUrl={refImages[0]?.url}
+      mayAddPhotos={step === DETAILS_STEP}
+    />
+  );
 
   return (
-    <div className="mx-auto max-w-3xl">
-      {/* Progress bar + close */}
-      <div className="flex items-center gap-6">
-        <span className="label tabular shrink-0 text-mute">
-          {String(step + 1).padStart(2, "0")} / {String(stepCount).padStart(2, "0")}
-        </span>
-        <div className="flex flex-1 gap-1.5">
-          {Array.from({ length: stepCount }).map((_, i) => (
-            <span
-              key={i}
-              className={`h-px flex-1 transition-colors ${
-                i <= step ? "bg-ink" : "bg-line"
-              }`}
-            />
-          ))}
-        </div>
-        <Link
-          href={initialUserId ? "/home" : "/"}
-          aria-label={t("back")}
-          className="press shrink-0 text-mute hover:text-ink"
-        >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
-        </Link>
+    <Section space="top">
+      <div className={s.head}>
+        <Title ref={headingRef} tabIndex={-1} second={heading.second}>
+          {heading.title}
+        </Title>
+        <p className="text-mute">{t("stepOf", { current: step + 1, total: stepCount })}</p>
       </div>
-
-      {/* Step heading */}
-      <h1
-        ref={headingRef}
-        tabIndex={-1}
-        className="mt-12 text-4xl font-semibold leading-[1.05] tracking-tight text-ink outline-none sm:text-5xl"
-      >
-        {stepHeadings[step]}
-      </h1>
-      <p data-testid="shoot-free-note" className="mt-3 text-sm text-mute">
-        {tHelp("freeNote")}
-      </p>
 
       {draftRestored && (
         <div
           role="status"
-          className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border border-line bg-surface px-4 py-3 text-sm text-mute"
+          className="mb-8 flex flex-wrap items-baseline justify-between gap-x-6 border-y border-line py-2 text-mute"
         >
           <span>{t("draftRestored")}</span>
           <button
             type="button"
             data-testid="shoot-draft-discard"
             onClick={discardDraft}
-            className="press -mx-2 inline-flex min-h-[44px] items-center px-2 font-medium text-accent hover:underline"
+            className={`${linkClass} text-ink`}
           >
             {t("discardDraft")}
           </button>
           {photosLost && (
-            <p data-testid="shoot-photos-lost" className="basis-full text-ink">
+            <p data-testid="shoot-photos-lost" className="basis-full pb-2 text-ink">
               {t("photosLost")}
             </p>
           )}
@@ -542,7 +588,7 @@ export default function NewShootForm({
           steps), so going Back to fix a detail keeps the name, the email
           and the code already sent. ── */}
       {account === "visitor" && accountOpened && (
-        <div hidden={step !== ACCOUNT_STEP} className="mt-10">
+        <div hidden={step !== ACCOUNT_STEP} className={s.details}>
           <AccountStep
             onVerified={onVerified}
             restored={restoredAccount}
@@ -550,24 +596,27 @@ export default function NewShootForm({
             googleEnabled={googleEnabled}
             onBeforeGoogle={saveBeforeGoogle}
           />
+          {preview}
         </div>
       )}
-      {step === ACCOUNT_STEP && account !== "visitor" && (
-        <div className="mt-10 flex flex-col gap-5">
-          {account === "photographer" && <PhotographerCannotPost headingLevel="h2" />}
-          {account === "needsPassword" && (
+      {step === ACCOUNT_STEP && account === "photographer" && (
+        <PhotographerCannotPost headingLevel="h2" />
+      )}
+      {step === ACCOUNT_STEP && (account === "needsPassword" || account === "ready") && (
+        <div className={s.details}>
+          {account === "needsPassword" ? (
             <PasswordStep
               email={verifiedEmail}
               displayName={verifiedName}
               publishing={isSubmitting}
               onPasswordSet={onPasswordSet}
             />
-          )}
-          {account === "ready" && (
-            <p role="status" className="text-[15px] leading-relaxed text-mute">
+          ) : (
+            <p role="status" className={leadClass}>
               {isSubmitting ? tAccount("publishing") : tAccount("ready")}
             </p>
           )}
+          {preview}
         </div>
       )}
 
@@ -577,6 +626,7 @@ export default function NewShootForm({
           functionality. */}
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
       <form
+        ref={formRef}
         onSubmit={(e) => {
           // Only a publishing step may submit. Anything else (a click whose
           // default action lands after the step flipped, a stray Enter) is
@@ -587,294 +637,92 @@ export default function NewShootForm({
         onKeyDown={(e) => {
           // Enter in a field advances the step (matching the last step's
           // submit) instead of doing nothing; Shift+Enter / textareas keep
-          // their newline behaviour, and buttons keep Enter as a click.
+          // their newline behaviour, and buttons keep Enter as a click. The
+          // place search takes Enter for itself while its list is open.
           const tag = (e.target as HTMLElement).tagName;
           if (
             e.key === "Enter" &&
             !e.shiftKey &&
+            !e.defaultPrevented &&
             canAdvance &&
             tag !== "TEXTAREA" &&
-            tag !== "BUTTON"
+            tag !== "BUTTON" &&
+            tag !== "A"
           ) {
             e.preventDefault();
-            handleNext();
+            void handleNext();
           }
         }}
         noValidate
-        className={`${step === ACCOUNT_STEP ? "mt-5" : "mt-10"} flex flex-col gap-5`}
       >
-        {/* ── Step 0: Type of shoot — editorial option rows ── */}
-        {step === 0 && (
-          <div className="flex flex-col gap-3">
-            {/* Discipline: photo or video */}
-            <div className="mb-2 flex gap-2">
-              {DISCIPLINES.map((d) => {
-                const active = selectedDiscipline === d;
-                return (
-                  <button
-                    key={d}
-                    type="button"
-                    data-testid={`shoot-discipline-${d}`}
-                    onClick={() =>
-                      setValue("discipline", d, { shouldValidate: true })
-                    }
-                    aria-pressed={active}
-                    className={`press flex-1 border px-5 py-3 text-sm font-medium transition-colors ${
-                      active
-                        ? "border-ink bg-ink text-paper"
-                        : "border-line text-ink hover:border-mute-2"
-                    }`}
-                  >
-                    {tShoot(`disciplines.${d}`)}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex flex-col gap-3">
-              {SHOOT_TYPES.map((v) => {
-                const active = selectedType === v;
-                return (
-                  <button
-                    key={v}
-                    type="button"
-                    data-testid={`shoot-type-${v}`}
-                    onClick={() => setValue("type", v, { shouldValidate: true })}
-                    aria-pressed={active}
-                    className={`press flex items-center justify-between gap-4 border px-6 py-5 text-left transition-colors ${
-                      active ? "border-ink bg-surface" : "border-line bg-paper hover:border-mute-2"
-                    }`}
-                  >
-                    <span>
-                      <span className="block text-lg font-semibold tracking-tight text-ink">
-                        {tShoot(`types.${v}`)}
-                      </span>
-                      <span className="mt-1 block text-sm text-mute">
-                        {tShoot(`typeDesc.${v}`)}
-                      </span>
-                    </span>
-                    <span
-                      className={`flex h-6 w-6 shrink-0 items-center justify-center border transition-colors ${
-                        active ? "border-accent bg-accent text-paper" : "border-line"
-                      }`}
-                    >
-                      {active && (
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                          <path d="M5 12l5 5L20 7" />
-                        </svg>
-                      )}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            {errors.type && (
-              <p className="text-[13px] text-accent break-words">{validationMessage(errors.type)}</p>
-            )}
-          </div>
-        )}
-
-        {/* ── Step 1: Where and when ── */}
-        {step === 1 && (
-          <div className="flex flex-col gap-5">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="shoot-city" className="label text-mute">{t("fieldCity")}</label>
-              <input id="shoot-city" data-testid="shoot-city" type="text" {...register("locationCity")} className={inputClass} />
-              {errors.locationCity && <p className="text-[13px] text-accent break-words">{validationMessage(errors.locationCity)}</p>}
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="shoot-postcode" className="label text-mute">{t("fieldPostcode")}</label>
-              <input id="shoot-postcode" data-testid="shoot-postcode" type="text" inputMode="numeric" maxLength={4} {...register("locationPostcode")} className={inputClass} />
-              {errors.locationPostcode && <p className="text-[13px] text-accent break-words">{validationMessage(errors.locationPostcode)}</p>}
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="shoot-canton" className="label text-mute">{t("fieldCanton")}</label>
-              <select id="shoot-canton" data-testid="shoot-canton" {...register("canton")} className={inputClass}>
-                <option value="" />
-                {cantonOptions(locale).map(({ value, label }) => (
-                  <option key={value} value={value}>{label}</option>
-                ))}
-              </select>
-              {errors.canton && <p className="text-[13px] text-accent break-words">{validationMessage(errors.canton)}</p>}
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="shoot-date" className="label text-mute">{t("fieldDate")}</label>
-              <input id="shoot-date" data-testid="shoot-date" type="date" min={today} {...register("shootDate")} className={inputClass} />
-              {errors.shootDate && <p className="text-[13px] text-accent break-words">{validationMessage(errors.shootDate)}</p>}
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="shoot-duration" className="label text-mute">{t("fieldDuration")}</label>
-              <input id="shoot-duration" data-testid="shoot-duration" type="number" min={1} max={24} {...register("durationHours", { valueAsNumber: true })} className={inputClass} />
-              {errors.durationHours && <p className="text-[13px] text-accent break-words">{validationMessage(errors.durationHours)}</p>}
-            </div>
-          </div>
-        )}
-
-        {/* ── Step 2: Details and budget ── */}
-        {step === 2 && (
-          <div className="flex flex-col gap-5">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="shoot-title" className="label text-mute">{t("fieldTitle")}</label>
-        <p className="text-[13px] text-mute">{t("titleOptionalHint")}</p>
-              <input id="shoot-title" data-testid="shoot-title" type="text" {...register("title")} className={inputClass} />
-              {errors.title && <p className="text-[13px] text-accent break-words">{validationMessage(errors.title)}</p>}
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="shoot-brief" className="label text-mute">{t("fieldBrief")}</label>
-              <textarea id="shoot-brief" data-testid="shoot-brief" rows={5} placeholder={t("briefPlaceholder")} {...register("brief")} className={`${inputClass} resize-y`} />
-              {errors.brief && <p className="text-[13px] text-accent break-words">{validationMessage(errors.brief)}</p>}
-            </div>
-
-            <label className="flex items-center gap-3 text-[15px] text-ink">
-              <input
-                type="checkbox"
-                data-testid="shoot-budget-unclear"
-                className="h-5 w-5 accent-ink"
-                {...register("budgetUnclear", {
-                  onChange: (e) => {
-                    if (e.target.checked) {
-                      setValue("budgetMinChf", undefined);
-                      setValue("budgetMaxChf", undefined);
-                      clearErrors(["budgetMinChf", "budgetMaxChf"]);
-                    }
-                  },
-                })}
+        {step === TYPE_STEP && <TypeStep form={form} types={types} />}
+        {step === WHERE_STEP && <WhereWhen form={form} located={located} />}
+        {step === DETAILS_STEP && (
+          <div className={s.details}>
+            <DetailsFields form={form} autoTitle={autoTitle}>
+              <ReferencePhotos
+                urls={refImages.map((r) => r.url)}
+                onAdd={addRefFiles}
+                onRemove={removeRefImage}
               />
-              {t("budgetUnclear")}
-            </label>
-
-            {!budgetUnclear && (
-              <>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="shoot-budget-min" className="label text-mute">{t("fieldBudgetMin")}</label>
-              <input id="shoot-budget-min" data-testid="shoot-budget-min" type="number" min={1} {...register("budgetMinChf", { valueAsNumber: true })} className={inputClass} />
-              {errors.budgetMinChf && <p className="text-[13px] text-accent break-words">{validationMessage(errors.budgetMinChf)}</p>}
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="shoot-budget-max" className="label text-mute">{t("fieldBudgetMax")}</label>
-              <input id="shoot-budget-max" data-testid="shoot-budget-max" type="number" min={1} {...register("budgetMaxChf", { valueAsNumber: true })} className={inputClass} />
-              {errors.budgetMaxChf && <p className="text-[13px] text-accent break-words">{validationMessage(errors.budgetMaxChf)}</p>}
-            </div>
-              </>
-            )}
-
-            {/* Reference images — optional */}
-            <div className="flex flex-col gap-2">
-              <span className="label text-mute">{t("fieldReferences")}</span>
-              <p className="text-[13px] text-mute">{t("referencesHint")}</p>
-
-              <div className="mt-1 flex flex-wrap gap-3">
-                {refImages.map((img) => (
-                  <div key={img.url} className="group relative">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={img.url}
-                      alt=""
-                      data-testid="shoot-ref-image"
-                      width={96}
-                      height={96}
-                      loading="lazy"
-                      decoding="async"
-                      className="h-24 w-24 border border-line object-cover grayscale"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => removeRefImage(img.url)}
-                      className="press absolute right-1 top-1 border border-line bg-paper/80 px-1.5 py-0.5 text-xs text-ink opacity-100 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
-                      aria-label={tCommon("remove")}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ))}
-
-                {refImages.length < MAX_REF_IMAGES && (
-                  <label className="press flex h-24 w-24 cursor-pointer flex-col items-center justify-center gap-1 border border-dashed border-line text-mute hover:border-mute-2 hover:text-ink">
-                    <span className="text-2xl leading-none">+</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      className="sr-only"
-                      data-testid="shoot-references-input"
-                      onChange={(e) => {
-                        addRefFiles(e.target.files);
-                        e.target.value = "";
-                      }}
-                    />
-                  </label>
-                )}
-              </div>
-            </div>
+            </DetailsFields>
+            {preview}
           </div>
         )}
 
         {serverError && (
-          <p role="alert" className="text-[14px] text-accent">
+          <p role="alert" className="pt-8 text-accent">
             {serverError}
           </p>
         )}
 
-        {/* Navigation */}
-        <div className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-8">
-          <button
-            type="button"
-            data-testid="shoot-back"
-            onClick={() => goToStep(step - 1)}
-            disabled={step === 0}
-            className="press text-sm font-medium text-mute transition-colors hover:text-ink disabled:invisible"
-          >
-            {t("back")}
-          </button>
-
-          {canAdvance ? (
+        <div className={s.nav}>
+          {step === TYPE_STEP ? (
+            <TextLink href={initialUserId ? "/home" : "/"}>{tKit("cancel")}</TextLink>
+          ) : (
             <button
+              type="button"
+              data-testid="shoot-back"
+              onClick={() => goToStep(step - 1)}
+              className={linkClass}
+            >
+              {t("back")}
+            </button>
+          )}
+          <p data-testid="shoot-free-note">{tHelp("freeNote")}</p>
+          {canAdvance ? (
+            <Button
               key="next"
               type="button"
+              size="lg"
+              data-main
               data-testid="shoot-next"
               onClick={(e) => {
                 // The step flips before the click's default action runs; the
                 // distinct keys stop React reusing this node as the submit
                 // button, and preventDefault stops any activation outright.
                 e.preventDefault();
-                handleNext();
+                void handleNext();
               }}
-              className="press inline-flex items-center gap-2 bg-ink px-7 py-3.5 text-sm font-medium text-paper"
             >
               {t("next")}
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                <path d="M5 12h14M13 6l6 6-6 6" />
-              </svg>
-            </button>
+            </Button>
           ) : canPublishHere ? (
-            <button
+            // Publishing and uploading the photos can take a few seconds on a
+            // phone connection: `pending` shows that it is working.
+            <Button
               key="submit"
               type="submit"
+              size="lg"
+              data-main
               data-testid="shoot-submit"
-              disabled={isSubmitting}
-              aria-busy={isSubmitting || undefined}
-              className="press inline-flex items-center gap-2 bg-ink px-7 py-3.5 text-sm font-medium text-paper disabled:opacity-50"
+              pending={isSubmitting}
             >
               {t("submit")}
-              {isSubmitting ? (
-                // Publishing + uploading reference photos can take a few
-                // seconds on a phone connection — show it's working.
-                <Spinner className="h-[18px] w-[18px]" />
-              ) : (
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                  <path d="M5 12h14M13 6l6 6-6 6" />
-                </svg>
-              )}
-            </button>
+            </Button>
           ) : null}
         </div>
       </form>
-    </div>
+    </Section>
   );
 }

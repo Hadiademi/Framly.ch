@@ -10,7 +10,7 @@ import { notifyEmail, type EmailKind } from "@/lib/email";
 import { rateLimit } from "@/lib/rate-limit";
 import { isAllowedImage } from "@/lib/uploads";
 import { getLocale, getTranslations } from "next-intl/server";
-import { resolveShootTitle } from "@/lib/shoot-title";
+import { autoShootTitle, resolveShootTitle } from "@/lib/shoot-title";
 import { sendNewShootNotice } from "@/lib/emails/new-shoot-notice";
 import { captureError } from "@/lib/observability";
 
@@ -49,13 +49,7 @@ async function shootTitle(v: { title?: string; type: string; locationCity: strin
   if (v.title?.trim()) return resolveShootTitle(v.title, "");
   const locale = await getLocale();
   const t = await getTranslations({ locale });
-  return resolveShootTitle(
-    v.title,
-    t("createShoot.autoTitle", {
-      type: t(`shoot.types.${v.type}`),
-      city: v.locationCity.trim(),
-    })
-  );
+  return resolveShootTitle(v.title, autoShootTitle(t, locale, v.type, v.locationCity));
 }
 
 function imageExt(file: File): string {

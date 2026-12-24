@@ -13,16 +13,15 @@ describe("shouldRefreshFor — which pages a live notification makes stale", () 
     expect(shouldRefreshFor("/shoots/s1/edit", "s1")).toBe(false);
   });
 
-  it("refreshes the overviews that list offers and bookings", () => {
-    for (const path of ["/home", "/my-shoots", "/my-bids"]) {
+  it("refreshes the overviews that list offers, bookings and notifications", () => {
+    for (const path of ["/home", "/my-shoots", "/my-bids", "/notifications"]) {
       expect(shouldRefreshFor(path, "s1")).toBe(true);
       expect(shouldRefreshFor(path, null)).toBe(true);
     }
   });
 
   it("leaves forms and everything else alone", () => {
-    // /notifications keeps its own list state; a refresh would only cost a render.
-    for (const path of ["/shoots/new", "/profile", "/messages/c1", "/photographers", "/notifications"]) {
+    for (const path of ["/shoots/new", "/profile", "/messages/c1", "/photographers"]) {
       expect(shouldRefreshFor(path, "s1")).toBe(false);
     }
   });
@@ -51,6 +50,11 @@ describe("pageShowsIt — the open page answers the notification itself", () => 
     expect(pageShowsIt("/shoots/s1", "bid_received", "s1")).toBe(true);
     expect(pageShowsIt("/shoots/s1", "bid_accepted", "s1")).toBe(true);
     expect(pageShowsIt("/shoots/s2", "bid_received", "s1")).toBe(false);
+  });
+
+  it("is the list of notifications, for all of them", () => {
+    expect(pageShowsIt("/notifications", "bid_received", "s1")).toBe(true);
+    expect(pageShowsIt("/notifications", "review_received", null)).toBe(true);
   });
 
   it("is the home page for an approved verification (its moment shows there)", () => {

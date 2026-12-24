@@ -35,18 +35,20 @@ export function Section({
   );
 }
 
-/** The page's heading; `second` is its quiet second line. */
+/**
+ * The page's heading; `second` is its quiet second line. `ref` with
+ * `tabIndex={-1}` lets a page with steps move the focus here.
+ */
 export function Title({
   children,
   second,
-  id,
+  ...heading
 }: {
   children: ReactNode;
   second?: ReactNode;
-  id?: string;
-}) {
+} & Pick<React.ComponentProps<"h1">, "id" | "ref" | "tabIndex">) {
   return (
-    <h1 className={s.title} id={id}>
+    <h1 className={s.title} {...heading}>
       {children}
       {second ? <SecondLine>{second}</SecondLine> : null}
     </h1>

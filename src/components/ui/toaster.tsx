@@ -235,7 +235,7 @@ function ToastIcon({ variant }: { variant: ToastVariant }) {
     return (
       <span
         aria-hidden="true"
-        className="mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full border-[1.5px] border-[#ef4444] text-[#ef4444]"
+        className="mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full border-[1.5px] border-accent text-accent"
       >
         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round">
           <path d="M12 5v9" />

@@ -26,10 +26,11 @@ describe("hrefFor", () => {
     expect(hrefFor(item({ type: "message_received" }))).toBe("/messages");
   });
 
-  it("sends review and verification outcomes to the profile", () => {
-    expect(hrefFor(item({ type: "review_received" }))).toBe("/profile");
-    expect(hrefFor(item({ type: "verification_approved" }))).toBe("/profile");
-    expect(hrefFor(item({ type: "verification_rejected" }))).toBe("/profile");
+  it("sends review and verification outcomes to their part of the profile", () => {
+    const verification = "/profile#profile.profile-verification";
+    expect(hrefFor(item({ type: "review_received" }))).toBe("/profile#reviews");
+    expect(hrefFor(item({ type: "verification_approved" }))).toBe(verification);
+    expect(hrefFor(item({ type: "verification_rejected" }))).toBe(verification);
   });
 
   it("links shoot-scoped notifications to the shoot", () => {

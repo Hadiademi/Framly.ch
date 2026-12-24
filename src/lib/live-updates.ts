@@ -2,11 +2,8 @@
 // realtime notification makes stale, the unread count in the tab title, and
 // the "new" marker on shoot cards.
 
-/**
- * Overviews that list offers or bookings. (/notifications keeps its own list
- * state, so a refresh there would only cost a render.)
- */
-const OVERVIEW_PATHS = new Set(["/home", "/my-shoots", "/my-bids"]);
+/** Overviews that list offers, bookings or the notifications themselves. */
+const OVERVIEW_PATHS = new Set(["/home", "/my-shoots", "/my-bids", "/notifications"]);
 
 /**
  * Whether a notification arriving while `pathname` (locale-less) is open makes
@@ -20,14 +17,16 @@ export function shouldRefreshFor(pathname: string, shootId: string | null): bool
 
 /**
  * Whether the open page itself shows what a notification says once it
- * refreshes — the offer appears in the shoot's list, the won moment opens,
- * the verified moment on home — so a toast would say it twice.
+ * refreshes (it comes into the list of notifications, the offer appears in
+ * the shoot's list, the won moment opens, the verified moment on home), so a
+ * toast would say it twice.
  */
 export function pageShowsIt(
   pathname: string,
   type: string,
   shootId: string | null
 ): boolean {
+  if (pathname === "/notifications") return true;
   if (shootId !== null && pathname === `/shoots/${shootId}`) return true;
   return type === "verification_approved" && pathname === "/home";
 }

@@ -1,20 +1,17 @@
 import { getTranslations } from "next-intl/server";
-import { Link } from "@/i18n/navigation";
+import { Heading, Section, TextLink } from "@/components/kit/text";
 import { cantonLocative } from "@/lib/canton-names";
 import type { CantonTypeCombo } from "@/lib/photographer-landing-combos";
 
 /**
- * Compact internal-link block surfacing the top canton x shoot-type
- * programmatic landing pages (see
- * `[locale]/(app)/photographers/[canton]/[type]/page.tsx`). Placed on the
- * directory page so crawlers (and visitors) can discover these pages without
- * needing the sitemap — the "Popular searches" pattern used by most classifieds
- * / marketplace sites for the same reason.
+ * Links to the canton x shoot type pages with the most photographers (see
+ * `photographers/[id]/[type]/page.tsx`), so that crawlers and visitors find
+ * them without the sitemap.
  */
 export async function PopularSearches({
   combos,
   locale,
-  limit = 8,
+  limit = 9,
 }: {
   combos: CantonTypeCombo[];
   locale: string;
@@ -24,27 +21,20 @@ export async function PopularSearches({
 
   const t = await getTranslations("directory");
   const tSeo = await getTranslations("landingSeo");
-
-  const top = [...combos]
-    .sort((a, b) => b.count - a.count)
-    .slice(0, limit);
-
-  if (top.length === 0) return null;
+  const top = [...combos].sort((a, b) => b.count - a.count).slice(0, limit);
 
   return (
-    <div className="space-y-2 border-t border-line pt-6">
-      <p className="label text-mute">{t("popularSearches")}</p>
-      <div className="flex flex-wrap gap-2">
+    <Section>
+      <Heading className="pb-4">{t("popularSearches")}</Heading>
+      <ul className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
         {top.map(({ canton, type }) => (
-          <Link
-            key={`${canton}-${type}`}
-            href={`/photographers/${canton}/${type}`}
-            className="rounded-full border border-line px-3 py-1.5 text-[13px] text-ink transition-colors hover:border-mute-2"
-          >
-            {tSeo(`h1.${type}`, { inCanton: cantonLocative(canton, locale) })}
-          </Link>
+          <li key={`${canton}-${type}`}>
+            <TextLink href={`/photographers/${canton}/${type}`}>
+              {tSeo(`h1.${type}`, { inCanton: cantonLocative(canton, locale) })}
+            </TextLink>
+          </li>
         ))}
-      </div>
-    </div>
+      </ul>
+    </Section>
   );
 }

@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
+import { Link } from "@/i18n/navigation";
+import { getProfile } from "@/lib/auth";
 import { getConversations } from "@/lib/actions/messages";
 import { ConversationList } from "@/components/conversation-list";
 import { MessagesShell } from "@/components/messages-shell";
+import { Section, Title } from "@/components/kit/text";
+import { buttonClass } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { NOINDEX } from "@/lib/seo-indexing";
 
@@ -15,31 +19,44 @@ export default async function MessagesLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [conversations, t] = await Promise.all([
+  const [conversations, profile, t] = await Promise.all([
     getConversations(),
+    getProfile(),
     getTranslations("messages"),
   ]);
 
-  const sidebar = (
-    <div className="flex h-full flex-col">
-      <div className="shrink-0 px-4 pb-3 pt-5">
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">
-          {t("title")}
-        </h1>
-      </div>
-      <div className="flex-1 overflow-y-auto overscroll-contain">
-        {conversations.length === 0 ? (
-          <div className="p-4">
-            <EmptyState
-              description={t("empty")}
-            />
-          </div>
-        ) : (
-          <ConversationList conversations={conversations} />
-        )}
-      </div>
-    </div>
-  );
+  if (conversations.length === 0) {
+    const photographer = profile?.role === "photographer";
+    return (
+      <Section space="top">
+        <Title>{t("title")}</Title>
+        <EmptyState
+          title={t("emptyTitle")}
+          description={photographer ? t("emptyPhotographer") : t("emptyClient")}
+          action={
+            <Link
+              href={photographer ? "/my-bids" : "/my-shoots"}
+              className={buttonClass("primary", "lg")}
+            >
+              {photographer ? t("toMyBids") : t("toMyShoots")}
+            </Link>
+          }
+        />
+      </Section>
+    );
+  }
 
-  return <MessagesShell sidebar={sidebar}>{children}</MessagesShell>;
+  return (
+    <MessagesShell
+      newestId={conversations[0].id}
+      list={
+        <>
+          <Title>{t("title")}</Title>
+          <ConversationList conversations={conversations} />
+        </>
+      }
+    >
+      {children}
+    </MessagesShell>
+  );
 }

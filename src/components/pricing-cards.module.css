@@ -1,0 +1,67 @@
+.plans {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 48px clamp(24px, 3vw, 56px);
+  padding-top: clamp(28px, 3vw, 52px);
+}
+.plan {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+/* All of them stand on the same line, however high the lights go. */
+.sky {
+  display: flex;
+  align-items: flex-end;
+  height: 290px;
+  padding-bottom: 26px;
+}
+.lights {
+  display: grid;
+  grid-template-columns: repeat(8, 10px);
+  gap: 15px;
+}
+.lights i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 12px 3px rgb(var(--accent-rgb) / 0.35);
+}
+.quota {
+  font-size: clamp(28px, 2.6vw, 42px);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+.current {
+  min-height: 56px;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 56px;
+}
+.current::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+@media (min-width: 1000px) and (max-width: 1180px) {
+  .lights {
+    gap: 11px;
+  }
+}
+@media (max-width: 999px) {
+  .plans {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 56px;
+  }
+  .sky {
+    height: auto;
+    padding-bottom: 20px;
+  }
+}

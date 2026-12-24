@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { getTranslations, getLocale } from "next-intl/server";
-import { redirect } from "@/i18n/navigation";
-import { Link } from "@/i18n/navigation";
+import { Link, redirect } from "@/i18n/navigation";
 import { getSessionUser } from "@/lib/auth";
-import { AuthShell } from "@/components/auth-shell";
+import { getAuthMapDots } from "@/lib/auth-map";
+import { AuthNotice, AuthShell } from "@/components/auth-shell";
 import { GoogleButton } from "@/components/google-button";
+import { linkClass, TextLink, Title } from "@/components/kit/text";
 import { GOOGLE_AUTH_ENABLED } from "@/lib/google-auth";
 import LoginForm from "./login-form";
 import { NOINDEX } from "@/lib/seo-indexing";
@@ -25,8 +26,11 @@ export default async function LoginPage({
   const user = await getSessionUser();
   if (user) redirect({ href: "/home", locale });
 
-  const { registered, confirm, error, reset } = await searchParams;
-  const t = await getTranslations("auth");
+  const [{ registered, confirm, error, reset }, t, dots] = await Promise.all([
+    searchParams,
+    getTranslations("auth"),
+    getAuthMapDots(),
+  ]);
 
   const notice = registered
     ? t("registeredSuccess")
@@ -35,59 +39,38 @@ export default async function LoginPage({
       : reset
         ? t("passwordUpdated")
         : null;
-  const errorNotice =
-    error === "expired"
-      ? t("linkExpired")
-      : error
-        ? t("genericError")
-        : null;
 
   return (
     <AuthShell
-      eyebrow={t("welcomeBack")}
-      title={t("loginTitle")}
-      subtitle={t("loginSubtitle")}
-      tagline={t("tagline")}
-      skipLabel={t("skip")}
-      footer={
-        <p className="text-[13px] text-mute">
-          {t("noAccount")}{" "}
-          <Link
-            href="/register"
-            className="text-ink underline underline-offset-2 hover:opacity-70 transition-opacity"
-          >
-            {t("toRegister")}
-          </Link>
-        </p>
-      }
+      dots={dots.photographers}
+      label={dots.photographers.length > 0 ? t("mapPhotographers") : undefined}
     >
-      {notice && (
-        <p
-          data-testid="login-notice"
-          className="border-l-2 border-accent bg-surface px-4 py-3 text-[14px] text-ink"
-        >
-          {notice}
-        </p>
+      {registered || confirm ? (
+        <Title second={registered ? t("loginNow") : t("confirmNow")}>{t("welcome")}</Title>
+      ) : (
+        <Title second={t("loginSecond")}>{t("welcomeBack")}</Title>
       )}
-      {errorNotice && (
-        <p className="border-l-2 border-accent bg-surface px-4 py-3 text-[14px] text-accent">
-          {errorNotice}
-        </p>
+      {notice && <AuthNotice testId="login-notice">{notice}</AuthNotice>}
+      {error && (
+        <AuthNotice tone="error">
+          {error === "expired" ? (
+            <>
+              {t("linkExpired")}{" "}
+              <Link href="/forgot-password" className={linkClass}>
+                {t("newLink")}
+              </Link>
+            </>
+          ) : (
+            t("genericError")
+          )}
+        </AuthNotice>
       )}
-
-      {GOOGLE_AUTH_ENABLED && (
-        <>
-          <GoogleButton />
-
-          <div className="flex items-center gap-3">
-            <span className="h-px flex-1 bg-line" />
-            <span className="label text-mute-2">{t("orDivider")}</span>
-            <span className="h-px flex-1 bg-line" />
-          </div>
-        </>
-      )}
-
       <LoginForm />
+      {GOOGLE_AUTH_ENABLED && <GoogleButton />}
+      <div className="flex flex-wrap justify-between gap-x-6">
+        <TextLink href="/register">{t("submitRegister")}</TextLink>
+        <TextLink href="/forgot-password">{t("forgotLink")}</TextLink>
+      </div>
     </AuthShell>
   );
 }

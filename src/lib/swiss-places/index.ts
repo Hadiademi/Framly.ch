@@ -24,6 +24,8 @@ export type Place = {
   /** LV95 kilometres, for distances. */
   east: number;
   north: number;
+  /** Known by a name with several postcodes ("Zürich"): `postcode` is only one of them. */
+  severalPostcodes?: true;
 };
 
 function toPlace(row: PlaceRow, postcode = row[0]): Place {
@@ -36,6 +38,12 @@ function toPlace(row: PlaceRow, postcode = row[0]): Place {
     east: row[5] / 10,
     north: row[6] / 10,
   };
+}
+
+/** A place known by its name, not by a postcode. */
+function namedPlace(file: PlacesFile, row: PlaceRow): Place {
+  const several = Object.values(file.morePostcodes).includes(file.places.indexOf(row));
+  return several ? { ...toPlace(row), severalPostcodes: true } : toPlace(row);
 }
 
 /** Lower case, no accents, single spaces: "St. Gallen" and "st gallen" meet. */
@@ -108,16 +116,31 @@ export function searchPlaces(file: PlacesFile, query: string, limit = 5): Place[
       .filter(([other]) => other === q || (q.length >= 3 && other.startsWith(q)))
       .map(([, local]) => local)
   );
-  const exact: Place[] = [];
-  const starts: Place[] = [];
-  const contains: Place[] = [];
-  for (const row of file.places) {
+  const exact: number[] = [];
+  const starts: number[] = [];
+  const contains: number[] = [];
+  file.places.forEach((row, i) => {
     const name = normalizePlaceName(row[1]);
-    if (name === q || viaOtherName.has(name)) exact.push(toPlace(row));
-    else if (name.startsWith(q)) starts.push(toPlace(row));
-    else if (name.includes(` ${q}`)) contains.push(toPlace(row));
-  }
-  return [...exact, ...starts, ...contains].slice(0, limit);
+    if (name === q || viaOtherName.has(name)) exact.push(i);
+    else if (name.startsWith(q)) starts.push(i);
+    else if (name.includes(` ${q}`)) contains.push(i);
+  });
+  return [...exact, ...starts, ...contains]
+    .slice(0, limit)
+    .map((i) => namedPlace(file, file.places[i]));
+}
+
+/**
+ * The place somebody typed without choosing it from the list ("Chur", "genf",
+ * "7000"); null when it could be more than one, or none.
+ */
+export function placeAsTyped(file: PlacesFile, query: string): Place | null {
+  const matches = searchPlaces(file, query);
+  if (matches.length < 2) return matches[0] ?? null;
+  const q = normalizePlaceName(query);
+  const local = OTHER_NAMES[q] ?? q;
+  const exact = matches.filter((m) => m.postcode === q || normalizePlaceName(m.name) === local);
+  return exact.length === 1 ? exact[0] : null;
 }
 
 /** Main place of each canton, for addresses that name no known locality. */
@@ -148,11 +171,11 @@ export function resolvePlace(
       rows.find((r) => normalizePlaceName(r[1]) === local) ??
       // "Klosters" -> "Klosters Dorf"; without the canton that would be a guess.
       (canton && rows.find((r) => normalizePlaceName(r[1]).startsWith(`${local} `)));
-    if (found) return { place: toPlace(found), exact: true };
+    if (found) return { place: namedPlace(file, found), exact: true };
   }
   const capital = canton ? CANTON_CAPITALS[canton] : undefined;
   const row = capital && file.places.find((r) => r[1] === capital && r[2] === canton);
-  return row ? { place: toPlace(row), exact: false } : null;
+  return row ? { place: namedPlace(file, row), exact: false } : null;
 }
 
 type Coordinates = Pick<Place, "east" | "north">;
@@ -160,6 +183,11 @@ type Coordinates = Pick<Place, "east" | "north">;
 /** Distance as the crow flies, in kilometres. */
 export function distanceKm(a: Coordinates, b: Coordinates): number {
   return Math.hypot(a.east - b.east, a.north - b.north);
+}
+
+/** The canton to name beside a place; empty where the name says it ("Rapperswil BE"). */
+export function cantonBeside(name: string, canton: string): string {
+  return name.endsWith(` ${canton}`) ? "" : canton;
 }
 
 /** "in Chur", "à Sion", "au Locle", "aux Breuleux". */

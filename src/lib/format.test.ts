@@ -46,10 +46,12 @@ describe("Swiss-time message and notification times", () => {
   it("uses the Zurich calendar day for 'today' and day separators", () => {
     // 22:30 UTC on the 12th is 00:30 on the 13th in Zurich.
     const now = new Date("2026-10-13T08:00:00Z");
-    expect(formatMessageTime("2026-10-12T22:30:00Z", now)).toBe("00:30");
-    expect(formatMessageTime("2026-10-12T20:30:00Z", now)).toBe("12.10.");
-    expect(formatMessageTime("2025-12-31T23:30:00Z", now)).toBe("01.01.");
-    expect(formatMessageTime("2025-12-31T22:30:00Z", now)).toBe("31.12.25");
+    expect(formatMessageTime("2026-10-12T22:30:00Z", "de", now)).toBe("00:30");
+    expect(formatMessageTime("2026-10-12T20:30:00Z", "de", now)).toBe("Gestern");
+    expect(formatMessageTime("2026-10-12T20:30:00Z", "fr", now)).toBe("Hier");
+    expect(formatMessageTime("2026-10-11T20:30:00Z", "de", now)).toBe("11. Okt.");
+    expect(formatMessageTime("2025-12-31T23:30:00Z", "en", now)).toBe("1 Jan");
+    expect(formatMessageTime("2025-12-31T22:30:00Z", "de", now)).toBe("31. Dez. 2025");
     expect(zurichDayKey("2026-10-12T22:30:00Z")).toBe("2026-10-13");
     expect(zurichDayKey("2026-10-12T21:59:00Z")).toBe("2026-10-12");
   });

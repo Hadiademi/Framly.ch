@@ -1,54 +1,33 @@
+import { getTranslations } from "next-intl/server";
+import { Row, Rows } from "@/components/kit/rows";
+import { Section, Title } from "@/components/kit/text";
 import { Skeleton } from "@/components/ui/skeleton";
 
-/** Mirrors the real my-bids shape (header + 4-KPI stats grid + tabs + rich
- *  rows) so the page settles without a layout jump when data arrives. */
-export default function MyBidsLoading() {
+/** Title and rows where the real ones will stand. */
+export default async function MyBidsLoading() {
+  const t = await getTranslations("myBids");
   return (
-    <div className="space-y-10">
-      <div className="space-y-3">
-        <Skeleton className="h-3 w-24" />
-        <Skeleton className="h-10 w-56" />
-        <Skeleton className="h-4 w-80 max-w-full" />
-      </div>
-
-      <div className="grid grid-cols-2 gap-px overflow-hidden border border-line bg-line lg:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="space-y-2 bg-paper p-5">
-            <Skeleton className="h-3 w-16" />
-            <Skeleton className="h-8 w-20" />
-          </div>
-        ))}
-      </div>
-
-      <div>
-        <div className="flex items-center gap-6 border-b border-line pb-3">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-4 w-16" />
-          ))}
-        </div>
-        <div className="divide-y divide-line">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div
+    <div aria-busy="true">
+      <Section space="top">
+        <Title second={<Skeleton className="mt-2 h-[0.9em] w-[min(12em,90%)]" />}>
+          {t("title")}
+        </Title>
+      </Section>
+      <Section space="near">
+        <Skeleton className="mb-[22px] h-11 w-64 max-w-full" />
+        <Rows>
+          {Array.from({ length: 4 }, (_, i) => (
+            <Row
               key={i}
-              className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:gap-4"
+              picture={<Skeleton className="h-full w-full" />}
+              title={<Skeleton className="h-8 w-3/5" />}
+              end={<Skeleton className="h-8 w-28" />}
             >
-              <div className="flex min-w-0 flex-1 items-center gap-4">
-                <Skeleton className="h-16 w-20 shrink-0" />
-                <div className="min-w-0 flex-1 space-y-2">
-                  <Skeleton className="h-3 w-40" />
-                  <Skeleton className="h-5 w-1/2" />
-                  <Skeleton className="h-3 w-28" />
-                </div>
-              </div>
-              <div className="flex items-center gap-6">
-                <Skeleton className="h-8 w-20" />
-                <Skeleton className="h-8 w-20" />
-                <Skeleton className="h-6 w-16" />
-              </div>
-            </div>
+              <Skeleton className="h-5 w-2/5" />
+            </Row>
           ))}
-        </div>
-      </div>
+        </Rows>
+      </Section>
     </div>
   );
 }

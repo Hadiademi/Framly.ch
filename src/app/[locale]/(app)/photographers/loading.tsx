@@ -1,23 +1,18 @@
-import { Skeleton } from "@/components/ui/skeleton";
+import { Section } from "@/components/kit/text";
+import { PhotoWallSkeleton, Skeleton } from "@/components/ui/skeleton";
 
-/** Skeleton for the photographer directory (heading + filter row + card grid). */
+/** Skeleton of the directory: heading and sentence, then the first photos. */
 export default function PhotographersLoading() {
   return (
-    <div className="space-y-8">
-      <div className="space-y-2">
-        <Skeleton className="h-9 w-72" />
-        <Skeleton className="h-4 w-56" />
-      </div>
-      <div className="flex flex-wrap gap-3">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <Skeleton key={i} className="h-10 w-32" />
-        ))}
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <Skeleton key={i} className="h-44 w-full" />
-        ))}
-      </div>
+    <div aria-hidden="true">
+      <Section space="top" className="lg:min-h-[480px]">
+        <Skeleton className="h-[1em] w-[min(9em,90%)] text-[clamp(42px,4.5vw,76px)]" />
+        <Skeleton className="mt-3 h-[1em] w-[min(6em,60%)] text-[clamp(42px,4.5vw,76px)]" />
+        <Skeleton className="mt-8 h-8 w-[min(420px,90%)]" />
+      </Section>
+      <Section space="near">
+        <PhotoWallSkeleton />
+      </Section>
     </div>
   );
 }

@@ -44,6 +44,15 @@ export function formatLongDate(isoDate: string, locale: string): string {
   }).format(new Date(`${isoDate}T00:00:00Z`));
 }
 
+/** "2027-06-19" -> "19. Juni", "19 juin", "19 June": where the year is clear. */
+export function formatDayMonth(isoDate: string, locale: string): string {
+  return new Intl.DateTimeFormat(regionTag(locale), {
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  }).format(new Date(`${isoDate}T00:00:00Z`));
+}
+
 /** "2026-08-14" -> "14.08.2026" */
 export function formatSwissDate(isoDate: string): string {
   const [y, m, d] = isoDate.split("-");
@@ -83,13 +92,21 @@ export function zurichDayKey(iso: string): string {
 }
 
 /**
- * Compact, locale-neutral timestamp for message/conversation lists, in
- * Swiss time: same day -> "HH:MM", this year -> "dd.MM.", older -> "dd.MM.yy".
+ * Short time for a list, in Swiss time: today "09:12", yesterday "Gestern",
+ * else "18. Okt.", with the year when it is another one.
  */
-export function formatMessageTime(iso: string, now: Date = new Date()): string {
-  const z = zurichParts(iso);
-  const n = zurichParts(now);
-  if (z.y === n.y && z.m === n.m && z.d === n.d) return `${z.h}:${z.min}`;
-  const dm = `${z.d}.${z.m}.`;
-  return z.y === n.y ? dm : `${dm}${z.y.slice(2)}`;
+export function formatMessageTime(iso: string, locale: string, now: Date = new Date()): string {
+  const day = zurichDayKey(iso);
+  const today = zurichDayKey(now.toISOString());
+  if (day === today) return formatClockTime(iso);
+  if (day === zurichDayKey(new Date(now.getTime() - 86_400_000).toISOString())) {
+    const word = new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-1, "day");
+    return word[0].toUpperCase() + word.slice(1);
+  }
+  return new Intl.DateTimeFormat(regionTag(locale), {
+    day: "numeric",
+    month: "short",
+    year: day.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric",
+    timeZone: "Europe/Zurich",
+  }).format(new Date(iso));
 }

@@ -7,6 +7,7 @@ import { PublicNav } from "@/components/public-nav";
 import { FeedbackProvider } from "@/components/ui/feedback-provider";
 import { FlashToast } from "@/components/flash-toast";
 import { SkipToContent } from "@/components/skip-to-content";
+import { ViewerRoleProvider } from "@/components/viewer-role";
 
 export default async function AppLayout({
   children,
@@ -14,6 +15,7 @@ export default async function AppLayout({
   children: React.ReactNode;
 }) {
   const profile = await getProfile();
+  const role = profile ? (profile.role === "photographer" ? "photographer" : "client") : null;
 
   // Anonymous visitors may browse the public marketplace pages in this group
   // (open shoots, shoot detail, photographer directory) and fill in the order
@@ -53,7 +55,7 @@ export default async function AppLayout({
         <SkipToContent />
         {profile ? (
           <AppNav
-            role={profile.role === "photographer" ? "photographer" : "client"}
+            role={role ?? "client"}
             displayName={profile.display_name ?? ""}
             userId={profile.id}
             avatarUrl={avatarUrl}
@@ -69,7 +71,7 @@ export default async function AppLayout({
         ) : null}
         {/* Pages bring their own width and gutters (kit/text.tsx: Section). */}
         <main id="main" className="overflow-x-clip">
-          {children}
+          <ViewerRoleProvider role={role}>{children}</ViewerRoleProvider>
         </main>
         <SiteFooter signedIn={!!profile} />
       </div>

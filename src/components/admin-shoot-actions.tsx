@@ -5,6 +5,8 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
 import { deleteShoot, setShootSuspension } from "@/lib/actions/admin";
 import { errorKey } from "@/lib/error-messages";
+import { Field } from "@/components/kit/field";
+import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
 import { useToast } from "@/components/ui/toaster";
 
@@ -86,46 +88,47 @@ export function AdminShootActions({
   }
 
   return (
-    <div className="space-y-3" data-testid={`admin-shoot-actions-${id}`}>
-      {!suspended && (
-        <input
+    <div className="space-y-4" data-testid={`admin-shoot-actions-${id}`}>
+      {suspended ? null : (
+        <Field
+          label={t("notePlaceholder")}
+          small
           value={note}
-          onChange={(e) => setNote(e.target.value)}
           maxLength={500}
-          placeholder={t("notePlaceholder")}
-          aria-label={t("notePlaceholder")}
-          className="w-full border border-line bg-surface px-3 py-2 text-base text-ink placeholder:text-mute-2 focus:border-ink focus:outline-none sm:text-sm"
+          onChange={(e) => setNote(e.target.value)}
         />
       )}
-      <div className="flex flex-wrap gap-2">
-        <button
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
           type="button"
-          onClick={toggleSuspend}
-          disabled={pending}
+          variant="secondary"
+          size="sm"
+          pending={pending}
           data-testid="admin-shoot-suspend"
-          className="press min-h-11 border border-line px-4 py-2 text-sm text-ink disabled:opacity-50"
+          onClick={toggleSuspend}
         >
           {suspended ? t("unsuspendShoot") : t("suspendShoot")}
-        </button>
+        </Button>
         {deletable ? (
-          <button
+          <Button
             type="button"
-            onClick={handleDelete}
+            variant="danger"
+            size="sm"
             disabled={pending}
             data-testid="admin-shoot-delete"
-            className="press min-h-11 border border-accent px-4 py-2 text-sm text-accent disabled:opacity-50"
+            onClick={handleDelete}
           >
             {t("deleteShoot")}
-          </button>
+          </Button>
         ) : (
-          <span className="self-center text-[13px] text-mute">{t("shootNotDeletableHint")}</span>
+          <span className="text-mute">{t("shootNotDeletableHint")}</span>
         )}
       </div>
-      {error && (
-        <p role="alert" className="text-sm text-accent">
+      {error ? (
+        <p role="alert" className="text-accent">
           {error}
         </p>
-      )}
+      ) : null}
     </div>
   );
 }
