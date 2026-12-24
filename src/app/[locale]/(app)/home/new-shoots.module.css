@@ -91,4 +91,9 @@
   .words {
     padding-top: 0;
   }
+  /* The way to an offer belongs on the first screen: the lights beyond three
+     are on the map, and named here once they are chosen. */
+  .light:nth-child(n + 4):not([aria-pressed="true"]) {
+    display: none;
+  }
 }

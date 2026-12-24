@@ -54,6 +54,7 @@ export function NewShoots({
       <div className={s.words}>{children}</div>
       <SwissMap
         focus={chosen?.place ?? from ?? MIDDLE}
+        height={220}
         label={t("map")}
         className={s.map}
       >
