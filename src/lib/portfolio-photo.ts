@@ -41,7 +41,8 @@ const MAX_PREVIEW_BYTES = 800;
 
 /**
  * The photo in 16 px from our own image optimizer; null when there is none to
- * be had. Throws when it only took too long: the next visit then finds it.
+ * be had. Throws when it only took too long or the optimizer was too busy: the
+ * next visit then finds it.
  */
 export async function fetchPreview(src: string): Promise<string | null> {
   const site = process.env.NEXT_PUBLIC_SITE_URL;
@@ -51,6 +52,7 @@ export async function fetchPreview(src: string): Promise<string | null> {
     signal: AbortSignal.timeout(1_500),
     cache: "no-store",
   });
+  if (res.status === 429 || res.status >= 500) throw new Error(`preview: ${res.status}`);
   if (!res.ok || res.headers.get("content-type") !== "image/webp") return null;
   const bytes = Buffer.from(await res.arrayBuffer());
   if (bytes.length > MAX_PREVIEW_BYTES) return null;

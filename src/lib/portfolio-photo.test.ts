@@ -4,9 +4,10 @@ import { photoSource } from "./photo-source";
 
 const PHOTO = "https://db.example.ch/storage/v1/object/public/portfolio/a/1.jpg";
 
-function answer(bytes: number, type = "image/webp", ok = true) {
+function answer(bytes: number, type = "image/webp", status = 200) {
   return {
-    ok,
+    ok: status < 400,
+    status,
     headers: new Headers({ "content-type": type }),
     arrayBuffer: async () => new Uint8Array(bytes).buffer,
   } as Response;
@@ -33,7 +34,7 @@ describe("fetchPreview", () => {
   });
 
   it("is left out when there is none, it is another format or too large", async () => {
-    fetchMock.mockResolvedValueOnce(answer(90, "image/webp", false));
+    fetchMock.mockResolvedValueOnce(answer(90, "image/webp", 400));
     expect(await fetchPreview(PHOTO)).toBeNull();
     fetchMock.mockResolvedValueOnce(answer(90, "image/jpeg"));
     expect(await fetchPreview(PHOTO)).toBeNull();
@@ -43,9 +44,11 @@ describe("fetchPreview", () => {
 });
 
 it("a preview that took too long is asked for again, not remembered as missing", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("timeout")));
+  const busy = vi.fn().mockRejectedValueOnce(new Error("timeout")).mockResolvedValue(answer(0, "text/html", 503));
+  vi.stubGlobal("fetch", busy);
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://framly.ch");
   await expect(fetchPreview(PHOTO)).rejects.toThrow("timeout");
+  await expect(fetchPreview(PHOTO)).rejects.toThrow("503");
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
