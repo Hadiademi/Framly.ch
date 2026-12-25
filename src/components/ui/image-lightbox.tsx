@@ -4,7 +4,8 @@ import { useEffect, useRef } from "react";
 import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { linkClass } from "@/components/kit/text";
-import { previewStyle } from "@/lib/preview-style";
+import { photoSource } from "@/lib/photo-source";
+import type { StoredPhoto } from "@/lib/portfolio-photo";
 import { isPublicImage } from "@/lib/public-image";
 
 const PICTURE =
@@ -19,17 +20,15 @@ const SWIPE = 40;
  * tap on the photo goes on to the next one, or closes when there is only one.
  */
 export function ImageLightbox({
-  src,
-  preview,
+  photo,
   nextSrc,
   alt,
   caption,
   steps,
   onClose,
 }: {
-  src: string;
-  /** Stands there until the large photo has loaded (StoredPhoto). */
-  preview?: string | null;
+  /** An address, or a stored photo, whose preview stands there until it has loaded. */
+  photo: string | StoredPhoto;
   /** The photo one tap further: fetched ahead, so that the tap shows it at once. */
   nextSrc?: string;
   alt?: string;
@@ -38,6 +37,7 @@ export function ImageLightbox({
   steps?: { at: number; of: number; go: (by: 1 | -1) => void };
   onClose: () => void;
 }) {
+  const src = typeof photo === "string" ? photo : photo.src;
   const t = useTranslations("kit");
   const tCommon = useTranslations("common");
   const ref = useRef<HTMLDialogElement>(null);
@@ -70,14 +70,14 @@ export function ImageLightbox({
         {/* As large as the screen needs it; a private photo is the stored file. */}
         <Image
           key={src}
-          src={src}
+          {...(typeof photo === "string" ? { src } : photoSource(photo))}
           alt={alt ?? ""}
           fill
           sizes="100vw"
           loading="eager"
           unoptimized={!isPublicImage(src)}
           className={PICTURE}
-          style={previewStyle(preview, "contain")}
+          style={{ objectFit: "contain", backgroundOrigin: "content-box" }}
         />
         {nextSrc && nextSrc !== src && isPublicImage(nextSrc) ? (
           <Image

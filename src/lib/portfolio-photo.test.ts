@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchPreview } from "./portfolio-photo";
-import { previewStyle } from "./preview-style";
+import { photoSource } from "./photo-source";
 
 const PHOTO = "https://db.example.ch/storage/v1/object/public/portfolio/a/1.jpg";
 
@@ -26,11 +26,10 @@ describe("fetchPreview", () => {
 
   it("is the photo in 16 px, ready to stand in the page", async () => {
     fetchMock.mockResolvedValue(answer(90));
-    const preview = await fetchPreview(PHOTO);
+    expect(await fetchPreview(PHOTO)).toMatch(/^data:image\/webp;base64,[A-Za-z0-9+/=]+$/);
     expect(String(fetchMock.mock.calls[0][0])).toBe(
       `https://framly.ch/_next/image?url=${encodeURIComponent(PHOTO)}&w=16&q=75`
     );
-    expect(previewStyle(preview, "cover")?.backgroundImage).toBe(`url("${preview}")`);
   });
 
   it("is left out when it cannot be had, is another format or too large", async () => {
@@ -45,10 +44,17 @@ describe("fetchPreview", () => {
   });
 });
 
-describe("previewStyle", () => {
-  it("draws nothing without a preview, or with anything that is not one", () => {
-    expect(previewStyle(null, "cover")).toBeUndefined();
-    expect(previewStyle('data:image/webp;base64,AA"),url(https://evil.example/x', "cover")).toBeUndefined();
-    expect(previewStyle("https://evil.example/x.webp", "cover")).toBeUndefined();
+describe("photoSource", () => {
+  const photo = { src: PHOTO, width: 4000, height: 3000 };
+
+  it("gives the preview the photo's own shape", () => {
+    expect(photoSource({ ...photo, preview: "data:image/webp;base64,AA==" })).toEqual({
+      src: { ...photo, blurDataURL: "data:image/webp;base64,AA==", blurWidth: 16, blurHeight: 12 },
+      placeholder: "blur",
+    });
+  });
+
+  it("is only the photo when there is no preview", () => {
+    expect(photoSource({ ...photo, preview: null })).toEqual({ src: photo });
   });
 });

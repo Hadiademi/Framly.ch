@@ -460,7 +460,7 @@ export function MessageThread({
         />
       )}
       {zoomed ? (
-        <ImageLightbox src={zoomed} alt={t("photoAlt")} onClose={() => setZoomed(null)} />
+        <ImageLightbox photo={zoomed} alt={t("photoAlt")} onClose={() => setZoomed(null)} />
       ) : null}
     </>
   );

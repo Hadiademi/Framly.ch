@@ -29,7 +29,7 @@ export function RefPhotos({ photos }: { photos: ShootRef[] }) {
       </PhotoWall>
       {open !== null ? (
         <ImageLightbox
-          src={photos[open].src}
+          photo={photos[open].src}
           steps={
             of > 1 ? { at: open, of, go: (by) => setOpen((open + by + of) % of) } : undefined
           }

@@ -50,8 +50,7 @@ export function PortfolioGrid({
       </PhotoWall>
       {at !== null ? (
         <ImageLightbox
-          src={photos[at].src}
-          preview={photos[at].preview}
+          photo={photos[at]}
           nextSrc={photos[(at + 1) % photos.length].src}
           alt={altOf(photos[at].caption)}
           caption={photos[at].caption ?? name}

@@ -51,7 +51,7 @@ export function PortraitRow({ name, url }: { name: string; url: string | null })
         t("portraitNone")
       )}
       {shown && url ? (
-        <ImageLightbox src={url} alt={name} onClose={() => setShown(false)} />
+        <ImageLightbox photo={url} alt={name} onClose={() => setShown(false)} />
       ) : null}
     </Fact>
   );

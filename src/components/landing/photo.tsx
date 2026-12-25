@@ -1,6 +1,6 @@
 import Image from "next/image";
 import type { LandingPhoto } from "@/lib/landing-photographers";
-import { previewStyle } from "@/lib/preview-style";
+import { photoSource } from "@/lib/photo-source";
 
 /**
  * A portfolio photo at the size the layout needs, never larger than stored.
@@ -24,13 +24,11 @@ export function Photo({
 }) {
   return (
     <Image
-      src={photo.src}
+      {...photoSource(photo)}
       alt={alt}
-      width={photo.width}
-      height={photo.height}
       sizes={sizes}
       className={className}
-      style={{ ...previewStyle(photo.preview, "cover"), ...style }}
+      style={style}
       loading={eager ? "eager" : "lazy"}
       fetchPriority={eager ? "high" : undefined}
     />
