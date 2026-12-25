@@ -4,7 +4,7 @@ import { useForm } from "react-hook-form";
 import { localizedZodResolver } from "@/lib/validation/resolver";
 import { useValidationMessage } from "@/lib/validation/use-validation-message";
 import { useTranslations } from "next-intl";
-import { useRouter } from "@/i18n/navigation";
+import { useGo } from "@/lib/use-go";
 import { Field } from "@/components/kit/field";
 import { Button } from "@/components/ui/button";
 import { PasswordField } from "@/components/ui/password-field";
@@ -18,7 +18,7 @@ export default function LoginForm({ next }: { next: string }) {
   const t = useTranslations("auth");
   const validationMessage = useValidationMessage();
   const tErr = useTranslations("errors");
-  const router = useRouter();
+  const { go, going } = useGo();
   const [serverError, setServerError] = useState<string | null>(null);
 
   const {
@@ -33,8 +33,7 @@ export default function LoginForm({ next }: { next: string }) {
     setServerError(null);
     const result = await loginAction(values);
     if (result.ok) {
-      router.push(next);
-      router.refresh();
+      go(next);
     } else {
       setServerError(tErr(errorKey(result.error)));
     }
@@ -65,7 +64,7 @@ export default function LoginForm({ next }: { next: string }) {
           {serverError}
         </p>
       )}
-      <Button type="submit" size="lg" data-testid="login-submit" pending={isSubmitting}>
+      <Button type="submit" size="lg" data-testid="login-submit" pending={isSubmitting || going}>
         {t("submitLogin")}
       </Button>
     </form>

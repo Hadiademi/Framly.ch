@@ -39,6 +39,21 @@
 .tabs [aria-current] {
   font-weight: 500;
 }
+/* The page on its way is the open one already. */
+.links [data-pending],
+.tabs [data-pending] {
+  font-weight: 500;
+  opacity: 1;
+}
+.links [data-pending]:not([aria-current])::after,
+.tabs [data-pending]:not([aria-current])::after {
+  content: "." / "";
+  color: var(--accent);
+}
+.links:has([data-pending]) [aria-current]:not([data-pending]) .period,
+.tabs:has([data-pending]) [aria-current]:not([data-pending]) .period {
+  visibility: hidden;
+}
 .count {
   color: var(--accent);
   font-weight: 500;
@@ -190,8 +205,12 @@
     color: var(--mute);
     text-align: center;
   }
-  .tabs [aria-current] {
+  .tabs [aria-current],
+  .tabs [data-pending] {
     color: var(--ink);
+  }
+  .tabs:has([data-pending]) [aria-current]:not([data-pending]) {
+    color: var(--mute);
   }
 }
 /* Five words in a row on the smallest phones. */

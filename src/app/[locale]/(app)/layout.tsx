@@ -7,7 +7,6 @@ import { PublicNav } from "@/components/public-nav";
 import { FeedbackProvider } from "@/components/ui/feedback-provider";
 import { FlashToast } from "@/components/flash-toast";
 import { SkipToContent } from "@/components/skip-to-content";
-import { ViewerRoleProvider } from "@/components/viewer-role";
 
 export default async function AppLayout({
   children,
@@ -71,7 +70,7 @@ export default async function AppLayout({
         ) : null}
         {/* Pages bring their own width and gutters (kit/text.tsx: Section). */}
         <main id="main" className="overflow-x-clip">
-          <ViewerRoleProvider role={role}>{children}</ViewerRoleProvider>
+          {children}
         </main>
         <SiteFooter signedIn={!!profile} />
       </div>

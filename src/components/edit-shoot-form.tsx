@@ -13,7 +13,7 @@ import { useLocated } from "@/components/shoot-form/use-located";
 import { WhereWhen } from "@/components/shoot-form/where-when";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toaster";
-import { useRouter } from "@/i18n/navigation";
+import { useGo } from "@/lib/use-go";
 import { updateShootAction } from "@/lib/actions/shoots";
 import { errorKey } from "@/lib/error-messages";
 import { SHOOT_TYPES } from "@/lib/validation/photographer";
@@ -40,7 +40,7 @@ export function EditShootForm({
   const tToast = useTranslations("toast");
   const tKit = useTranslations("kit");
   const { toast } = useToast();
-  const router = useRouter();
+  const { go, going } = useGo();
   const formRef = useRef<HTMLFormElement>(null);
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -70,8 +70,7 @@ export function EditShootForm({
       return;
     }
     toast(tToast("shootUpdated"));
-    router.push(`/shoots/${shootId}`);
-    router.refresh();
+    go(`/shoots/${shootId}`);
   }
 
   return (
@@ -124,7 +123,7 @@ export function EditShootForm({
             size="lg"
             data-main
             data-testid="shoot-save"
-            pending={isSubmitting}
+            pending={isSubmitting || going}
           >
             {t("saveChanges")}
           </Button>
