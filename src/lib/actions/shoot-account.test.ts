@@ -6,19 +6,19 @@ import { TERMS_VERSION } from "@/lib/legal";
 // deletes the code that was just sent and every session of the user, so the
 // password and flag are set BEFORE the code is sent, and the initial password
 // is set through the user's own session.
-const { createClient, createAdminClient, rateLimit, getSessionUser, captureError } =
+const { createClient, createAdminClient, rateLimit, getFreshUser, captureError } =
   vi.hoisted(() => ({
     createClient: vi.fn(),
     createAdminClient: vi.fn(),
     rateLimit: vi.fn(),
-    getSessionUser: vi.fn(),
+    getFreshUser: vi.fn(),
     captureError: vi.fn(),
   }));
 
 vi.mock("@/lib/supabase/server", () => ({ createClient }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient }));
 vi.mock("@/lib/rate-limit", () => ({ rateLimit }));
-vi.mock("@/lib/auth", () => ({ getSessionUser }));
+vi.mock("@/lib/auth", () => ({ getFreshUser }));
 vi.mock("@/lib/observability", () => ({ captureError }));
 // Lets a test force the worst case of the random source (all zero bytes).
 const { forcedBytes } = vi.hoisted(() => ({ forcedBytes: { current: null as Buffer | null } }));
@@ -98,7 +98,7 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://framly.ch");
   serverRpc.mockResolvedValue({ data: null, error: { message: "no session" } });
   createAdminClient.mockReturnValue(admin);
-  getSessionUser.mockResolvedValue(null);
+  getFreshUser.mockResolvedValue(null);
   admin.rpc.mockResolvedValue({ data: [], error: null });
   auth.signInWithOtp.mockImplementation(async () => {
     calls.push("signInWithOtp");
@@ -477,7 +477,7 @@ describe("setInitialPassword", () => {
   const flagged = { id: "u1", app_metadata: { provider: "email", needs_password: true } };
 
   it("rejects a short password", async () => {
-    getSessionUser.mockResolvedValue(flagged);
+    getFreshUser.mockResolvedValue(flagged);
     await expect(setInitialPassword({ password: "1234567" })).resolves.toEqual({
       ok: false,
       error: "invalid_input",
@@ -492,7 +492,7 @@ describe("setInitialPassword", () => {
   });
 
   it("refuses users without the flag", async () => {
-    getSessionUser.mockResolvedValue({ id: "u1", app_metadata: { provider: "email" } });
+    getFreshUser.mockResolvedValue({ id: "u1", app_metadata: { provider: "email" } });
     await expect(setInitialPassword({ password: "password123" })).resolves.toEqual({
       ok: false,
       error: "forbidden",
@@ -502,7 +502,7 @@ describe("setInitialPassword", () => {
   });
 
   it("sets the password through the user's own session, then clears the flag", async () => {
-    getSessionUser.mockResolvedValue(flagged);
+    getFreshUser.mockResolvedValue(flagged);
     await expect(setInitialPassword({ password: "password123" })).resolves.toEqual({ ok: true });
     expect(auth.updateUser).toHaveBeenCalledWith({ password: "password123" });
     // An admin password change would end the session the user just got.
@@ -513,7 +513,7 @@ describe("setInitialPassword", () => {
   });
 
   it("keeps the flag when the password could not be set", async () => {
-    getSessionUser.mockResolvedValue(flagged);
+    getFreshUser.mockResolvedValue(flagged);
     auth.updateUser.mockResolvedValueOnce({
       data: { user: null },
       error: { status: 500, code: "unexpected_failure", message: "x" },
@@ -526,7 +526,7 @@ describe("setInitialPassword", () => {
   });
 
   it("a password Supabase finds too weak → invalid_input, flag kept", async () => {
-    getSessionUser.mockResolvedValue(flagged);
+    getFreshUser.mockResolvedValue(flagged);
     auth.updateUser.mockResolvedValueOnce({
       data: { user: null },
       error: { status: 422, code: "weak_password", message: "x" },
@@ -539,7 +539,7 @@ describe("setInitialPassword", () => {
   });
 
   it("a retry with the same password still clears the flag", async () => {
-    getSessionUser.mockResolvedValue(flagged);
+    getFreshUser.mockResolvedValue(flagged);
     auth.updateUser.mockResolvedValueOnce({
       data: { user: null },
       error: { status: 422, code: "same_password", message: "x" },
@@ -551,7 +551,7 @@ describe("setInitialPassword", () => {
   });
 
   it("fails without touching the password when there is no admin client", async () => {
-    getSessionUser.mockResolvedValue(flagged);
+    getFreshUser.mockResolvedValue(flagged);
     createAdminClient.mockReturnValue(null);
     await expect(setInitialPassword({ password: "password123" })).resolves.toEqual({
       ok: false,
@@ -561,7 +561,7 @@ describe("setInitialPassword", () => {
   });
 
   it("reports a failed flag update", async () => {
-    getSessionUser.mockResolvedValue(flagged);
+    getFreshUser.mockResolvedValue(flagged);
     admin.auth.admin.updateUserById.mockResolvedValueOnce({
       data: { user: null },
       error: { status: 500, message: "x" },
@@ -580,7 +580,7 @@ describe("setInitialPassword: the name", () => {
   const flagged = { id: "u1", app_metadata: { provider: "email", needs_password: true } };
 
   it("saves the current name on the user's own profile after the password", async () => {
-    getSessionUser.mockResolvedValue(flagged);
+    getFreshUser.mockResolvedValue(flagged);
     await expect(
       setInitialPassword({ password: "password123", displayName: "  Anna Neu  " })
     ).resolves.toEqual({ ok: true });
@@ -591,7 +591,7 @@ describe("setInitialPassword: the name", () => {
   });
 
   it("validates the name like the account step", async () => {
-    getSessionUser.mockResolvedValue(flagged);
+    getFreshUser.mockResolvedValue(flagged);
     await expect(setInitialPassword({ password: "password123", displayName: "A" })).resolves.toEqual(
       { ok: false, error: "invalid_input" }
     );
@@ -599,13 +599,13 @@ describe("setInitialPassword: the name", () => {
   });
 
   it("without a name (e.g. after a reload) the profile is left alone", async () => {
-    getSessionUser.mockResolvedValue(flagged);
+    getFreshUser.mockResolvedValue(flagged);
     await expect(setInitialPassword({ password: "password123" })).resolves.toEqual({ ok: true });
     expect(profileUpdate).not.toHaveBeenCalled();
   });
 
   it("a failed name update does not undo the password: ok, and reported", async () => {
-    getSessionUser.mockResolvedValue(flagged);
+    getFreshUser.mockResolvedValue(flagged);
     profileUpdateEq.mockResolvedValueOnce({ error: { code: "42501", message: "denied" } });
     await expect(
       setInitialPassword({ password: "password123", displayName: "Anna Neu" })
@@ -614,7 +614,7 @@ describe("setInitialPassword: the name", () => {
   });
 
   it("never writes the name when the password failed", async () => {
-    getSessionUser.mockResolvedValue(flagged);
+    getFreshUser.mockResolvedValue(flagged);
     auth.updateUser.mockResolvedValueOnce({
       data: { user: null },
       error: { status: 500, code: "unexpected_failure", message: "x" },

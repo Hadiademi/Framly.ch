@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getStripe } from "@/lib/stripe";
 import { captureError } from "@/lib/observability";
-import { getSessionUser } from "@/lib/auth";
+import { getFreshUser, getSessionUser } from "@/lib/auth";
 import { CANTONS } from "@/lib/validation/photographer";
 import { isAllowedImage } from "@/lib/uploads";
 
@@ -218,7 +218,7 @@ async function cancelLiveSubscriptions(
  * service-role key; returns an error if it is not configured.
  */
 export async function deleteAccount(): Promise<{ ok: true } | ErrResult> {
-  const user = await getSessionUser();
+  const user = await getFreshUser();
   if (!user) return { ok: false, error: "unauthorized" };
 
   const admin = createAdminClient();

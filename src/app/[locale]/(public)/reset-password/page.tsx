@@ -5,14 +5,14 @@ import { TextLink, Title } from "@/components/kit/text";
 import { getAuthMapDots } from "@/lib/auth-map";
 import ResetPasswordForm from "./reset-password-form";
 import { NOINDEX } from "@/lib/seo-indexing";
-import { getSessionUser } from "@/lib/auth";
+import { getFreshUser } from "@/lib/auth";
 
 export const metadata: Metadata = { robots: NOINDEX };
 
 export default async function ResetPasswordPage() {
   const [t, user, { photographers }] = await Promise.all([
     getTranslations("auth"),
-    getSessionUser(),
+    getFreshUser(),
     getAuthMapDots(),
   ]);
   // An account opened with the order form's email code that never chose a

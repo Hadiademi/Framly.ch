@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations, getLocale } from "next-intl/server";
 import { Link, redirect } from "@/i18n/navigation";
-import { getSessionUser } from "@/lib/auth";
+import { getFreshUser } from "@/lib/auth";
 import { getAuthMapDots } from "@/lib/auth-map";
 import { AuthNotice, AuthShell } from "@/components/auth-shell";
 import { GoogleButton } from "@/components/google-button";
@@ -26,7 +26,7 @@ export default async function LoginPage({
 }) {
   const [locale, user, { registered, confirm, error, reset, next: named }] = await Promise.all([
     getLocale(),
-    getSessionUser(),
+    getFreshUser(),
     searchParams,
   ]);
   const next = readNext(named) ?? "/home";

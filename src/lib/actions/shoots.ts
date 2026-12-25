@@ -4,7 +4,7 @@ import { dbError, isDbRefusal } from "@/lib/action-error";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getSessionUser, getProfile } from "@/lib/auth";
+import { getFreshUser, getProfile, getSessionUser } from "@/lib/auth";
 import { createShootSchema } from "@/lib/validation/shoot";
 import { notifyEmail, type EmailKind } from "@/lib/email";
 import { rateLimit } from "@/lib/rate-limit";
@@ -78,7 +78,7 @@ export async function createShootAction(
   const parsed = createShootSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: "invalid_input" };
 
-  const user = await getSessionUser();
+  const user = await getFreshUser();
   if (!user) return { ok: false, error: "unauthorized" };
 
   const profile = await getProfile();

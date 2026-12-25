@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getLocale } from "next-intl/server";
 import { redirect } from "@/i18n/navigation";
-import { getSessionUser } from "@/lib/auth";
+import { getFreshUser } from "@/lib/auth";
 import { getAuthMapDots } from "@/lib/auth-map";
 import RegisterForm from "./register-form";
 import { NOINDEX } from "@/lib/seo-indexing";
@@ -15,7 +15,7 @@ export default async function RegisterPage({
   searchParams: Promise<{ role?: string | string[] }>;
 }) {
   const locale = await getLocale();
-  const user = await getSessionUser();
+  const user = await getFreshUser();
   if (user) redirect({ href: "/home", locale });
 
   const [{ role }, dots] = await Promise.all([searchParams, getAuthMapDots()]);

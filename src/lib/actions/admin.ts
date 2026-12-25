@@ -4,7 +4,7 @@ import { z } from "zod";
 import { dbError } from "@/lib/action-error";
 import { captureError } from "@/lib/observability";
 import { revalidatePath, revalidateTag } from "next/cache";
-import { getProfile } from "@/lib/auth";
+import { getFreshUser, getProfile } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Json } from "@/lib/supabase/database.types";
 import { addMonthsUtc } from "@/lib/billing/dates";
@@ -17,8 +17,9 @@ type Ok = { ok: true };
 type AdminClient = NonNullable<ReturnType<typeof createAdminClient>>;
 
 async function requireAdmin() {
-  const profile = await getProfile();
-  if (!profile?.is_admin) return null;
+  // Asks the auth server too: a session ended elsewhere ends here at once.
+  const [user, profile] = await Promise.all([getFreshUser(), getProfile()]);
+  if (!user || !profile?.is_admin) return null;
   return profile;
 }
 

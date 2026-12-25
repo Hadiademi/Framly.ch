@@ -10,7 +10,7 @@ const { notifyEmail } = vi.hoisted(() => ({ notifyEmail: vi.fn() }));
 const { getProfile } = vi.hoisted(() => ({ getProfile: vi.fn() }));
 const { rateLimit } = vi.hoisted(() => ({ rateLimit: vi.fn() }));
 
-vi.mock("@/lib/auth", () => ({ getSessionUser, getProfile }));
+vi.mock("@/lib/auth", () => ({ getSessionUser, getFreshUser: getSessionUser, getProfile }));
 vi.mock("@/lib/supabase/server", () => ({ createClient }));
 vi.mock("@/lib/email", () => ({ notifyEmail }));
 vi.mock("@/lib/rate-limit", () => ({ rateLimit }));

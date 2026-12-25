@@ -3,19 +3,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // registerAction and updatePasswordAction. Verified against local GoTrue
 // v2.200 (the production version) with email confirmations on: signUp never
 // changes an existing unconfirmed account, so its first password would stay.
-const { createClient, createAdminClient, rateLimit, getSessionUser, captureError } =
+const { createClient, createAdminClient, rateLimit, getFreshUser, captureError } =
   vi.hoisted(() => ({
     createClient: vi.fn(),
     createAdminClient: vi.fn(),
     rateLimit: vi.fn(),
-    getSessionUser: vi.fn(),
+    getFreshUser: vi.fn(),
     captureError: vi.fn(),
   }));
 
 vi.mock("@/lib/supabase/server", () => ({ createClient }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient }));
 vi.mock("@/lib/rate-limit", () => ({ rateLimit }));
-vi.mock("@/lib/auth", () => ({ getSessionUser }));
+vi.mock("@/lib/auth", () => ({ getFreshUser }));
 vi.mock("@/lib/observability", () => ({ captureError }));
 vi.mock("@/i18n/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("next-intl/server", () => ({ getLocale: async () => "de" }));
@@ -48,7 +48,7 @@ beforeEach(() => {
   rateLimit.mockResolvedValue(true);
   createClient.mockResolvedValue({ auth });
   createAdminClient.mockReturnValue(admin);
-  getSessionUser.mockResolvedValue(null);
+  getFreshUser.mockResolvedValue(null);
   admin.rpc.mockResolvedValue({ data: [], error: null });
   admin.auth.admin.updateUserById.mockImplementation(async () => {
     calls.push("updateUserById");
@@ -173,7 +173,7 @@ describe("updatePasswordAction", () => {
   const flagged = { id: "u1", app_metadata: { provider: "email", needs_password: true } };
 
   it("rejects a password outside the rule", async () => {
-    getSessionUser.mockResolvedValue(flagged);
+    getFreshUser.mockResolvedValue(flagged);
     await expect(updatePasswordAction({ password: "short" })).resolves.toEqual({
       ok: false,
       error: "invalid_input",
@@ -190,14 +190,14 @@ describe("updatePasswordAction", () => {
   });
 
   it("sets the password through the user's own session", async () => {
-    getSessionUser.mockResolvedValue({ id: "u1", app_metadata: { provider: "email" } });
+    getFreshUser.mockResolvedValue({ id: "u1", app_metadata: { provider: "email" } });
     await expect(updatePasswordAction({ password: "new-password-1" })).resolves.toEqual({ ok: true });
     expect(auth.updateUser).toHaveBeenCalledWith({ password: "new-password-1" });
     expect(admin.auth.admin.updateUserById).not.toHaveBeenCalled();
   });
 
   it("ends the random-password state only after the new password is set", async () => {
-    getSessionUser.mockResolvedValue(flagged);
+    getFreshUser.mockResolvedValue(flagged);
     await expect(updatePasswordAction({ password: "new-password-1" })).resolves.toEqual({ ok: true });
     expect(admin.auth.admin.updateUserById).toHaveBeenCalledWith("u1", {
       app_metadata: { needs_password: false },
@@ -206,7 +206,7 @@ describe("updatePasswordAction", () => {
   });
 
   it("a refused password leaves the flag in place", async () => {
-    getSessionUser.mockResolvedValue(flagged);
+    getFreshUser.mockResolvedValue(flagged);
     auth.updateUser.mockResolvedValueOnce({
       data: { user: null },
       error: { status: 422, code: "weak_password", message: "x" },
@@ -220,7 +220,7 @@ describe("updatePasswordAction", () => {
   });
 
   it("an unexpected failure is reported and changes nothing", async () => {
-    getSessionUser.mockResolvedValue(flagged);
+    getFreshUser.mockResolvedValue(flagged);
     auth.updateUser.mockResolvedValueOnce({
       data: { user: null },
       error: { status: 500, code: "unexpected_failure", message: "x" },
@@ -234,7 +234,7 @@ describe("updatePasswordAction", () => {
   });
 
   it("the same password again finishes a retry whose flag update had failed", async () => {
-    getSessionUser.mockResolvedValue(flagged);
+    getFreshUser.mockResolvedValue(flagged);
     auth.updateUser.mockResolvedValueOnce({
       data: { user: null },
       error: { status: 422, code: "same_password", message: "x" },
@@ -244,7 +244,7 @@ describe("updatePasswordAction", () => {
   });
 
   it("the same password is refused for an account without the flag", async () => {
-    getSessionUser.mockResolvedValue({ id: "u1", app_metadata: {} });
+    getFreshUser.mockResolvedValue({ id: "u1", app_metadata: {} });
     auth.updateUser.mockResolvedValueOnce({
       data: { user: null },
       error: { status: 422, code: "same_password", message: "x" },
@@ -263,7 +263,7 @@ describe("updatePasswordAction", () => {
       })],
     ["there is no admin client", () => createAdminClient.mockReturnValue(null)],
   ])("the password counts as changed even when %s (reported)", async (_n, arrange) => {
-    getSessionUser.mockResolvedValue(flagged);
+    getFreshUser.mockResolvedValue(flagged);
     arrange();
     await expect(updatePasswordAction({ password: "new-password-1" })).resolves.toEqual({ ok: true });
     expect(captureError).toHaveBeenCalledTimes(1);
