@@ -8,7 +8,7 @@ import {
   reportAccountFailure,
   secureUnconfirmedAccount,
 } from "@/lib/account-password";
-import { getSessionUser } from "@/lib/auth";
+import { getFreshUser } from "@/lib/auth";
 import { TERMS_VERSION } from "@/lib/legal";
 import { captureError } from "@/lib/observability";
 import { rateLimit } from "@/lib/rate-limit";
@@ -194,7 +194,7 @@ export async function setInitialPassword(raw: unknown): Promise<SetInitialPasswo
   const parsed = initialPasswordSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: "invalid_input" };
 
-  const user = await getSessionUser();
+  const user = await getFreshUser();
   if (!user) return { ok: false, error: "unauthorized" };
   if (user.app_metadata?.needs_password !== true)
     return { ok: false, error: "forbidden" };

@@ -2,8 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
-import { createClient as createBrowserClient } from "@/lib/supabase/client";
-import { getRealtimeClient } from "@/lib/supabase/realtime";
+import { listen } from "@/lib/supabase/live";
 
 /**
  * Invisible, app-wide realtime listener that keeps the inbox list and the
@@ -30,12 +29,6 @@ export function MessagesLive({ userId }: { userId: string }) {
   }, [openConversationId]);
 
   useEffect(() => {
-    // Shared realtime client (one websocket per tab). RLS on `messages` only
-    // delivers rows from conversations this user participates in, so no
-    // per-conversation filter is needed (and the anon key alone would not pass
-    // RLS — the shared client is authorized with the user token in the module).
-    const rt = getRealtimeClient();
-
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     function onInsert(payload: { new: Record<string, unknown> }) {
       const row = payload.new as {
@@ -55,30 +48,23 @@ export function MessagesLive({ userId }: { userId: string }) {
       }, 400);
     }
 
-    const channel = rt.channel(`messages-live:${userId}`).on(
-      "postgres_changes",
-      {
-        event: "INSERT",
-        schema: "public",
-        table: "messages",
-      },
-      onInsert
+    // RLS on `messages` only delivers rows from conversations this user
+    // participates in, so no per-conversation filter is needed.
+    const stop = listen(`messages-live:${userId}`, (channel) =>
+      channel.on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "messages",
+        },
+        onInsert
+      )
     );
 
-    let cancelled = false;
-    (async () => {
-      const { data } = await createBrowserClient().auth.getSession();
-      if (cancelled || !data.session) return;
-      await rt.realtime.setAuth(data.session.access_token);
-      channel.subscribe();
-    })();
-
     return () => {
-      cancelled = true;
       if (debounceTimer) clearTimeout(debounceTimer);
-      // Remove only THIS channel — never disconnect the shared socket, which
-      // other components' channels multiplex over.
-      rt.removeChannel(channel);
+      stop();
     };
   }, [userId, router]);
 

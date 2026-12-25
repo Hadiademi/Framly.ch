@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
-import { createClient as createBrowserClient } from "@/lib/supabase/client";
-import { getRealtimeClient } from "@/lib/supabase/realtime";
+import { listen } from "@/lib/supabase/live";
 import type { NotificationItem } from "@/lib/actions/notifications";
 import { hrefFor } from "@/lib/notifications-href";
 import { NOTIFICATIONS_READ_EVENT } from "@/lib/notifications-events";
@@ -28,7 +27,8 @@ type Details = Pick<NotificationItem, "title" | "conversationId">;
  *  message, its conversation) so the toast can name it. */
 async function lookupDetails({ shootId, type }: NotificationItem): Promise<Details> {
   if (!shootId) return { title: null, conversationId: null };
-  const supabase = createBrowserClient();
+  const { createClient } = await import("@/lib/supabase/client");
+  const supabase = createClient();
   const [{ data: shoot }, { data: conversation }] = await Promise.all([
     supabase.from("shoots").select("title").eq("id", shootId).maybeSingle(),
     type === "message_received"
@@ -66,10 +66,6 @@ export function NotificationBell({
 
   // ── Realtime: live notifications for this user ─────────────────────
   useEffect(() => {
-    // Shared realtime client (one websocket per tab), authorized with the user
-    // token in the module. RLS on `notifications` filters by auth.uid(), which
-    // requires the user token, not the anon key.
-    const rt = getRealtimeClient();
     let cancelled = false;
 
     function onInsert(payload: { new: Record<string, unknown> }) {
@@ -124,29 +120,22 @@ export function NotificationBell({
       }
     }
 
-    const channel = rt.channel(`notif:${userId}`).on(
-      "postgres_changes",
-      {
-        event: "INSERT",
-        schema: "public",
-        table: "notifications",
-        filter: `user_id=eq.${userId}`,
-      },
-      onInsert
+    const stop = listen(`notif:${userId}`, (channel) =>
+      channel.on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "notifications",
+          filter: `user_id=eq.${userId}`,
+        },
+        onInsert
+      )
     );
-
-    (async () => {
-      const { data } = await createBrowserClient().auth.getSession();
-      if (cancelled || !data.session) return;
-      await rt.realtime.setAuth(data.session.access_token);
-      channel.subscribe();
-    })();
 
     return () => {
       cancelled = true;
-      // Remove only THIS channel — never disconnect the shared socket, which
-      // other components' channels multiplex over.
-      rt.removeChannel(channel);
+      stop();
       if (refreshTimer.current) clearTimeout(refreshTimer.current);
     };
   }, [userId]);

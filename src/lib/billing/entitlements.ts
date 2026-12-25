@@ -91,20 +91,21 @@ export async function getBidQuotaUsage(
   userId: string,
   now: Date
 ): Promise<{ plan: Plan; used: number; limit: number }> {
-  const row = await fetchSubRow(supabase, userId);
-  const entitlement = effectivePlan(row, now);
-
   // Anti-gaming: count bids of ALL statuses (withdrawn included) created this
   // Zurich-calendar month — otherwise a photographer could submit, withdraw,
   // and resubmit to bypass their quota for free. This does mean a withdrawn
   // bid still counts against the same month's quota; the trade-off is bounded
   // because "revive withdrawn" (submitBidAction) updates the existing row
   // in place rather than inserting a new one, so it never double-counts.
-  const { count } = await supabase
-    .from("bids")
-    .select("id", { count: "exact", head: true })
-    .eq("photographer_id", userId)
-    .gte("created_at", monthStartZurich(now).toISOString());
+  const [row, { count }] = await Promise.all([
+    fetchSubRow(supabase, userId),
+    supabase
+      .from("bids")
+      .select("id", { count: "exact", head: true })
+      .eq("photographer_id", userId)
+      .gte("created_at", monthStartZurich(now).toISOString()),
+  ]);
+  const entitlement = effectivePlan(row, now);
 
   return { plan: entitlement.plan, used: count ?? 0, limit: monthlyQuota(entitlement.plan) };
 }

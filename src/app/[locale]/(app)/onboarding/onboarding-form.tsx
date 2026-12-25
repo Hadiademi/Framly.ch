@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
-import { useRouter } from "@/i18n/navigation";
+import { useGo } from "@/lib/use-go";
 import { ChipMultiSelect } from "@/components/chip-multi-select";
 import { Field, fieldLabelClass } from "@/components/kit/field";
 import { MapDot, MIDDLE, SwissMap } from "@/components/kit/map";
@@ -70,7 +70,7 @@ export default function OnboardingForm({
   const { celebrate } = useMoment();
   const { toast } = useToast();
   const locale = useLocale();
-  const router = useRouter();
+  const { go, going } = useGo();
 
   const [specialties, setSpecialties] = useState<string[]>(initial.specialties);
   const [disciplines, setDisciplines] = useState<string[]>(initial.disciplines);
@@ -247,8 +247,7 @@ export default function OnboardingForm({
           secondary: { label: tWelcome("overview") },
         });
       }
-      router.push(isEdit ? "/profile" : "/home");
-      router.refresh();
+      go(isEdit ? "/profile" : "/home");
     } else {
       setSaveError(tErr(errorKey(result.error)));
     }
@@ -349,8 +348,6 @@ export default function OnboardingForm({
                     fill
                     sizes="200px"
                     className="object-cover"
-                    // Local Supabase answers on http://127.0.0.1, which Next refuses to fetch.
-                    unoptimized={item.url.startsWith("http://")}
                   />
                   <button
                     type="button"
@@ -403,7 +400,7 @@ export default function OnboardingForm({
         <Button
           size="lg"
           className="ml-auto lg:min-w-[220px]"
-          pending={saving}
+          pending={saving || going}
           data-testid={last ? "onboarding-finish" : "onboarding-next"}
           onClick={last ? handleFinish : handleNext}
         >

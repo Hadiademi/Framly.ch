@@ -4,7 +4,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { localizedZodResolver } from "@/lib/validation/resolver";
 import { useValidationMessage } from "@/lib/validation/use-validation-message";
 import { useTranslations, useLocale } from "next-intl";
-import { useRouter } from "@/i18n/navigation";
+import { useGo } from "@/lib/use-go";
 import { registerAction } from "@/lib/actions/auth";
 import { registerSchema, type RegisterInput } from "@/lib/validation/auth";
 import { errorKey } from "@/lib/error-messages";
@@ -32,7 +32,7 @@ export default function RegisterForm({
   const validationMessage = useValidationMessage();
   const tErr = useTranslations("errors");
   const locale = useLocale() as RegisterInput["locale"];
-  const router = useRouter();
+  const { go, going } = useGo();
   const [serverError, setServerError] = useState<string | null>(null);
 
   const {
@@ -62,8 +62,7 @@ export default function RegisterForm({
       track("signup");
       // Always land on the login page. `registered` = account is ready to use;
       // `confirm` = email confirmation is required first.
-      router.push(result.session ? "/login?registered=1" : "/login?confirm=1");
-      router.refresh();
+      go(result.session ? "/login?registered=1" : "/login?confirm=1");
     } else {
       setServerError(tErr(errorKey(result.error)));
     }
@@ -129,7 +128,7 @@ export default function RegisterForm({
             {serverError}
           </p>
         )}
-        <Button type="submit" size="lg" data-testid="register-submit" pending={isSubmitting}>
+        <Button type="submit" size="lg" data-testid="register-submit" pending={isSubmitting || going}>
           {t("submitRegister")}
         </Button>
       </form>

@@ -2,6 +2,8 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { FALLBACK_SIZE, fetchPhotoSize, type StoredPhoto } from "@/lib/portfolio-photo";
+import { getSessionUser } from "@/lib/auth";
+import { signForViewer } from "@/lib/signed-photos";
 import { SIGNED_WINDOW_S, signedWindow } from "@/lib/signed-window";
 import { createPublicClient } from "@/lib/supabase/public";
 
@@ -9,7 +11,9 @@ import { createPublicClient } from "@/lib/supabase/public";
 export type ShootRef = StoredPhoto & { id: string };
 
 async function sign(supabase: SupabaseClient, paths: string[]): Promise<[string, string][]> {
-  const { data } = await supabase.storage.from("shoot-refs").createSignedUrls(paths, 3600);
+  const { data, error } = await supabase.storage.from("shoot-refs").createSignedUrls(paths, 3600);
+  // Thrown, so that a failure is not remembered.
+  if (error) throw error;
   return (data ?? []).flatMap((x) => (x.path && x.signedUrl ? [[x.path, x.signedUrl]] : []));
 }
 
@@ -47,10 +51,12 @@ export async function getShootRefs(
   if (rows.length === 0) return [];
 
   const paths = rows.map((r) => r.storage_path);
-  const urls = new Map(open ? await signPublic(paths) : []);
+  const urls = new Map(open ? await signPublic(paths).catch(() => []) : []);
   const missing = paths.filter((p) => !urls.has(p));
-  if (missing.length > 0) {
-    for (const [path, url] of await sign(supabase, missing)) urls.set(path, url);
+  const viewer = missing.length > 0 ? await getSessionUser() : null;
+  if (viewer) {
+    const own = await signForViewer(supabase, "shoot-refs", viewer.id, missing);
+    for (const [path, url] of own) urls.set(path, url);
   }
 
   const refs = await Promise.all(

@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Link } from "@/i18n/navigation";
-import { createClient as createBrowserClient } from "@/lib/supabase/client";
-import { getRealtimeClient } from "@/lib/supabase/realtime";
+import { listen } from "@/lib/supabase/live";
 import { downscaleImage } from "@/lib/image-downscale";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
@@ -109,8 +109,6 @@ export function MessageThread({
   }, [thread.id]);
 
   useEffect(() => {
-    // One socket per tab, shared; this thread opens its own channel on it.
-    const rt = getRealtimeClient();
     let cancelled = false;
 
     async function addImageUrl(id: string) {
@@ -119,9 +117,8 @@ export function MessageThread({
       setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, imageUrl: res.url } : m)));
     }
 
-    const channel = rt
-      .channel(`thread:${thread.id}`)
-      .on(
+    const add = (channel: RealtimeChannel) =>
+      channel.on(
         "postgres_changes",
         {
           event: "INSERT",
@@ -178,30 +175,21 @@ export function MessageThread({
         }
       );
 
-    (async () => {
-      const { data } = await createBrowserClient().auth.getSession();
-      if (cancelled || !data.session) return;
-      await rt.realtime.setAuth(data.session.access_token);
-      channel.subscribe(async (status) => {
-        // A phone in the pocket loses the socket and its token runs out: take
-        // a fresh one and fetch what was missed meanwhile.
-        if (cancelled || (status !== "CHANNEL_ERROR" && status !== "TIMED_OUT")) return;
-        const { data: now } = await createBrowserClient().auth.getSession();
-        if (now.session) await rt.realtime.setAuth(now.session.access_token);
-        const fresh = await getThread(thread.id);
-        if (cancelled || !fresh) return;
-        setMessages((prev) => {
-          const known = new Set(prev.map((m) => m.id));
-          const missed = fresh.messages.filter((m) => !known.has(m.id));
-          return missed.length ? [...prev, ...missed] : prev;
-        });
+    async function catchUp() {
+      const fresh = await getThread(thread.id);
+      if (cancelled || !fresh) return;
+      setMessages((prev) => {
+        const known = new Set(prev.map((m) => m.id));
+        const missed = fresh.messages.filter((m) => !known.has(m.id));
+        return missed.length ? [...prev, ...missed] : prev;
       });
-    })();
+    }
+
+    const stop = listen(`thread:${thread.id}`, add, () => void catchUp());
 
     return () => {
       cancelled = true;
-      // Only this channel: others share the socket.
-      rt.removeChannel(channel);
+      stop();
     };
   }, [thread.id, thread.meId, thread.otherId]);
 
@@ -472,7 +460,7 @@ export function MessageThread({
         />
       )}
       {zoomed ? (
-        <ImageLightbox src={zoomed} alt={t("photoAlt")} onClose={() => setZoomed(null)} />
+        <ImageLightbox photo={zoomed} alt={t("photoAlt")} onClose={() => setZoomed(null)} />
       ) : null}
     </>
   );

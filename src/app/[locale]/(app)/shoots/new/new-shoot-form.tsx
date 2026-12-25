@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useForm, useWatch, type FieldErrors } from "react-hook-form";
 import { localizedZodResolver } from "@/lib/validation/resolver";
 import { useLocale, useTranslations } from "next-intl";
-import { useRouter } from "@/i18n/navigation";
+import { useGo } from "@/lib/use-go";
 import { leadClass, linkClass, Section, TextLink, Title } from "@/components/kit/text";
 import { Button } from "@/components/ui/button";
 import { DetailsFields } from "@/components/shoot-form/details-fields";
@@ -139,7 +139,7 @@ export default function NewShootForm({
   const tErr = useTranslations("errors");
   const tKit = useTranslations("kit");
   const locale = useLocale();
-  const router = useRouter();
+  const { go, going } = useGo();
   // The props describe who opened the form. A correct email code signs the
   // visitor in and Next re-renders the page with new props; the form keeps
   // going on its own state (steps, account), and only the draft moves to the
@@ -478,8 +478,7 @@ export default function NewShootForm({
     const query = new URLSearchParams({ published: "1" });
     if (asked) query.set("fuer", asked.id);
     if (failed > 0) query.set("imgFailed", String(failed));
-    router.push(`/shoots/${result.id}?${query}`);
-    router.refresh();
+    go(`/shoots/${result.id}?${query}`);
   }
 
   async function publish() {
@@ -661,12 +660,12 @@ export default function NewShootForm({
             <PasswordStep
               email={verifiedEmail}
               displayName={verifiedName}
-              publishing={isSubmitting}
+              publishing={isSubmitting || going}
               onPasswordSet={onPasswordSet}
             />
           ) : (
             <p role="status" className={leadClass}>
-              {isSubmitting ? tAccount("publishing") : tAccount("ready")}
+              {isSubmitting || going ? tAccount("publishing") : tAccount("ready")}
             </p>
           )}
           {preview}
@@ -773,7 +772,7 @@ export default function NewShootForm({
               size="lg"
               data-main
               data-testid="shoot-submit"
-              pending={isSubmitting}
+              pending={isSubmitting || going}
             >
               {t("submit")}
             </Button>

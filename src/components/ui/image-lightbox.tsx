@@ -1,8 +1,15 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { linkClass } from "@/components/kit/text";
+import { photoSource } from "@/lib/photo-source";
+import type { StoredPhoto } from "@/lib/portfolio-photo";
+import { isPublicImage } from "@/lib/public-image";
+
+const PICTURE =
+  "object-contain p-3 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:p-6";
 
 /** A finger that moves less than this sideways was a tap. */
 const SWIPE = 40;
@@ -13,19 +20,24 @@ const SWIPE = 40;
  * tap on the photo goes on to the next one, or closes when there is only one.
  */
 export function ImageLightbox({
-  src,
+  photo,
+  nextSrc,
   alt,
   caption,
   steps,
   onClose,
 }: {
-  src: string;
+  /** An address, or a stored photo, whose preview stands there until it has loaded. */
+  photo: string | StoredPhoto;
+  /** The photo one tap further: fetched ahead, so that the tap shows it at once. */
+  nextSrc?: string;
   alt?: string;
   caption?: string | null;
   /** One of several photos: `at` counts from 0. Arrow keys and swiping work too. */
   steps?: { at: number; of: number; go: (by: 1 | -1) => void };
   onClose: () => void;
 }) {
+  const src = typeof photo === "string" ? photo : photo.src;
   const t = useTranslations("kit");
   const tCommon = useTranslations("common");
   const ref = useRef<HTMLDialogElement>(null);
@@ -55,14 +67,31 @@ export function ImageLightbox({
       className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none flex-col bg-[#0a0a0a] p-0 text-white open:flex"
     >
       <div className="relative min-h-0 flex-1">
-        {/* The stored file itself: it is shown as large as it gets. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={src}
+        {/* As large as the screen needs it; a private photo is the stored file. */}
+        <Image
+          key={src}
+          {...(typeof photo === "string" ? { src } : photoSource(photo))}
           alt={alt ?? ""}
-          decoding="async"
-          className="absolute inset-0 h-full w-full object-contain p-3 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:p-6"
+          fill
+          sizes="100vw"
+          loading="eager"
+          unoptimized={!isPublicImage(src)}
+          className={PICTURE}
+          style={{ objectFit: "contain", backgroundOrigin: "content-box" }}
         />
+        {nextSrc && nextSrc !== src && isPublicImage(nextSrc) ? (
+          <Image
+            key={`next ${nextSrc}`}
+            src={nextSrc}
+            alt=""
+            fill
+            sizes="100vw"
+            loading="eager"
+            fetchPriority="low"
+            aria-hidden="true"
+            className={`${PICTURE} invisible`}
+          />
+        ) : null}
         <button
           type="button"
           aria-label={steps ? t("nextPhoto") : tCommon("close")}

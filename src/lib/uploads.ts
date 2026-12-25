@@ -26,3 +26,12 @@ export function isAllowedImage(file: { type: string; size: number }): boolean {
     (ALLOWED_IMAGE_TYPES as readonly string[]).includes(file.type)
   );
 }
+
+/**
+ * Seconds a photo in a PUBLIC bucket may stay in caches: 31 days. The image
+ * optimizer keeps its resized copies as long as the original says, and a new
+ * upload always has a new name, so nobody sees an old photo. Not longer,
+ * because the copies of a deleted photo live on until then. Private photos
+ * keep the short default.
+ */
+export const PUBLIC_PHOTO_MAX_AGE = "2678400";

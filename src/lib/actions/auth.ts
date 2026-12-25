@@ -9,7 +9,7 @@ import {
 import { dbError } from "@/lib/action-error";
 import { redirect } from "@/i18n/navigation";
 import { getLocale } from "next-intl/server";
-import { getSessionUser } from "@/lib/auth";
+import { getFreshUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -173,7 +173,7 @@ export async function forgotPasswordAction(
 export async function updatePasswordAction(raw: unknown): Promise<ActionResult> {
   const parsed = resetPasswordSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: "invalid_input" };
-  const user = await getSessionUser();
+  const user = await getFreshUser();
   if (!user) return { ok: false, error: "unauthorized" };
   const randomState = user.app_metadata?.needs_password === true;
 

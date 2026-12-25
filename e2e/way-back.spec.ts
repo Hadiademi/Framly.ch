@@ -2,8 +2,8 @@
 import { expect, test } from "@playwright/test";
 import { SEED, fillWhereAndWhen } from "./helpers";
 
-// Booked in the seed, so only the two people in it may see it.
-const BOOKED = "a0000000-0000-0000-0001-000000000001";
+// Booked and done in the seed, so only the two people in it may see it.
+const BOOKED = "a0000000-0000-0000-0001-000000000006";
 
 test.describe("finding the way back", () => {
   test("a link from an e-mail leads through signing in to the shoot", async ({ page }) => {

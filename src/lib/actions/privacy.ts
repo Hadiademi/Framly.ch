@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { getSessionUser } from "@/lib/auth";
+import { getFreshUser } from "@/lib/auth";
 import { captureError } from "@/lib/observability";
 
 type ErrResult = { ok: false; error: string };
@@ -77,7 +77,7 @@ async function fetchAllRows<T>(
 export async function exportMyData(): Promise<
   { ok: true; data: Record<string, unknown> } | ErrResult
 > {
-  const user = await getSessionUser();
+  const user = await getFreshUser();
   if (!user) return { ok: false, error: "unauthorized" };
 
   const supabase = await createClient();

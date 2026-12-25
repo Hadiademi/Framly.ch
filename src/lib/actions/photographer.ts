@@ -2,7 +2,7 @@
 
 import { dbError } from "@/lib/action-error";
 import { revalidatePath, revalidateTag } from "next/cache";
-import { expirePhotographerImages } from "@/lib/photographer-cache";
+import { expirePhotographerImages, refreshPhotographerPhotos } from "@/lib/photographer-cache";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser, getProfile } from "@/lib/auth";
 import {
@@ -11,7 +11,7 @@ import {
   portfolioCaptionSchema,
   type PhotographerDetailsInput,
 } from "@/lib/validation/photographer";
-import { isAllowedImage } from "@/lib/uploads";
+import { isAllowedImage, PUBLIC_PHOTO_MAX_AGE } from "@/lib/uploads";
 import { legacyLinkColumns } from "@/lib/links";
 
 type OkResult<T extends object = object> = { ok: true } & T;
@@ -158,7 +158,11 @@ export async function addPortfolioImage(
 
   const { error: uploadError } = await supabase.storage
     .from("portfolio")
-    .upload(path, file, { contentType: file.type, upsert: false });
+    .upload(path, file, {
+      contentType: file.type,
+      cacheControl: PUBLIC_PHOTO_MAX_AGE,
+      upsert: false,
+    });
 
   if (uploadError) return { ok: false, error: dbError(uploadError, "photographer") };
 
@@ -189,7 +193,7 @@ export async function addPortfolioImage(
     .from("portfolio")
     .getPublicUrl(path);
 
-  revalidateTag(`photographer:${user.id}`, "max");
+  refreshPhotographerPhotos(user.id);
 
   return { ok: true, id: inserted.id, path, url: urlData.publicUrl };
 }
@@ -242,7 +246,11 @@ export async function setCoverImage(
   const path = `${user.id}/cover/${crypto.randomUUID()}.${safeImageExt(file)}`;
   const { error: uploadError } = await supabase.storage
     .from("portfolio")
-    .upload(path, file, { contentType: file.type, upsert: false });
+    .upload(path, file, {
+      contentType: file.type,
+      cacheControl: PUBLIC_PHOTO_MAX_AGE,
+      upsert: false,
+    });
   if (uploadError) return { ok: false, error: dbError(uploadError, "photographer") };
 
   const { error: updErr } = await supabase
@@ -337,7 +345,7 @@ export async function reorderPortfolioImages(
   if (failed?.error)
     return { ok: false, error: dbError(failed.error, "photographer") };
 
-  revalidateTag(`photographer:${user.id}`, "max");
+  refreshPhotographerPhotos(user.id);
   revalidatePath("/[locale]/(app)/profile", "page");
   return { ok: true };
 }

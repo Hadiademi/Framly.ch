@@ -37,7 +37,7 @@ export default async function EditShootPage({
     return null;
   }
 
-  const covers = await getShootCoverUrls(supabase, [id]);
+  const covers = await getShootCoverUrls(supabase, [id], profile.id);
 
   const initial = {
     title: shoot.title,

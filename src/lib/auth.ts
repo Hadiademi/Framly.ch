@@ -1,7 +1,30 @@
 import { cache } from "react";
+import { readClaims } from "@/lib/supabase/claims";
 import { createClient } from "@/lib/supabase/server";
 
-export const getSessionUser = cache(async () => {
+/**
+ * Who is signed in, read from the session token. Its signature is checked
+ * right here (getClaims), without the trip to the auth server that getUser()
+ * makes: that trip used to cost every page and every action twice.
+ *
+ * Only the id, on purpose. The rest of the token is as old as the token (up
+ * to an hour), and so is the answer itself: an account deleted or signed out
+ * elsewhere still has an id here until then. The database sees it the same
+ * way (RLS reads the same token), and suspension is read from the profile.
+ * Whoever needs more asks getFreshUser().
+ */
+export const getSessionUser = cache(async (): Promise<{ id: string } | null> => {
+  const supabase = await createClient();
+  const claims = await readClaims(supabase);
+  return claims ? { id: claims.sub } : null;
+});
+
+/**
+ * The account as the auth server knows it now: for the e-mail address, for
+ * `needs_password`, before an account is deleted, and where "signed in" must
+ * not be out of date (a page that sends signed-in people away).
+ */
+export const getFreshUser = cache(async () => {
   const supabase = await createClient();
   const {
     data: { user },
@@ -27,7 +50,9 @@ export const getProfile = cache(async () => {
   // installed postgrest-js version it collapses `data`'s inferred type to
   // `null`-only for this function shape (verified empirically).
   const { data } = await supabase.rpc("current_profile");
-  return data;
+  // For an account that no longer exists the database answers with a row of
+  // nulls, not with nothing; its token may still be good for a while.
+  return data?.id ? data : null;
 });
 
 /**

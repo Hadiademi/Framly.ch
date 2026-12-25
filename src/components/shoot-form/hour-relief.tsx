@@ -21,7 +21,10 @@ export function HourRelief({ hour }: { hour: number | null }) {
     if (!wanted || !canvas.current) return;
     const current = new ReliefPlayer(canvas.current, theme, () => setDrawn(theme));
     player.current = current;
-    void current.load().then(() => current.draw());
+    void current.load().then(() => {
+      current.draw();
+      void current.refine();
+    });
     return () => current.stop();
   }, [theme, wanted]);
 

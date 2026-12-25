@@ -15,7 +15,7 @@ const { createClient } = vi.hoisted(() => ({ createClient: vi.fn() }));
 const { captureError } = vi.hoisted(() => ({ captureError: vi.fn() }));
 const { revalidateTag } = vi.hoisted(() => ({ revalidateTag: vi.fn() }));
 
-vi.mock("@/lib/auth", () => ({ getSessionUser }));
+vi.mock("@/lib/auth", () => ({ getSessionUser, getFreshUser: getSessionUser }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient }));
 vi.mock("@/lib/stripe", () => ({ getStripe }));
 vi.mock("@/lib/supabase/server", () => ({ createClient }));

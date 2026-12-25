@@ -69,7 +69,8 @@ test.describe("admin shoot moderation", () => {
     const row = admin.getByTestId(`admin-shoot-${shootId}`);
     await expect(row).toBeVisible();
     await row.getByTestId("admin-shoot-suspend").click();
-    await expect(row.getByTestId("admin-shoot-suspend")).toHaveText("Auftrag sperren");
+    // Lifted, it leaves this list, which only has the suspended ones.
+    await expect(row).toHaveCount(0);
     expect(await landingLinksTo(visitor, shootId)).toBe(true);
 
     // Deleted for good from the list.

@@ -16,7 +16,7 @@ const { revalidatePath, revalidateTag } = vi.hoisted(() => ({
 }));
 const { notifyEmail } = vi.hoisted(() => ({ notifyEmail: vi.fn() }));
 
-vi.mock("@/lib/auth", () => ({ getProfile }));
+vi.mock("@/lib/auth", () => ({ getProfile, getFreshUser: async () => ({ id: "admin" }) }));
 vi.mock("@/lib/email", () => ({ notifyEmail }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient }));
 vi.mock("next/cache", () => ({ revalidatePath, revalidateTag }));

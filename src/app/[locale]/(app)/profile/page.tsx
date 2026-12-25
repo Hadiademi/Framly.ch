@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getLocale } from "next-intl/server";
 import { redirect } from "@/i18n/navigation";
-import { getProfile, getSessionUser } from "@/lib/auth";
+import { getFreshUser, getProfile } from "@/lib/auth";
 import { NOINDEX } from "@/lib/seo-indexing";
 import { createClient } from "@/lib/supabase/server";
 import { ClientAccount } from "./client-account";
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ProfilePage() {
   const [user, account, locale] = await Promise.all([
-    getSessionUser(),
+    getFreshUser(),
     getProfile(),
     getLocale(),
   ]);

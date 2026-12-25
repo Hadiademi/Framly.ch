@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { getLocale } from "next-intl/server";
 import { redirect } from "@/i18n/navigation";
-import { getProfile } from "@/lib/auth";
+import { getFreshUser, getProfile } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -15,8 +15,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * anything. Server actions keep their own requireAdmin() in actions/admin.ts.
  */
 export const requireAdminProfile = cache(async () => {
-  const [profile, locale] = await Promise.all([getProfile(), getLocale()]);
-  if (!profile) return redirect({ href: "/login", locale });
+  // Asks the auth server too: a session ended elsewhere ends here at once.
+  const [user, profile, locale] = await Promise.all([getFreshUser(), getProfile(), getLocale()]);
+  if (!user || !profile) return redirect({ href: "/login", locale });
   if (!profile.is_admin) return redirect({ href: "/home", locale });
   return profile;
 });

@@ -33,6 +33,9 @@ self.addEventListener("activate", (event) => {
       await Promise.all(
         keys.filter((k) => k !== OFFLINE_CACHE).map((k) => caches.delete(k)),
       );
+      // Opening a page need not wait until this worker has started (up to a few
+      // hundred ms on a phone): the browser sends the request meanwhile.
+      await self.registration.navigationPreload?.enable();
       await self.clients.claim();
     })(),
   );
@@ -49,8 +52,8 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     (async () => {
       try {
-        // Always try the live network first.
-        return await fetch(request);
+        // Always the live network first; the browser may have asked it already.
+        return (await event.preloadResponse) ?? (await fetch(request));
       } catch {
         // Network unreachable → serve the branded offline page.
         const cache = await caches.open(OFFLINE_CACHE);

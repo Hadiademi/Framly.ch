@@ -5,7 +5,8 @@ import { useForm } from "react-hook-form";
 import { localizedZodResolver } from "@/lib/validation/resolver";
 import { useValidationMessage } from "@/lib/validation/use-validation-message";
 import { useTranslations } from "next-intl";
-import { Link, useRouter } from "@/i18n/navigation";
+import { Link } from "@/i18n/navigation";
+import { useGo } from "@/lib/use-go";
 import { AuthNotice } from "@/components/auth-shell";
 import { linkClass } from "@/components/kit/text";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,7 @@ import {
 export default function ResetPasswordForm() {
   const t = useTranslations("auth");
   const validationMessage = useValidationMessage();
-  const router = useRouter();
+  const { go, going } = useGo();
   const [hasSession, setHasSession] = useState<boolean | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -52,8 +53,7 @@ export default function ResetPasswordForm() {
     // user straight into the app rather than forcing a re-login. The toast
     // provider there is a different layout's, so the confirmation rides along
     // as ?flash= (see FlashToast).
-    router.push("/home?flash=passwordUpdated");
-    router.refresh();
+    go("/home?flash=passwordUpdated");
   }
 
   if (hasSession === false) {
@@ -87,7 +87,7 @@ export default function ResetPasswordForm() {
         size="lg"
         data-testid="reset-submit"
         disabled={hasSession === null}
-        pending={isSubmitting}
+        pending={isSubmitting || going}
       >
         {t("updatePassword")}
       </Button>

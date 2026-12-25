@@ -56,7 +56,7 @@ export function findOrphans(bucket, files, references, now) {
   };
 }
 
-async function listFiles(db, bucket, prefix = "") {
+export async function listFiles(db, bucket, prefix = "") {
   const files = [];
   for (let offset = 0; ; offset += PAGE) {
     const { data, error } = await db.storage
@@ -66,7 +66,7 @@ async function listFiles(db, bucket, prefix = "") {
     for (const entry of data) {
       const path = prefix ? `${prefix}/${entry.name}` : entry.name;
       if (entry.id === null) files.push(...(await listFiles(db, bucket, path)));
-      else files.push({ path, createdAt: entry.created_at ?? null });
+      else files.push({ path, createdAt: entry.created_at ?? null, metadata: entry.metadata });
     }
     if (data.length < PAGE) return files;
   }
@@ -102,7 +102,7 @@ async function check(db, bucket) {
   return { bucket, files: files.length, ...findOrphans(bucket, files, references, Date.now()) };
 }
 
-function credentials() {
+export function credentials() {
   const { SUPABASE_URL: url, SUPABASE_SERVICE_ROLE_KEY: key } = process.env;
   if (url || key) {
     if (!url || !key) throw new Error("Set both SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.");

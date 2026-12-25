@@ -4,7 +4,6 @@ import type { Database } from "@/lib/supabase/database.types";
 import { getConversations } from "@/lib/actions/messages";
 import { offerStage, type OfferStage } from "@/lib/offer-stage";
 import { getShootCoverUrls } from "@/lib/shoot-cover";
-import { getPublicShootCoverUrlsCached } from "@/lib/shoot-cover-cached";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 type Enums = Database["public"]["Enums"];
@@ -43,21 +42,19 @@ export async function getMyOffers(
   photographerId: string,
   today: string
 ): Promise<MyOffer[]> {
-  const { data } = await supabase
-    .from("bids")
-    .select(
-      "id,shoot_id,amount_chf,status,created_at,shoot:shoots!bids_shoot_id_fkey(id,title,location_city,canton,shoot_date,start_time,status,budget_min_chf,budget_max_chf)"
-    )
-    .eq("photographer_id", photographerId)
-    .order("created_at", { ascending: false });
-
-  const offers = data ?? [];
-  const { data: given } = offers.some((o) => !o.shoot)
-    ? await supabase.rpc("my_offered_shoots")
-    : { data: null };
+  const [{ data: offers }, { data: given }] = await Promise.all([
+    supabase
+      .from("bids")
+      .select(
+        "id,shoot_id,amount_chf,status,created_at,shoot:shoots!bids_shoot_id_fkey(id,title,location_city,canton,shoot_date,start_time,status,budget_min_chf,budget_max_chf)"
+      )
+      .eq("photographer_id", photographerId)
+      .order("created_at", { ascending: false }),
+    supabase.rpc("my_offered_shoots"),
+  ]);
   const givenBy = new Map((given ?? []).map((g) => [g.id, g]));
 
-  return offers.map((o) => ({
+  return (offers ?? []).map((o) => ({
     ...o,
     stage: offerStage(o.status, o.shoot, today),
     about: o.shoot ?? givenBy.get(o.shoot_id) ?? null,
@@ -73,21 +70,17 @@ export type OfferExtras = {
 
 export async function getOfferExtras(
   supabase: Supabase,
-  offers: readonly MyOffer[]
+  offers: readonly MyOffer[],
+  photographerId: string
 ): Promise<OfferExtras> {
   const ids = offers.flatMap((o) => (o.shoot ? [o.shoot.id] : []));
   const won = offers.some((o) => o.status === "accepted");
   const [covers, conversations] = await Promise.all([
-    getPublicShootCoverUrlsCached(ids),
+    getShootCoverUrls(supabase, ids, photographerId),
     won ? getConversations() : [],
   ]);
-  // The public ones are those of open shoots; a booked one is only for its photographer.
-  const own = await getShootCoverUrls(
-    supabase,
-    ids.filter((id) => !covers.has(id))
-  );
   return {
-    covers: new Map([...covers, ...own]),
+    covers,
     conversations: new Map(
       conversations.map((c) => [c.shootId, { id: c.id, unread: c.unreadCount }])
     ),

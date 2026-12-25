@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { MessagesLive } from "@/components/messages-live";
@@ -8,6 +9,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { getUnreadConversationCount } from "@/lib/actions/messages";
 import { getUnreadNotificationCount } from "@/lib/actions/notifications";
 import { initials } from "@/lib/name";
+import { isPublicImage } from "@/lib/public-image";
 import s from "./shell.module.css";
 
 /** Header of the signed-in app, and the tab bar at the bottom of a phone. */
@@ -65,8 +67,14 @@ export async function AppNav({
               data-testid="nav-profile"
             >
               {avatarUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={avatarUrl} alt="" width={40} height={40} decoding="async" />
+                <Image
+                  src={avatarUrl}
+                  alt=""
+                  width={40}
+                  height={40}
+                  loading="eager"
+                  unoptimized={!isPublicImage(avatarUrl)}
+                />
               ) : (
                 initials(displayName)
               )}

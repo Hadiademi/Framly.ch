@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { z } from "zod";
-import { getProfile, getSessionUser } from "@/lib/auth";
+import { getProfile, getFreshUser } from "@/lib/auth";
 import { ContactHelp } from "@/components/contact-help";
 import { Section } from "@/components/kit/text";
 import { PhotographerCannotPost } from "@/components/photographer-cannot-post";
@@ -51,7 +51,7 @@ export default async function NewShootPage({
   // the flag on the session user brings that step back.
   const params = await searchParams;
   const [user, asked, types] = await Promise.all([
-    profile ? getSessionUser() : null,
+    profile ? getFreshUser() : null,
     askedPhotographer(params.fuer),
     // The photos are an extra: without them the form still works.
     getLandingPhotographers().then(

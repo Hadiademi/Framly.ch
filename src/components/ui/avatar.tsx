@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import { initials as toInitials } from "@/lib/name";
+import { isPublicImage } from "@/lib/public-image";
 
 /**
  * Round avatar with a graceful fallback: if the image is missing or fails to
@@ -27,14 +29,13 @@ export function Avatar({
       style={{ width: size, height: size }}
     >
       {showImage ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={src!}
+        <Image
+          src={src}
           alt={name}
           width={size}
           height={size}
-          loading="lazy"
-          decoding="async"
+          sizes={`${size}px`}
+          unoptimized={!isPublicImage(src)}
           onError={() => setFailed(true)}
           className="h-full w-full object-cover"
         />
