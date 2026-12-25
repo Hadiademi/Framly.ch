@@ -2,7 +2,7 @@
 
 import { dbError } from "@/lib/action-error";
 import { revalidatePath, revalidateTag } from "next/cache";
-import { expirePhotographerImages } from "@/lib/photographer-cache";
+import { expirePhotographerImages, refreshPhotographerPhotos } from "@/lib/photographer-cache";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser, getProfile } from "@/lib/auth";
 import {
@@ -193,7 +193,7 @@ export async function addPortfolioImage(
     .from("portfolio")
     .getPublicUrl(path);
 
-  revalidateTag(`photographer:${user.id}`, "max");
+  refreshPhotographerPhotos(user.id);
 
   return { ok: true, id: inserted.id, path, url: urlData.publicUrl };
 }
@@ -345,7 +345,7 @@ export async function reorderPortfolioImages(
   if (failed?.error)
     return { ok: false, error: dbError(failed.error, "photographer") };
 
-  revalidateTag(`photographer:${user.id}`, "max");
+  refreshPhotographerPhotos(user.id);
   revalidatePath("/[locale]/(app)/profile", "page");
   return { ok: true };
 }

@@ -91,13 +91,14 @@ export function Offers({
           data-count={offers.length}
           data-testid={several ? "bid-compare-grid" : undefined}
         >
-          {sortBids(sortable, mode).map((offer) => (
+          {sortBids(sortable, mode).map((offer, i) => (
             <OfferCard
               key={offer.id}
               offer={offer}
               shootDate={shootDate}
               others={offers.length - 1}
               closed={closed}
+              eager={i < 2}
             />
           ))}
         </div>
@@ -112,12 +113,15 @@ function OfferCard({
   shootDate,
   others,
   closed,
+  eager,
 }: {
   offer: Offer;
   shootDate: string;
   /** How many more there are to choose from. */
   others: number;
   closed: boolean;
+  /** Its photo is in view when the page opens. */
+  eager: boolean;
 }) {
   const wide = others === 0;
   const t = useTranslations("shootDetail.offers");
@@ -139,7 +143,7 @@ function OfferCard({
       photo={person.photo}
       alt={tKit("photoBy", { name: person.name })}
       sizes={wide ? "(max-width: 999px) 100vw, 62vw" : "(max-width: 999px) 100vw, 50vw"}
-      eager
+      eager={eager}
     />
   ) : (
     <ReliefCrop

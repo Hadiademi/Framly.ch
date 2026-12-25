@@ -2,8 +2,7 @@ import "server-only";
 import { getConversations } from "@/lib/actions/messages";
 import { zurichDateString } from "@/lib/billing/zurich";
 import { locate } from "@/lib/locate";
-import { getShootCoverUrls } from "@/lib/shoot-cover";
-import { getPublicShootCoverUrlsCached } from "@/lib/shoot-cover-cached";
+import { signCovers } from "@/lib/shoot-cover";
 import { shootStage } from "@/lib/shoot-stage";
 import { createClient } from "@/lib/supabase/server";
 
@@ -13,53 +12,42 @@ import { createClient } from "@/lib/supabase/server";
  */
 export async function getClientShoots(clientId: string) {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("shoots")
-    .select(
-      "id,title,type,discipline,status,is_suspended,location_city,canton,shoot_date,start_time,duration_hours,budget_min_chf,budget_max_chf,created_at"
-    )
-    .eq("client_id", clientId)
-    .order("created_at", { ascending: false });
+  const [{ data }, conversations] = await Promise.all([
+    supabase
+      .from("shoots")
+      .select(
+        `id,title,type,discipline,status,is_suspended,location_city,canton,shoot_date,start_time,duration_hours,budget_min_chf,budget_max_chf,created_at,
+        bids!bids_shoot_id_fkey(status,photographer:profiles!bids_photographer_id_fkey(display_name,city,canton)),
+        invitations:shoot_invitations(shoot_id),
+        review:reviews(rating),
+        images:shoot_images(shoot_id,storage_path,sort_order,created_at)`
+      )
+      .eq("client_id", clientId)
+      .in("bids.status", ["pending", "accepted"])
+      .order("created_at", { ascending: false }),
+    getConversations(),
+  ]);
   const shoots = data ?? [];
-  if (shoots.length === 0) return [];
-
-  const ids = shoots.map((s) => s.id);
-  const booked = shoots.some((s) => s.status === "assigned" || s.status === "completed");
-  const [{ data: bids }, { data: invitations }, { data: reviews }, conversations, covers] =
-    await Promise.all([
-      supabase
-        .from("bids")
-        .select(
-          "shoot_id, status, photographer:profiles!bids_photographer_id_fkey(display_name, city, canton)"
-        )
-        .in("shoot_id", ids)
-        .in("status", ["pending", "accepted"]),
-      supabase.from("shoot_invitations").select("shoot_id").in("shoot_id", ids),
-      supabase.from("reviews").select("shoot_id, rating").in("shoot_id", ids),
-      booked ? getConversations() : [],
-      getPublicShootCoverUrlsCached(ids),
-    ]);
-  // The public ones are those of open shoots; the others only their owner sees.
-  const own = await getShootCoverUrls(
+  const covers = await signCovers(
     supabase,
-    ids.filter((id) => !covers.has(id))
+    shoots.flatMap((s) => s.images),
+    clientId
   );
 
   const today = zurichDateString(new Date());
-  return shoots.map((shoot) => {
-    const theirs = (bids ?? []).filter((b) => b.shoot_id === shoot.id);
-    const offers = theirs.filter((b) => b.status === "pending").length;
-    const person = theirs.find((b) => b.status === "accepted")?.photographer ?? null;
+  return shoots.map(({ bids, invitations, review, images, ...shoot }) => {
+    const offers = bids.filter((b) => b.status === "pending").length;
+    const person = bids.find((b) => b.status === "accepted")?.photographer ?? null;
     const conversation = conversations.find((c) => c.shootId === shoot.id);
-    const rating = reviews?.find((r) => r.shoot_id === shoot.id)?.rating ?? null;
+    const rating = review?.rating ?? null;
     return {
       ...shoot,
       stage: shootStage({ ...shoot, offers, reviewed: rating !== null }, today),
       location: locate(shoot.location_city, shoot.canton),
-      cover: covers.get(shoot.id) ?? own.get(shoot.id) ?? null,
+      cover: images.length > 0 ? (covers.get(shoot.id) ?? null) : null,
       /** Offers still waiting for an answer. */
       offers,
-      invited: (invitations ?? []).filter((i) => i.shoot_id === shoot.id).length,
+      invited: invitations.length,
       /** Who was booked; null as well when their account is gone. */
       booked: person && {
         name: person.display_name,

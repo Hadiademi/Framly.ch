@@ -36,6 +36,22 @@ export function firstPathPerShoot(rows: ShootImageRow[]): Map<string, string> {
   return out;
 }
 
+/** The covers among these rows, which the database has just shown to `viewerId`. */
+export async function signCovers(
+  supabase: SupabaseClient,
+  rows: ShootImageRow[],
+  viewerId: string
+): Promise<Map<string, string>> {
+  const first = firstPathPerShoot(rows);
+  const urls = await signForViewer(supabase, "shoot-refs", viewerId, [...first.values()]);
+  const covers = new Map<string, string>();
+  for (const [id, path] of first) {
+    const url = urls.get(path);
+    if (url) covers.set(id, url);
+  }
+  return covers;
+}
+
 /**
  * Signed cover URL (1h) per shoot that has an uploaded image the viewer is
  * allowed to see. Shoots without one simply have no entry. Never throws: a
@@ -55,18 +71,11 @@ export async function getShootCoverUrls(
       .from("shoot_images")
       .select("shoot_id, storage_path, sort_order, created_at")
       .in("shoot_id", shootIds);
+    if (viewerId) return signCovers(supabase, (rows as ShootImageRow[]) ?? [], viewerId);
     const first = firstPathPerShoot((rows as ShootImageRow[]) ?? []);
     if (first.size === 0) return covers;
 
     const paths = [...first.values()];
-    if (viewerId) {
-      const urls = await signForViewer(supabase, "shoot-refs", viewerId, paths);
-      for (const [id, path] of first) {
-        const url = urls.get(path);
-        if (url) covers.set(id, url);
-      }
-      return covers;
-    }
     const { data: signed } = await supabase.storage
       .from("shoot-refs")
       .createSignedUrls(paths, 3600);

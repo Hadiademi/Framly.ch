@@ -53,7 +53,7 @@ export default async function MyBidsPage() {
     );
   }
 
-  const extras = await getOfferExtras(supabase, offers);
+  const extras = await getOfferExtras(supabase, offers, profile.id);
   const waiting = offers.filter((o) => o.stage === "waiting");
   const booked = offers
     .filter((o) => o.stage === "booked")

@@ -1,4 +1,5 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
 import { createPublicClient } from "@/lib/supabase/public";
 import { getStoredPhoto, type StoredPhoto } from "@/lib/portfolio-photo";
 
@@ -11,10 +12,23 @@ export async function getLeadPhotos(
   photographerIds: readonly string[],
   perPerson = 1
 ): Promise<Map<string, StoredPhoto[]>> {
-  const ids = [...new Set(photographerIds)];
+  const ids = [...new Set(photographerIds)].sort();
   if (ids.length === 0) return new Map();
+  return new Map(await readLeadPhotos(ids, perPerson).catch(() => []));
+}
+
+/** As fresh as the directory these people come from, and renewed along with it. */
+const readLeadPhotos = unstable_cache(queryLeadPhotos, ["lead-photos"], {
+  revalidate: 120,
+  tags: ["photographers-directory"],
+});
+
+async function queryLeadPhotos(
+  ids: string[],
+  perPerson: number
+): Promise<[string, StoredPhoto[]][]> {
   const supabase = createPublicClient();
-  const [{ data: images }, { data: covers }] = await Promise.all([
+  const [{ data: images, error }, { data: covers, error: coversError }] = await Promise.all([
     supabase
       .from("portfolio_images")
       .select("photographer_id, storage_path")
@@ -23,6 +37,8 @@ export async function getLeadPhotos(
       .order("created_at", { ascending: true }),
     supabase.from("photographer_details").select("profile_id, cover_path").in("profile_id", ids),
   ]);
+  // Thrown, so that a failure is not remembered.
+  if (error ?? coversError) throw error ?? coversError;
 
   const paths = new Map<string, string[]>();
   for (const { photographer_id, storage_path } of images ?? []) {
@@ -32,9 +48,10 @@ export async function getLeadPhotos(
   for (const { profile_id, cover_path } of covers ?? []) {
     if (cover_path && !paths.has(profile_id)) paths.set(profile_id, [cover_path]);
   }
-  return new Map(
-    await Promise.all(
-      [...paths].map(async ([id, own]) => [id, await Promise.all(own.map(getStoredPhoto))] as const)
-    )
+  return Promise.all(
+    [...paths].map(async ([id, own]): Promise<[string, StoredPhoto[]]> => [
+      id,
+      await Promise.all(own.map(getStoredPhoto)),
+    ])
   );
 }
