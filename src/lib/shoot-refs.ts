@@ -11,7 +11,9 @@ import { createPublicClient } from "@/lib/supabase/public";
 export type ShootRef = StoredPhoto & { id: string };
 
 async function sign(supabase: SupabaseClient, paths: string[]): Promise<[string, string][]> {
-  const { data } = await supabase.storage.from("shoot-refs").createSignedUrls(paths, 3600);
+  const { data, error } = await supabase.storage.from("shoot-refs").createSignedUrls(paths, 3600);
+  // Thrown, so that a failure is not remembered.
+  if (error) throw error;
   return (data ?? []).flatMap((x) => (x.path && x.signedUrl ? [[x.path, x.signedUrl]] : []));
 }
 
@@ -49,7 +51,7 @@ export async function getShootRefs(
   if (rows.length === 0) return [];
 
   const paths = rows.map((r) => r.storage_path);
-  const urls = new Map(open ? await signPublic(paths) : []);
+  const urls = new Map(open ? await signPublic(paths).catch(() => []) : []);
   const missing = paths.filter((p) => !urls.has(p));
   const viewer = missing.length > 0 ? await getSessionUser() : null;
   if (viewer) {

@@ -47,6 +47,7 @@
 }
 .links [data-pending]:not([aria-current])::after,
 .tabs [data-pending]:not([aria-current])::after {
+  content: ".";
   content: "." / "";
   color: var(--accent);
 }

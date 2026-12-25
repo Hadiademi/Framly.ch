@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { loginHref, readNext } from "@/lib/login-next";
+import { readClaims } from "./claims";
 import type { Database } from "./database.types";
 
 const LOCALES = ["de", "fr", "en"] as const;
@@ -43,7 +44,7 @@ export async function updateSession(
 
   // Refreshes the auth token if expired, and checks its signature without
   // asking the auth server (see getSessionUser). Do not remove.
-  const { data: session } = await supabase.auth.getClaims();
+  const session = await readClaims(supabase);
 
   // Route gating: redirect unauthenticated users away from protected paths.
   const segments = request.nextUrl.pathname.split("/").filter(Boolean);

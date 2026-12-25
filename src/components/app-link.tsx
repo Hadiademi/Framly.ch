@@ -10,11 +10,14 @@ import { Link as IntlLink } from "@/i18n/next-intl-navigation";
  * 300 ms, longer than most of our pages take). Until then the link itself
  * carries `data-pending`: a tab becomes the open one right away, any other
  * link steps back once it takes a moment (globals.css, shell.module.css).
+ *
+ * Nothing is fetched ahead: our pages are made for each request, so Next only
+ * got their outline. That was up to 38 requests a page and no faster.
  */
-export function Link({ children, ...props }: ComponentProps<typeof IntlLink>) {
+export function Link({ children, prefetch = false, ...props }: ComponentProps<typeof IntlLink>) {
   const [pending, setPending] = useState(false);
   return (
-    <IntlLink {...props} data-pending={pending || undefined}>
+    <IntlLink {...props} prefetch={prefetch} data-pending={pending || undefined}>
       {children}
       <Watch onChange={setPending} />
     </IntlLink>

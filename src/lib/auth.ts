@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { readClaims } from "@/lib/supabase/claims";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -14,8 +15,8 @@ import { createClient } from "@/lib/supabase/server";
  */
 export const getSessionUser = cache(async (): Promise<{ id: string } | null> => {
   const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  return data ? { id: data.claims.sub } : null;
+  const claims = await readClaims(supabase);
+  return claims ? { id: claims.sub } : null;
 });
 
 /**

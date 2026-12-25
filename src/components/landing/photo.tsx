@@ -1,6 +1,7 @@
 import Image from "next/image";
 import type { LandingPhoto } from "@/lib/landing-photographers";
 import { photoSource } from "@/lib/photo-source";
+import { isOwnImage } from "@/lib/public-image";
 
 /**
  * A portfolio photo at the size the layout needs, never larger than stored.
@@ -26,6 +27,7 @@ export function Photo({
     <Image
       {...photoSource(photo)}
       alt={alt}
+      unoptimized={!isOwnImage(photo.src)}
       sizes={sizes}
       className={className}
       style={style}

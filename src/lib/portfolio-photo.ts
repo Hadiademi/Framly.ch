@@ -39,26 +39,25 @@ const readStoredSize = unstable_cache(fetchPhotoSize, ["portfolio-photo-size"], 
 /** A preview is a few hundred bytes; it goes into the page twice, so never more. */
 const MAX_PREVIEW_BYTES = 800;
 
-/** The photo in 16 px from our own image optimizer; null when there is none to be had. */
+/**
+ * The photo in 16 px from our own image optimizer; null when there is none to
+ * be had. Throws when it only took too long: the next visit then finds it.
+ */
 export async function fetchPreview(src: string): Promise<string | null> {
   const site = process.env.NEXT_PUBLIC_SITE_URL;
   if (!site) return null;
-  try {
-    const res = await fetch(`${site}/_next/image?url=${encodeURIComponent(src)}&w=16&q=75`, {
-      headers: { Accept: "image/webp" },
-      signal: AbortSignal.timeout(2_000),
-      cache: "no-store",
-    });
-    if (!res.ok || res.headers.get("content-type") !== "image/webp") return null;
-    const bytes = Buffer.from(await res.arrayBuffer());
-    if (bytes.length > MAX_PREVIEW_BYTES) return null;
-    return `data:image/webp;base64,${bytes.toString("base64")}`;
-  } catch {
-    return null;
-  }
+  const res = await fetch(`${site}/_next/image?url=${encodeURIComponent(src)}&w=16&q=75`, {
+    headers: { Accept: "image/webp" },
+    signal: AbortSignal.timeout(1_500),
+    cache: "no-store",
+  });
+  if (!res.ok || res.headers.get("content-type") !== "image/webp") return null;
+  const bytes = Buffer.from(await res.arrayBuffer());
+  if (bytes.length > MAX_PREVIEW_BYTES) return null;
+  return `data:image/webp;base64,${bytes.toString("base64")}`;
 }
 
-/** Kept for a day, then renewed in the background: that also heals a failure. */
+/** Kept for a day, then renewed in the background. */
 const readPreview = unstable_cache(fetchPreview, ["portfolio-photo-preview"], {
   revalidate: 86_400,
 });

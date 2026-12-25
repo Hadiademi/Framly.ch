@@ -34,6 +34,11 @@ describe("getSessionUser", () => {
     getClaims.mockResolvedValue({ data: null, error: new Error("invalid signature") });
     expect(await getSessionUser()).toBeNull();
   });
+
+  it("is null for a cookie that holds no token at all, instead of failing every page", async () => {
+    getClaims.mockRejectedValue(new SyntaxError("Unexpected token"));
+    expect(await getSessionUser()).toBeNull();
+  });
 });
 
 describe("getFreshUser", () => {

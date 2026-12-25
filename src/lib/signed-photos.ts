@@ -1,6 +1,7 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { captureError } from "@/lib/observability";
 import { SIGNED_WINDOW_S, signedWindow } from "@/lib/signed-window";
 
 /** How long a signed address works; always longer than it is handed out. */
@@ -32,5 +33,10 @@ export async function signForViewer(
     ["signed-photos", bucket, viewerId, signedWindow(), ...paths],
     { revalidate: SIGNED_WINDOW_S }
   );
-  return new Map(await sign().catch(() => []));
+  // The page works without its photos, but not quietly.
+  const signed = await sign().catch((error) => {
+    captureError(error, { scope: "signForViewer", bucket });
+    return [];
+  });
+  return new Map(signed);
 }

@@ -32,9 +32,7 @@ describe("fetchPreview", () => {
     );
   });
 
-  it("is left out when it cannot be had, is another format or too large", async () => {
-    fetchMock.mockRejectedValueOnce(new Error("timeout"));
-    expect(await fetchPreview(PHOTO)).toBeNull();
+  it("is left out when there is none, it is another format or too large", async () => {
     fetchMock.mockResolvedValueOnce(answer(90, "image/webp", false));
     expect(await fetchPreview(PHOTO)).toBeNull();
     fetchMock.mockResolvedValueOnce(answer(90, "image/jpeg"));
@@ -42,6 +40,14 @@ describe("fetchPreview", () => {
     fetchMock.mockResolvedValueOnce(answer(801));
     expect(await fetchPreview(PHOTO)).toBeNull();
   });
+});
+
+it("a preview that took too long is asked for again, not remembered as missing", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("timeout")));
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://framly.ch");
+  await expect(fetchPreview(PHOTO)).rejects.toThrow("timeout");
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe("photoSource", () => {
