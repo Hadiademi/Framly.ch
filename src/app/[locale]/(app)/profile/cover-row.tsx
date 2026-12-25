@@ -55,7 +55,12 @@ export function CoverRow({ cover, hasPhotos }: { cover: StoredPhoto | null; hasP
         </span>
       ) : null}
       {shown && cover ? (
-        <ImageLightbox src={cover.src} alt={t("coverTitle")} onClose={() => setShown(false)} />
+        <ImageLightbox
+          src={cover.src}
+          preview={cover.preview}
+          alt={t("coverTitle")}
+          onClose={() => setShown(false)}
+        />
       ) : null}
     </Fact>
   );

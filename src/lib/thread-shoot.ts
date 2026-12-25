@@ -1,4 +1,5 @@
 import "server-only";
+import { getSessionUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getShootCoverUrls } from "@/lib/shoot-cover";
 import { locate } from "@/lib/locate";
@@ -31,7 +32,8 @@ export async function getThreadShoot(conversationId: string): Promise<ThreadShoo
     .maybeSingle();
   const shoot = data?.shoots;
   if (!shoot) return null;
-  const covers = await getShootCoverUrls(supabase, [shoot.id]);
+  const viewer = await getSessionUser();
+  const covers = await getShootCoverUrls(supabase, [shoot.id], viewer?.id);
   return {
     city: shoot.location_city,
     shoot_date: shoot.shoot_date,

@@ -73,12 +73,29 @@ export function printShadow(hour: number): string {
   return `0 0 2px rgb(10 10 10 / 0.22), ${dx}px ${dy}px ${blur}px rgb(10 10 10 / 0.3)`;
 }
 
-/** The two pictures around an hour and how far it is from the first to the second. */
-export function framesAt(hour: number): { from: number; to: number; blend: number } {
-  const position = Math.max(
-    0,
-    Math.min(FRAME_COUNT - 1, (hour - FIRST_HOUR) * FRAMES_PER_HOUR)
-  );
-  const from = Math.floor(position);
-  return { from, to: Math.min(from + 1, FRAME_COUNT - 1), blend: position - from };
+/** Pictures further apart than an hour do not blend: their shadows would show twice. */
+const WIDEST_BLEND = 2;
+
+/**
+ * The two pictures around an hour, among those that are there, and how far it
+ * is from the first to the second. Null while there is none.
+ */
+export function framesAt(
+  hour: number,
+  has: (frame: number) => boolean = () => true
+): { from: number; to: number; blend: number } | null {
+  const last = FRAME_COUNT - 1;
+  const position = Math.max(0, Math.min(last, (hour - FIRST_HOUR) * FRAMES_PER_HOUR));
+  let from = Math.floor(position);
+  let to = Math.min(from + 1, last);
+  while (from >= 0 && !has(from)) from--;
+  while (to <= last && !has(to)) to++;
+  if (from < 0 && to > last) return null;
+  if (from < 0) return { from: to, to, blend: 0 };
+  if (to > last || to === from) return { from, to: from, blend: 0 };
+  if (to - from > WIDEST_BLEND) {
+    const nearest = position - from <= to - position ? from : to;
+    return { from: nearest, to: nearest, blend: 0 };
+  }
+  return { from, to, blend: (position - from) / (to - from) };
 }

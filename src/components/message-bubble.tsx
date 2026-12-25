@@ -63,7 +63,7 @@ export function MessageBubble({
           onClick={() => src && onZoom(src)}
         >
           {src ? (
-            // A signed URL that changes on every load: nothing to cache or resize.
+            // A private photo: not through the optimizer (lib/public-image.ts).
             // eslint-disable-next-line @next/next/no-img-element
             <img src={src} alt="" decoding="async" />
           ) : (

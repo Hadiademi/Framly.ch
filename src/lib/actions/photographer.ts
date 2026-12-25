@@ -11,7 +11,7 @@ import {
   portfolioCaptionSchema,
   type PhotographerDetailsInput,
 } from "@/lib/validation/photographer";
-import { isAllowedImage } from "@/lib/uploads";
+import { isAllowedImage, PUBLIC_PHOTO_MAX_AGE } from "@/lib/uploads";
 import { legacyLinkColumns } from "@/lib/links";
 
 type OkResult<T extends object = object> = { ok: true } & T;
@@ -158,7 +158,11 @@ export async function addPortfolioImage(
 
   const { error: uploadError } = await supabase.storage
     .from("portfolio")
-    .upload(path, file, { contentType: file.type, upsert: false });
+    .upload(path, file, {
+      contentType: file.type,
+      cacheControl: PUBLIC_PHOTO_MAX_AGE,
+      upsert: false,
+    });
 
   if (uploadError) return { ok: false, error: dbError(uploadError, "photographer") };
 
@@ -242,7 +246,11 @@ export async function setCoverImage(
   const path = `${user.id}/cover/${crypto.randomUUID()}.${safeImageExt(file)}`;
   const { error: uploadError } = await supabase.storage
     .from("portfolio")
-    .upload(path, file, { contentType: file.type, upsert: false });
+    .upload(path, file, {
+      contentType: file.type,
+      cacheControl: PUBLIC_PHOTO_MAX_AGE,
+      upsert: false,
+    });
   if (uploadError) return { ok: false, error: dbError(uploadError, "photographer") };
 
   const { error: updErr } = await supabase

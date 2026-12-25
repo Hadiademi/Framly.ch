@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
-import { createClient } from "@/lib/supabase/client";
 
 function GoogleGlyph() {
   return (
@@ -89,15 +88,17 @@ export function GoogleButton({
 
   async function onClick() {
     setBusy(true);
-    const supabase = createClient();
     const started = await continueWithGoogle({
       origin: window.location.origin,
       locale,
       role,
       next,
       beforeRedirect: onBeforeRedirect,
-      signIn: (redirectTo) =>
-        supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo } }),
+      signIn: async (redirectTo) => {
+        // Only loaded for those who use it.
+        const { createClient } = await import("@/lib/supabase/client");
+        return createClient().auth.signInWithOAuth({ provider: "google", options: { redirectTo } });
+      },
     });
     if (!started) setBusy(false);
   }

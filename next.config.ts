@@ -32,6 +32,30 @@ function supabaseConnectOrigins(): string[] {
   }
 }
 
+/**
+ * The only place the image optimizer fetches from: our own storage. A pattern
+ * for every Supabase project would let anybody resize their pictures on our
+ * bill.
+ */
+function storagePattern() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!url) return [];
+  const { protocol, hostname, port } = new URL(url);
+  return [
+    {
+      protocol: protocol === "http:" ? ("http" as const) : ("https" as const),
+      hostname,
+      port,
+      pathname: "/storage/v1/object/**",
+    },
+  ];
+}
+
+/** Next refuses to fetch from this computer unless told otherwise. */
+const localSupabase = /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(
+  process.env.NEXT_PUBLIC_SUPABASE_URL ?? ""
+);
+
 // Content-Security-Policy: allows self + Supabase REST/realtime (https:/wss:,
 // plus the exact configured origin so local ws:// Supabase also works) +
 // images from data:/blob:/https: (avatars, Unsplash, Supabase storage) +
@@ -81,11 +105,10 @@ const nextConfig: NextConfig = {
     },
   },
   images: {
-    remotePatterns: [
-      { protocol: "https", hostname: "**.supabase.co" },
-      { protocol: "http", hostname: "127.0.0.1" },
-      { protocol: "https", hostname: "images.unsplash.com" },
-    ],
+    remotePatterns: storagePattern(),
+    dangerouslyAllowLocalIP: localSupabase,
+    // The default sizes plus 16 px, for the previews (src/lib/portfolio-photo.ts).
+    imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
   },
   async headers() {
     return [

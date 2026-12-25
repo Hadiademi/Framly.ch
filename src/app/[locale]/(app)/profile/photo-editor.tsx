@@ -198,6 +198,8 @@ export function PhotoEditor({ initial, name }: { initial: EditablePhoto[]; name:
       {shown !== null && photos[shown] ? (
         <ImageLightbox
           src={photos[shown].src}
+          preview={photos[shown].preview}
+          nextSrc={photos[(shown + 1) % photos.length].src}
           alt={photos[shown].caption ?? tKit("photoBy", { name })}
           caption={photos[shown].caption}
           steps={

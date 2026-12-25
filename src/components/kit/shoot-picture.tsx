@@ -32,8 +32,6 @@ export function ShootPicture({
       fill
       sizes={sizes}
       className="object-cover"
-      // Local Supabase answers on http://127.0.0.1, which Next refuses to fetch.
-      unoptimized={url.startsWith("http://")}
     />
   );
 }

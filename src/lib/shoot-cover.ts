@@ -9,6 +9,7 @@
 // shoot's refs simply gets no map entry: no leak.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { signForViewer } from "@/lib/signed-photos";
 
 export type ShootImageRow = {
   shoot_id: string;
@@ -38,11 +39,13 @@ export function firstPathPerShoot(rows: ShootImageRow[]): Map<string, string> {
 /**
  * Signed cover URL (1h) per shoot that has an uploaded image the viewer is
  * allowed to see. Shoots without one simply have no entry. Never throws: a
- * cover must not take a page down.
+ * cover must not take a page down. With `viewerId` the address stays the same
+ * for a while (signed-photos.ts), so the photo is not fetched anew each time.
  */
 export async function getShootCoverUrls(
   supabase: SupabaseClient,
-  shootIds: string[]
+  shootIds: string[],
+  viewerId?: string
 ): Promise<Map<string, string>> {
   const covers = new Map<string, string>();
   if (shootIds.length === 0) return covers;
@@ -56,6 +59,14 @@ export async function getShootCoverUrls(
     if (first.size === 0) return covers;
 
     const paths = [...first.values()];
+    if (viewerId) {
+      const urls = await signForViewer(supabase, "shoot-refs", viewerId, paths);
+      for (const [id, path] of first) {
+        const url = urls.get(path);
+        if (url) covers.set(id, url);
+      }
+      return covers;
+    }
     const { data: signed } = await supabase.storage
       .from("shoot-refs")
       .createSignedUrls(paths, 3600);

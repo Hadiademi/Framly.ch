@@ -10,7 +10,6 @@ import { TextLink } from "@/components/kit/text";
 import { useLocaleChange } from "@/components/locale-switcher";
 import { PasswordField } from "@/components/ui/password-field";
 import { updatePasswordAction } from "@/lib/actions/auth";
-import { createClient } from "@/lib/supabase/client";
 import {
   changeEmailSchema,
   changePasswordSchema,
@@ -86,6 +85,7 @@ function EmailForm({
       setError(t("emailSame"));
       return;
     }
+    const { createClient } = await import("@/lib/supabase/client");
     const { error: refused } = await createClient().auth.updateUser({ email });
     if (refused) setError(t("genericError"));
     else onAsked();
@@ -163,6 +163,7 @@ function PasswordForm({ email, close }: { email: string; close: () => void }) {
   async function submit({ currentPassword, newPassword }: ChangePasswordInput) {
     setError(null);
     // Signing in again shows that the current password is right.
+    const { createClient } = await import("@/lib/supabase/client");
     const { error: refused } = await createClient().auth.signInWithPassword({
       email,
       password: currentPassword,

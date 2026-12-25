@@ -10,7 +10,7 @@ import { getStripe } from "@/lib/stripe";
 import { captureError } from "@/lib/observability";
 import { getFreshUser, getSessionUser } from "@/lib/auth";
 import { CANTONS } from "@/lib/validation/photographer";
-import { isAllowedImage } from "@/lib/uploads";
+import { isAllowedImage, PUBLIC_PHOTO_MAX_AGE } from "@/lib/uploads";
 
 type ErrResult = { ok: false; error: string };
 type Ok<T extends object = object> = { ok: true } & T;
@@ -150,7 +150,11 @@ export async function uploadAvatar(
 
   const { error: uploadError } = await supabase.storage
     .from("avatars")
-    .upload(path, file, { contentType: file.type, upsert: false });
+    .upload(path, file, {
+      contentType: file.type,
+      cacheControl: PUBLIC_PHOTO_MAX_AGE,
+      upsert: false,
+    });
   if (uploadError) return { ok: false, error: dbError(uploadError, "profile") };
 
   const { error: updateError } = await supabase

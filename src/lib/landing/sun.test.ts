@@ -35,6 +35,21 @@ describe("landing sun", () => {
     expect(framesAt(6)).toEqual({ from: 0, to: 1, blend: 0 });
     expect(framesAt(19.75)).toEqual({ from: 27, to: 28, blend: 0.5 });
     expect(framesAt(21)).toEqual({ from: FRAME_COUNT - 1, to: FRAME_COUNT - 1, blend: 0 });
-    expect(framesAt(30).from).toBe(FRAME_COUNT - 1);
+    expect(framesAt(30)?.from).toBe(FRAME_COUNT - 1);
+  });
+
+  it("blends over the picture in between while that one is missing", () => {
+    const everySecond = (i: number) => i % 2 === 1;
+    expect(framesAt(19.5, everySecond)).toEqual({ from: 27, to: 29, blend: 0 });
+    expect(framesAt(20, everySecond)).toEqual({ from: 27, to: 29, blend: 0.5 });
+    expect(framesAt(6, everySecond)).toEqual({ from: 1, to: 1, blend: 0 });
+    expect(framesAt(21, everySecond)).toEqual({ from: 29, to: 29, blend: 0 });
+  });
+
+  it("shows the nearest picture alone when the others are far away", () => {
+    const only = (...frames: number[]) => (i: number) => frames.includes(i);
+    expect(framesAt(7, only(0, 27))).toEqual({ from: 0, to: 0, blend: 0 });
+    expect(framesAt(18, only(0, 27))).toEqual({ from: 27, to: 27, blend: 0 });
+    expect(framesAt(12, only())).toBeNull();
   });
 });

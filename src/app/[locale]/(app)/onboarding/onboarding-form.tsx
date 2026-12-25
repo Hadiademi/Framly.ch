@@ -349,8 +349,6 @@ export default function OnboardingForm({
                     fill
                     sizes="200px"
                     className="object-cover"
-                    // Local Supabase answers on http://127.0.0.1, which Next refuses to fetch.
-                    unoptimized={item.url.startsWith("http://")}
                   />
                   <button
                     type="button"

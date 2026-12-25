@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
+import { signForViewer } from "@/lib/signed-photos";
 import { rateLimit } from "@/lib/rate-limit";
 import { getUnreadNotificationCount } from "@/lib/actions/notifications";
 import { notifyEmail } from "@/lib/email";
@@ -67,21 +68,18 @@ type MessageRow = {
  *  with null URLs and no storage round-trip. */
 async function toThreadMessages(
   supabase: ServerClient,
+  viewerId: string,
   rows: MessageRow[]
 ): Promise<ThreadMessage[]> {
   const paths = rows
     .map((r) => r.image_path)
     .filter((p): p is string => !!p);
 
-  const urlByPath = new Map<string, string>();
-  if (paths.length > 0) {
-    const { data: signed } = await supabase.storage
-      .from(MESSAGE_IMAGE_BUCKET)
-      .createSignedUrls(paths, MESSAGE_IMAGE_TTL);
-    for (const s of signed ?? []) {
-      if (s.path && s.signedUrl) urlByPath.set(s.path, s.signedUrl);
-    }
-  }
+  // One by one, so that a new photo leaves the addresses of the others alone.
+  const signed = await Promise.all(
+    paths.map((path) => signForViewer(supabase, MESSAGE_IMAGE_BUCKET, viewerId, [path]))
+  );
+  const urlByPath = new Map(signed.flatMap((urls) => [...urls]));
 
   return rows.map((r) => ({
     id: r.id,
@@ -316,6 +314,7 @@ export async function getThread(
     // Reverse the newest-first page back to ascending, then sign image paths.
     messages: await toThreadMessages(
       supabase,
+      user.id,
       (messages ?? []).slice().reverse()
     ),
   };
@@ -387,6 +386,7 @@ export async function loadEarlierMessages(
     hasMore: (messages?.length ?? 0) === THREAD_PAGE,
     messages: await toThreadMessages(
       supabase,
+      user.id,
       (messages ?? []).slice().reverse()
     ),
   };
@@ -540,7 +540,7 @@ export async function sendImageMessage(
     return { ok: false, error: error ? dbError(error, "messages") : "generic" };
   }
 
-  const [signedMessage] = await toThreadMessages(supabase, [inserted]);
+  const [signedMessage] = await toThreadMessages(supabase, user.id, [inserted]);
 
   // Mirror to email (same collapse window as text; the notification copy works
   // without embedding the image).

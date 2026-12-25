@@ -7,7 +7,7 @@ import s from "./landing.module.css";
 
 type Connection = { saveData?: boolean; effectiveType?: string };
 
-/** The 2-4 MB of pictures only come by themselves where that costs nobody much. */
+/** The 1-2 MB of pictures only come by themselves where that costs nobody much. */
 function mayPreload(): boolean {
   const connection = (navigator as Navigator & { connection?: Connection }).connection;
   return !connection?.saveData && !/2g|3g/.test(connection?.effectiveType ?? "");
@@ -60,6 +60,7 @@ export function Relief({
         if (cancelled) return;
         const moved = complete && ready();
         if (!moved) current.draw();
+        if (wanted) void current.refine();
       });
     // Not before the page's own load event, so the pictures never compete with it.
     const later = () => {

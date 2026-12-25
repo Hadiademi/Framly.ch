@@ -1,8 +1,14 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { linkClass } from "@/components/kit/text";
+import { previewStyle } from "@/lib/preview-style";
+import { isPublicImage } from "@/lib/public-image";
+
+const PICTURE =
+  "object-contain p-3 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:p-6";
 
 /** A finger that moves less than this sideways was a tap. */
 const SWIPE = 40;
@@ -14,12 +20,18 @@ const SWIPE = 40;
  */
 export function ImageLightbox({
   src,
+  preview,
+  nextSrc,
   alt,
   caption,
   steps,
   onClose,
 }: {
   src: string;
+  /** Stands there until the large photo has loaded (StoredPhoto). */
+  preview?: string | null;
+  /** The photo one tap further: fetched ahead, so that the tap shows it at once. */
+  nextSrc?: string;
   alt?: string;
   caption?: string | null;
   /** One of several photos: `at` counts from 0. Arrow keys and swiping work too. */
@@ -55,14 +67,31 @@ export function ImageLightbox({
       className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none flex-col bg-[#0a0a0a] p-0 text-white open:flex"
     >
       <div className="relative min-h-0 flex-1">
-        {/* The stored file itself: it is shown as large as it gets. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
+        {/* As large as the screen needs it; a private photo is the stored file. */}
+        <Image
+          key={src}
           src={src}
           alt={alt ?? ""}
-          decoding="async"
-          className="absolute inset-0 h-full w-full object-contain p-3 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:p-6"
+          fill
+          sizes="100vw"
+          loading="eager"
+          unoptimized={!isPublicImage(src)}
+          className={PICTURE}
+          style={previewStyle(preview, "contain")}
         />
+        {nextSrc && nextSrc !== src && isPublicImage(nextSrc) ? (
+          <Image
+            key={`next ${nextSrc}`}
+            src={nextSrc}
+            alt=""
+            fill
+            sizes="100vw"
+            loading="eager"
+            fetchPriority="low"
+            aria-hidden="true"
+            className={`${PICTURE} invisible`}
+          />
+        ) : null}
         <button
           type="button"
           aria-label={steps ? t("nextPhoto") : tCommon("close")}

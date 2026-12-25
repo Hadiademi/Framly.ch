@@ -1,7 +1,12 @@
 import Image from "next/image";
 import type { LandingPhoto } from "@/lib/landing-photographers";
+import { previewStyle } from "@/lib/preview-style";
 
-/** A portfolio photo at the size the layout needs, never larger than stored. */
+/**
+ * A portfolio photo at the size the layout needs, never larger than stored.
+ * Until it has loaded its preview stands there, so a list is never full of
+ * empty boxes.
+ */
 export function Photo({
   photo,
   alt,
@@ -25,10 +30,9 @@ export function Photo({
       height={photo.height}
       sizes={sizes}
       className={className}
-      style={style}
+      style={{ ...previewStyle(photo.preview, "cover"), ...style }}
       loading={eager ? "eager" : "lazy"}
-      // Local Supabase answers on http://127.0.0.1, which Next refuses to fetch.
-      unoptimized={photo.src.startsWith("http://")}
+      fetchPriority={eager ? "high" : undefined}
     />
   );
 }
